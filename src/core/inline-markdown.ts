@@ -887,6 +887,291 @@ function normalizeVisibleText(value: string): string {
 	return value.replace(/\r\n?/g, "\n");
 }
 
+export type MindMapInlineDisplayToken =
+	| { readonly kind: "text"; readonly text: string }
+	| { readonly kind: "bold"; readonly text: string }
+	| { readonly kind: "italic"; readonly text: string }
+	| { readonly kind: "code"; readonly text: string }
+	| { readonly kind: "strike"; readonly text: string }
+	| { readonly kind: "highlight"; readonly text: string }
+	| { readonly kind: "math"; readonly latex: string }
+	| { readonly kind: "tag"; readonly tag: string }
+	| {
+			readonly kind: "link";
+			readonly label: string;
+			readonly target: string;
+			readonly embedded: boolean;
+	  };
+
+/**
+ * Tokenizes source-backed inline Markdown into safe display tokens for canvas
+ * rendering (`==highlight==`, `$math$`, `#tag`, emphasis, code, and links).
+ * Plain-text inline editing continues to use `projectInlineMarkdown`.
+ */
+export function tokenizeMindMapInlineDisplay(
+	source: string,
+): readonly MindMapInlineDisplayToken[] {
+	const core = trimHorizontalWhitespace(source).core;
+	if (core.length === 0) {
+		return [];
+	}
+	const tokens: MindMapInlineDisplayToken[] = [];
+	const pushText = (text: string): void => {
+		if (text.length === 0) {
+			return;
+		}
+		const previous = tokens[tokens.length - 1];
+		if (previous?.kind === "text") {
+			tokens[tokens.length - 1] = {
+				kind: "text",
+				text: previous.text + text,
+			};
+			return;
+		}
+		tokens.push({ kind: "text", text });
+	};
+
+	let index = 0;
+	while (index < core.length) {
+		const code = findCodeSpan(core, index, core.length);
+		if (code !== null) {
+			tokens.push({
+				kind: "code",
+				text: core.slice(code.contentStart, code.contentEnd),
+			});
+			index = code.end;
+			continue;
+		}
+
+		const math = findInlineMathSpan(core, index, core.length);
+		if (math !== null) {
+			tokens.push({ kind: "math", latex: math.latex });
+			index = math.end;
+			continue;
+		}
+
+		const highlight = findHighlightSpan(core, index, core.length);
+		if (highlight !== null) {
+			const inner = projectInlineMarkdown(
+				core.slice(highlight.contentStart, highlight.contentEnd),
+			).visibleText;
+			if (inner.length > 0) {
+				tokens.push({ kind: "highlight", text: inner });
+			}
+			index = highlight.end;
+			continue;
+		}
+
+		const mdLink = findMarkdownLink(core, index, core.length);
+		if (mdLink !== null) {
+			const label = projectInlineMarkdown(
+				core.slice(mdLink.labelStart, mdLink.labelEnd),
+			).visibleText;
+			tokens.push({
+				kind: "link",
+				label,
+				target: mdLink.target,
+				embedded: mdLink.embedded,
+			});
+			index = mdLink.end;
+			continue;
+		}
+
+		const wiki = findWikiLink(core, index, core.length);
+		if (wiki !== null) {
+			const label = projectInlineMarkdown(
+				core.slice(wiki.visibleStart, wiki.visibleEnd),
+			).visibleText;
+			tokens.push({
+				kind: "link",
+				label,
+				target: wiki.target,
+				embedded: wiki.embedded,
+			});
+			index = wiki.end;
+			continue;
+		}
+
+		const emphasis = findDisplayEmphasis(core, index, core.length);
+		if (emphasis !== null) {
+			const inner = projectInlineMarkdown(
+				core.slice(emphasis.contentStart, emphasis.contentEnd),
+			).visibleText;
+			if (inner.length > 0) {
+				tokens.push({ kind: emphasis.kind, text: inner });
+			}
+			index = emphasis.end;
+			continue;
+		}
+
+		const tag = findInlineTag(core, index, core.length);
+		if (tag !== null) {
+			tokens.push({ kind: "tag", tag: tag.tag });
+			index = tag.end;
+			continue;
+		}
+
+		if (
+			core[index] === "\\" &&
+			index + 1 < core.length &&
+			ESCAPABLE_PUNCTUATION_PATTERN.test(core[index + 1] ?? "")
+		) {
+			pushText(core[index + 1] ?? "");
+			index += 2;
+			continue;
+		}
+
+		const breakMatch = BREAK_PATTERN.exec(core.slice(index));
+		if (breakMatch !== null) {
+			pushText("\n");
+			index += breakMatch[0].length;
+			continue;
+		}
+
+		pushText(core[index] ?? "");
+		index += 1;
+	}
+	return tokens;
+}
+
+function findInlineMathSpan(
+	source: string,
+	start: number,
+	end: number,
+): { readonly latex: string; readonly end: number } | null {
+	if (source[start] !== "$" || isEscaped(source, start)) {
+		return null;
+	}
+	const doubleDollar = source[start + 1] === "$";
+	const delimiter = doubleDollar ? "$$" : "$";
+	const contentStart = start + delimiter.length;
+	if (contentStart >= end) {
+		return null;
+	}
+	if (!doubleDollar && /[ \t]/.test(source[contentStart] ?? "")) {
+		return null;
+	}
+	const close = findUnescaped(source, delimiter, contentStart, end);
+	if (close <= contentStart) {
+		return null;
+	}
+	const latex = source.slice(contentStart, close).trim();
+	if (latex.length === 0) {
+		return null;
+	}
+	if (!doubleDollar) {
+		if (/[ \t]/.test(source[close - 1] ?? "")) {
+			return null;
+		}
+		// Avoid mistaking prose currency like "$10 and $20" for LaTeX math.
+		if (/\d/.test(source[contentStart] ?? "") && /^\d/.test(latex) && source.slice(close + 1, close + 2) !== "" && /\d/.test(source[close + 1] ?? "")) {
+			return null;
+		}
+		if (/^\d[\d,.\s]+and\b/i.test(latex)) {
+			return null;
+		}
+	}
+	return {
+		latex,
+		end: close + delimiter.length,
+	};
+}
+
+function findHighlightSpan(
+	source: string,
+	start: number,
+	end: number,
+): { readonly contentStart: number; readonly contentEnd: number; readonly end: number } | null {
+	if (!source.startsWith("==", start) || isEscaped(source, start)) {
+		return null;
+	}
+	const contentStart = start + 2;
+	const close = findUnescaped(source, "==", contentStart, end);
+	if (close <= contentStart) {
+		return null;
+	}
+	return {
+		contentStart,
+		contentEnd: close,
+		end: close + 2,
+	};
+}
+
+function findDisplayEmphasis(
+	source: string,
+	start: number,
+	end: number,
+): {
+	readonly kind: "bold" | "italic" | "strike";
+	readonly contentStart: number;
+	readonly contentEnd: number;
+	readonly end: number;
+} | null {
+	const specs: readonly {
+		readonly marker: string;
+		readonly kind: "bold" | "italic" | "strike";
+	}[] = [
+		{ marker: "**", kind: "bold" },
+		{ marker: "__", kind: "bold" },
+		{ marker: "~~", kind: "strike" },
+		{ marker: "*", kind: "italic" },
+		{ marker: "_", kind: "italic" },
+	];
+	for (const { marker, kind } of specs) {
+		if (
+			!source.startsWith(marker, start) ||
+			isEscaped(source, start) ||
+			(marker.includes("_") && isWordCharacter(source[start - 1]))
+		) {
+			continue;
+		}
+		const contentStart = start + marker.length;
+		let close = source.indexOf(marker, contentStart);
+		while (close >= 0 && close + marker.length <= end) {
+			if (
+				!isEscaped(source, close) &&
+				(!marker.includes("_") ||
+					!isWordCharacter(source[close + marker.length]))
+			) {
+				return {
+					kind,
+					contentStart,
+					contentEnd: close,
+					end: close + marker.length,
+				};
+			}
+			close = source.indexOf(marker, close + 1);
+		}
+	}
+	return null;
+}
+
+function findInlineTag(
+	source: string,
+	start: number,
+	end: number,
+): { readonly tag: string; readonly end: number } | null {
+	if (source[start] !== "#" || isEscaped(source, start)) {
+		return null;
+	}
+	const previous = start > 0 ? source[start - 1] : undefined;
+	if (previous !== undefined && !/[\s([{"'“‘]/.test(previous)) {
+		return null;
+	}
+	const match = /^#([\p{L}\p{N}_/-]+)/u.exec(source.slice(start, end));
+	if (match === null) {
+		return null;
+	}
+	const body = match[1] ?? "";
+	if (!/[\p{L}_-]/u.test(body)) {
+		return null;
+	}
+	return {
+		tag: `#${body}`,
+		end: start + 1 + body.length,
+	};
+}
+
 function trimHorizontalWhitespace(source: string): {
 	readonly leading: string;
 	readonly core: string;

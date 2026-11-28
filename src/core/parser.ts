@@ -3,10 +3,16 @@ import type {
 	MindMapHeadingLevel,
 	MindMapInlineLink,
 	MindMapListMarker,
+	MindMapNode,
+	MindMapNodeBodyBlock,
+	MindMapNodeBodyBlockKind,
 	MindMapTaskState,
 	SourceLocation,
 } from "./model";
 import { projectInlineMarkdown } from "./inline-markdown";
+
+const MAX_BODY_NOTES_PER_NODE = 32;
+const MAX_BODY_NOTE_CHARS = 4_096;
 
 interface HeadingFrame {
 	level: number;
@@ -21,12 +27,26 @@ interface ListFrame {
 interface Fence {
 	character: "`" | "~";
 	length: number;
+	language: string;
+	startLine: number;
+	owner: MutableMindMapNode;
+	lines: string[];
+}
+
+interface BodyBuffer {
+	kind: Exclude<MindMapNodeBodyBlockKind, "code">;
+	owner: MutableMindMapNode;
+	startLine: number;
+	endLine: number;
+	lines: string[];
 }
 
 interface MutableBaseMindMapNode {
 	id: string;
 	text: string;
+	rawText?: string;
 	links: MindMapInlineLink[];
+	bodyNotes?: MindMapNodeBodyBlock[];
 	source: SourceLocation;
 	children: MutableMindMapNode[];
 }
@@ -91,8 +111,35 @@ export function parseMarkdown(
 	let listStack: ListFrame[] = [];
 	let listAnchor: MutableMindMapNode = root;
 	let fence: Fence | undefined;
+	let bodyBuffer: BodyBuffer | null = null;
 	let inFrontmatter =
 		lines.length > 0 && FRONTMATTER_OPEN_PATTERN.test(lines[0] ?? "");
+
+	const flushBodyBuffer = (): void => {
+		if (bodyBuffer === null) {
+			return;
+		}
+		appendBodyNote(bodyBuffer.owner, {
+			kind: bodyBuffer.kind,
+			text: clampBodyNoteText(bodyBuffer.lines.join("\n")),
+			startLine: bodyBuffer.startLine,
+			endLine: bodyBuffer.endLine,
+		});
+		bodyBuffer = null;
+	};
+
+	const resolveNonStructuralOwner = (line: string): MutableMindMapNode => {
+		const topList = listStack[listStack.length - 1];
+		if (topList !== undefined) {
+			const leadingWidth = getIndentWidth(
+				/^[ \t]*/.exec(line)?.[0] ?? "",
+			);
+			if (leadingWidth > topList.indent) {
+				return topList.node;
+			}
+		}
+		return latestHeading ?? root;
+	};
 
 	const resetListBlock = (): void => {
 		listStack = [];
@@ -114,18 +161,55 @@ export function parseMarkdown(
 
 		if (fence) {
 			if (isFenceClose(line, fence)) {
+				const codeText = clampBodyNoteText(fence.lines.join("\n"));
+				if (codeText.length > 0) {
+					appendBodyNote(fence.owner, {
+						kind: "code",
+						text: codeText,
+						...(fence.language.length > 0
+							? { language: fence.language }
+							: {}),
+						startLine: fence.startLine,
+						endLine: lineNumber,
+					});
+				}
 				fence = undefined;
+			} else if (fence.lines.join("\n").length < MAX_BODY_NOTE_CHARS) {
+				fence.lines.push(line);
 			}
 			continue;
 		}
 
 		if (BLOCKQUOTE_PATTERN.test(line)) {
-			resetListBlock();
+			const owner = resolveNonStructuralOwner(line);
+			if (owner === (latestHeading ?? root)) {
+				resetListBlock();
+			}
+			const quoteText = line.replace(/^[ \t]*>[ \t]?/, "");
+			if (
+				bodyBuffer !== null &&
+				(bodyBuffer.kind !== "blockquote" || bodyBuffer.owner !== owner)
+			) {
+				flushBodyBuffer();
+			}
+			if (bodyBuffer === null) {
+				bodyBuffer = {
+					kind: "blockquote",
+					owner,
+					startLine: lineNumber,
+					endLine: lineNumber,
+					lines: [quoteText],
+				};
+			} else {
+				bodyBuffer.endLine = lineNumber;
+				bodyBuffer.lines.push(quoteText);
+			}
 			continue;
 		}
 
-		const fenceOpen = getFenceOpen(line);
+		const fenceOpen = getFenceOpen(line, lineNumber, resolveNonStructuralOwner(line));
 		if (fenceOpen) {
+			flushBodyBuffer();
 			fence = fenceOpen;
 			resetListBlock();
 			continue;
@@ -133,6 +217,7 @@ export function parseMarkdown(
 
 		const headingMatch = HEADING_PATTERN.exec(line);
 		if (headingMatch) {
+			flushBodyBuffer();
 			resetListBlock();
 
 			const level = toHeadingLevel(headingMatch[2]?.length ?? 1);
@@ -140,6 +225,7 @@ export function parseMarkdown(
 			const projection = projectInlineMarkdown(rawText);
 			const node = createHeadingNode(
 				projection.visibleText,
+				rawText.trim(),
 				projection.links,
 				filePath,
 				lineNumber,
@@ -168,12 +254,19 @@ export function parseMarkdown(
 			? null
 			: LIST_PATTERN.exec(line);
 		if (listMatch) {
+			flushBodyBuffer();
 			const leadingWhitespace = listMatch[1] ?? "";
 			const indent = getIndentWidth(leadingWhitespace);
 
 			// Four-space indentation outside an active list is an indented code
 			// block, not a new list block.
 			if (listStack.length === 0 && indent >= 4) {
+				appendBodyNote(resolveNonStructuralOwner(line), {
+					kind: "code",
+					text: clampBodyNoteText(line.replace(/^(?:\t| {4})/, "")),
+					startLine: lineNumber,
+					endLine: lineNumber,
+				});
 				resetListBlock();
 				continue;
 			}
@@ -194,6 +287,7 @@ export function parseMarkdown(
 			const projection = projectInlineMarkdown(extractedTask.text);
 			const node = createListNode(
 				projection.visibleText,
+				extractedTask.text.trim(),
 				projection.links,
 				filePath,
 				lineNumber,
@@ -212,13 +306,43 @@ export function parseMarkdown(
 		// Empty lines do not end a list block. This lets a visually separated
 		// nested item retain its indentation relationship.
 		if (line.trim().length === 0) {
+			flushBodyBuffer();
 			continue;
+		}
+
+		if (THEMATIC_BREAK_PATTERN.test(line)) {
+			flushBodyBuffer();
+			resetListBlock();
+			continue;
+		}
+
+		const owner = resolveNonStructuralOwner(line);
+		const trimmedLine = line.trim();
+		if (
+			bodyBuffer !== null &&
+			(bodyBuffer.kind !== "paragraph" || bodyBuffer.owner !== owner)
+		) {
+			flushBodyBuffer();
+		}
+		if (bodyBuffer === null) {
+			bodyBuffer = {
+				kind: "paragraph",
+				owner,
+				startLine: lineNumber,
+				endLine: lineNumber,
+				lines: [trimmedLine],
+			};
+		} else {
+			bodyBuffer.endLine = lineNumber;
+			bodyBuffer.lines.push(trimmedLine);
 		}
 
 		// Normal prose and indented code are not nodes. They do, however, end
 		// the active list indentation context.
 		resetListBlock();
 	}
+
+	flushBodyBuffer();
 
 	const document: MindMapDocument = {
 		root,
@@ -269,6 +393,7 @@ function createRootNode(
 
 function createHeadingNode(
 	text: string,
+	rawText: string,
 	links: readonly MindMapInlineLink[],
 	filePath: string,
 	line: number,
@@ -277,7 +402,7 @@ function createHeadingNode(
 	sourceLine: string,
 ): MutableHeadingMindMapNode {
 	return {
-		...createNodeBase("heading", text, links, filePath, line, ch),
+		...createNodeBase("heading", text, links, filePath, line, ch, rawText),
 		kind: "heading",
 		level,
 		sourceLine,
@@ -286,6 +411,7 @@ function createHeadingNode(
 
 function createListNode(
 	text: string,
+	rawText: string,
 	links: readonly MindMapInlineLink[],
 	filePath: string,
 	line: number,
@@ -296,7 +422,7 @@ function createListNode(
 ): MutableListMindMapNode {
 	const ordered = !isUnorderedListMarker(marker);
 	return {
-		...createNodeBase("list", text, links, filePath, line, ch),
+		...createNodeBase("list", text, links, filePath, line, ch, rawText),
 		kind: "list",
 		marker,
 		ordered,
@@ -313,6 +439,7 @@ function createNodeBase(
 	filePath: string,
 	line: number,
 	ch: number,
+	rawText?: string,
 ): MutableBaseMindMapNode {
 	return {
 		id:
@@ -320,6 +447,7 @@ function createNodeBase(
 				? `obmind:${encodeURIComponent(filePath)}:root`
 				: `obmind:${encodeURIComponent(filePath)}:${kind}:${line}`,
 		text,
+		...(rawText === undefined ? {} : { rawText }),
 		links: links.map((link) => ({ ...link })),
 		source: {
 			path: filePath,
@@ -328,6 +456,42 @@ function createNodeBase(
 		},
 		children: [],
 	};
+}
+
+/**
+ * Resolves the mind-map topic owning or immediately preceding a zero-based
+ * Markdown line for split-pane editor cursor synchronization.
+ */
+export function findMindMapNodeForSourceLine(
+	root: MindMapNode,
+	line: number,
+): MindMapNode {
+	if (line <= 0 && root.children.length === 0) {
+		return root;
+	}
+	let best: MindMapNode = root;
+	let bestLine = -1;
+	const visit = (node: MindMapNode): boolean => {
+		if (node.kind !== "root") {
+			if (node.source.line === line) {
+				best = node;
+				bestLine = node.source.line;
+				return true;
+			}
+			if (node.source.line < line && node.source.line >= bestLine) {
+				best = node;
+				bestLine = node.source.line;
+			}
+		}
+		for (const child of node.children) {
+			if (visit(child)) {
+				return true;
+			}
+		}
+		return false;
+	};
+	visit(root);
+	return best;
 }
 
 function extractTask(value: string): ExtractedTask {
@@ -386,7 +550,33 @@ function getIndentWidth(whitespace: string): number {
 	return width;
 }
 
-function getFenceOpen(line: string): Fence | undefined {
+function appendBodyNote(
+	owner: MutableMindMapNode,
+	block: MindMapNodeBodyBlock,
+): void {
+	if (block.text.length === 0) {
+		return;
+	}
+	const notes = owner.bodyNotes ?? [];
+	if (notes.length >= MAX_BODY_NOTES_PER_NODE) {
+		return;
+	}
+	owner.bodyNotes = [...notes, block];
+}
+
+function clampBodyNoteText(text: string): string {
+	const trimmed = text.trim();
+	if (trimmed.length <= MAX_BODY_NOTE_CHARS) {
+		return trimmed;
+	}
+	return `${trimmed.slice(0, MAX_BODY_NOTE_CHARS - 1)}…`;
+}
+
+function getFenceOpen(
+	line: string,
+	startLine: number,
+	owner: MutableMindMapNode,
+): Fence | undefined {
 	const match = FENCE_OPEN_PATTERN.exec(line);
 	const marker = match?.[1];
 	if (!marker) {
@@ -401,6 +591,10 @@ function getFenceOpen(line: string): Fence | undefined {
 	return {
 		character,
 		length: marker.length,
+		language: (match?.[2] ?? "").trim(),
+		startLine,
+		owner,
+		lines: [],
 	};
 }
 

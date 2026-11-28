@@ -122,6 +122,45 @@ export class MindMapViewSession {
 	}
 
 	/**
+	 * Restore one complete transient interaction snapshot without persisting it.
+	 *
+	 * Presentation/slideshow adapters use this at an explicit exit boundary so
+	 * the normal tab state is restored atomically instead of briefly exposing a
+	 * partially restored selection or viewport to a renderer.
+	 */
+	public restoreInteractionState(state: MindMapInteractionState): void {
+		this.collapsedNodeIds.clear();
+		for (const nodeId of state.collapsedNodeIds) {
+			this.collapsedNodeIds.add(nodeId);
+		}
+		this.selectedNodeIds.clear();
+		for (const nodeId of state.selectedNodeIds) {
+			this.selectedNodeIds.add(nodeId);
+		}
+		this.primarySelectedNodeId =
+			state.primarySelectedNodeId !== null &&
+			this.selectedNodeIds.has(state.primarySelectedNodeId)
+				? state.primarySelectedNodeId
+				: null;
+		this.selectionAnchorNodeId =
+			state.selectionAnchorNodeId !== null &&
+			this.selectedNodeIds.has(state.selectionAnchorNodeId)
+				? state.selectionAnchorNodeId
+				: this.primarySelectedNodeId;
+		this.focusedNodeId = state.focusedNodeId;
+		this.hoveredNodeId = state.hoveredNodeId;
+		this.focusRootNodeId = state.focusRootNodeId;
+		this.visibleDepthLimit = normalizeMindMapVisibleDepthLimit(
+			state.visibleDepthLimit,
+		);
+		this.selectedDecorationId = state.selectedDecorationId;
+		this.minimapVisible = state.minimapVisible;
+		this.viewport =
+			state.viewport === null ? null : { ...state.viewport };
+		this.reconcileSelectedDecoration();
+	}
+
+	/**
 	 * Returns the tab-local acknowledgement for the current source only. This
 	 * state intentionally is not a presentation or Markdown field.
 	 */
@@ -431,6 +470,63 @@ export class MindMapViewSession {
 		}
 	}
 
+	/**
+	 * Expands nodes shallower than `maxExpandedDepth` and collapses nodes with
+	 * children at `depth >= maxExpandedDepth`. `maxExpandedDepth <= 0` expands all.
+	 */
+	public foldToLevel(
+		root: MindMapNode,
+		maxExpandedDepth: number,
+	): boolean {
+		const nextCollapsed = new Set<string>();
+		if (maxExpandedDepth > 0) {
+			const visit = (node: MindMapNode, depth: number): void => {
+				if (node.children.length === 0) {
+					return;
+				}
+				if (depth >= maxExpandedDepth) {
+					nextCollapsed.add(node.id);
+				}
+				for (const child of node.children) {
+					visit(child, depth + 1);
+				}
+			};
+			visit(root, 0);
+		}
+		if (setsHaveSameElements(this.collapsedNodeIds, nextCollapsed)) {
+			return false;
+		}
+		this.collapsedNodeIds.clear();
+		for (const nodeId of nextCollapsed) {
+			this.collapsedNodeIds.add(nodeId);
+		}
+		return true;
+	}
+
+	/** Collapses `nodeId` or recursively expands `nodeId` and its descendants. */
+	public setSubtreeCollapsed(
+		root: MindMapNode,
+		nodeId: string,
+		collapsed: boolean,
+	): boolean {
+		const target = findNode(root, nodeId);
+		if (target === null || target.children.length === 0) {
+			return false;
+		}
+		const previousSize = this.collapsedNodeIds.size;
+		const hadTarget = this.collapsedNodeIds.has(target.id);
+		if (collapsed) {
+			this.collapsedNodeIds.add(target.id);
+			return !hadTarget;
+		}
+		const branchIds = new Set<string>();
+		collectBranchNodeIds(target, branchIds);
+		for (const id of branchIds) {
+			this.collapsedNodeIds.delete(id);
+		}
+		return this.collapsedNodeIds.size !== previousSize;
+	}
+
 	public reconcileDocument(
 		previousDocument: MindMapDocument,
 		nextDocument: MindMapDocument,
@@ -584,4 +680,19 @@ function collectBranchNodeIds(
 	for (const child of node.children) {
 		collectBranchNodeIds(child, branchIds);
 	}
+}
+
+function setsHaveSameElements(
+	left: ReadonlySet<string>,
+	right: ReadonlySet<string>,
+): boolean {
+	if (left.size !== right.size) {
+		return false;
+	}
+	for (const item of left) {
+		if (!right.has(item)) {
+			return false;
+		}
+	}
+	return true;
 }

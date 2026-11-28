@@ -37,6 +37,19 @@ export type MindMapListMarker =
 	| MindMapUnorderedListMarker
 	| MindMapOrderedListMarker;
 export type MindMapTaskState = "unchecked" | "checked";
+export type MindMapNodeBodyBlockKind = "paragraph" | "blockquote" | "code";
+
+/**
+ * Source-derived non-structural note block attached to its owning heading or
+ * list item (paragraphs, callouts/blockquotes, or fenced code blocks).
+ */
+export interface MindMapNodeBodyBlock {
+	readonly kind: MindMapNodeBodyBlockKind;
+	readonly text: string;
+	readonly language?: string;
+	readonly startLine: number;
+	readonly endLine: number;
+}
 
 /**
  * Source-derived fields shared by every node kind. This is an immutable
@@ -45,7 +58,9 @@ export type MindMapTaskState = "unchecked" | "checked";
 interface BaseMindMapNode {
 	readonly id: string;
 	readonly text: string;
+	readonly rawText?: string;
 	readonly links: readonly MindMapInlineLink[];
+	readonly bodyNotes?: readonly MindMapNodeBodyBlock[];
 	readonly source: SourceLocation;
 	readonly children: readonly MindMapNode[];
 }
