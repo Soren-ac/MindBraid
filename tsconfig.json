@@ -27,9 +27,6 @@
       ],
       "obsidian": [
         "./src/tests/vendor-types/obsidian.d.ts"
-      ],
-      "pdf-lib": [
-        "./src/tests/vendor-types/pdf-lib.d.ts"
       ]
     },
     "skipLibCheck": true,

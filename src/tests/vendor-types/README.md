@@ -2,21 +2,20 @@
 
 MindBraid keeps these declarations in the repository because the Obsidian
 Community Plugin Scorecard analyzes TypeScript without installing a plugin's
-dependencies. Without local contracts, unresolved `obsidian`, `fflate`, and
-`pdf-lib` imports are reported as hundreds of cascading `error`/`any` findings
-even when the installed dependency types and local type-aware ESLint pass.
+dependencies. Without local contracts, unresolved `obsidian` and `fflate`
+imports are reported as hundreds of cascading `error`/`any` findings even when
+the installed dependency types and local type-aware ESLint pass.
 
 - `obsidian.d.ts` is an unmodified snapshot from `obsidian@1.13.1`.
-- `fflate.d.ts` and `pdf-lib.d.ts` intentionally describe only the runtime APIs
-  used by MindBraid. Import/export tests exercise those real bundled packages.
+- `fflate.d.ts` intentionally describes only the runtime APIs used by
+  MindBraid. Import/export tests exercise the real bundled package.
 
-`npm run verify:vendor-types` validates all three installed package versions
-against `metadata.json`, compares the Obsidian declaration snapshot byte for
-byte with the installed package, and imports `fflate` and `pdf-lib` to confirm
-the narrowly declared runtime entry points still exist:
+`npm run verify:vendor-types` validates the installed package versions against
+`metadata.json`, compares the Obsidian declaration snapshot byte for byte with
+the installed package, and imports `fflate` to confirm the narrowly declared
+runtime entry points still exist:
 
-- `fflate.inflateSync`, `fflate.strToU8`, and `fflate.zipSync`
-- `PDFDocument.create`
+- `fflate.inflateSync`, `fflate.unzlibSync`, `fflate.strToU8`, `fflate.zipSync`, `fflate.zlibSync`, and `fflate.zip`
 
 When upgrading any of these dependencies, update the corresponding metadata
 version. An Obsidian upgrade additionally requires copying its exact

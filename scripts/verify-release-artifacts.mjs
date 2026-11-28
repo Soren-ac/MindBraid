@@ -7,13 +7,23 @@ const artifactDirectory = readArtifactDirectory(process.argv.slice(2));
 const contract = await loadReleaseContract();
 const artifactRoot = resolve(process.cwd(), artifactDirectory);
 const requiredArtifacts = ["main.js", "manifest.json", "styles.css"];
+const MAX_MAIN_BUNDLE_BYTES = 1_250_000;
 
-await Promise.all(
-	requiredArtifacts.map(async (fileName) => {
-		const artifactPath = resolve(artifactRoot, fileName);
-		await assertNonEmptyFile(artifactPath, fileName);
-	}),
+const artifactSizes = new Map(
+	await Promise.all(
+		requiredArtifacts.map(async (fileName) => {
+			const artifactPath = resolve(artifactRoot, fileName);
+			return [fileName, await assertNonEmptyFile(artifactPath, fileName)];
+		}),
+	),
 );
+
+const mainBundleSize = artifactSizes.get("main.js") ?? 0;
+if (mainBundleSize > MAX_MAIN_BUNDLE_BYTES) {
+	throw new Error(
+		`Release main.js size (${String(mainBundleSize)} bytes) exceeds ceiling of ${String(MAX_MAIN_BUNDLE_BYTES)} bytes.`,
+	);
+}
 
 const [releaseManifestText, rootManifestText, releaseStyles] = await Promise.all([
 	readFile(resolve(artifactRoot, "manifest.json"), "utf8"),
@@ -74,6 +84,7 @@ async function assertNonEmptyFile(filePath, label) {
 		if (!metadata.isFile() || metadata.size === 0) {
 			throw new Error(`${label} must be a non-empty regular file.`);
 		}
+		return metadata.size;
 	} catch (error) {
 		if (error instanceof Error && error.message === `${label} must be a non-empty regular file.`) {
 			throw error;

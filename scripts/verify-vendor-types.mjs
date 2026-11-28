@@ -8,8 +8,7 @@ const metadata = await readJson(metadataUrl, metadataPath);
 
 if (!isVendorTypeMetadata(metadata)) {
 	throw new Error(
-		`${metadataPath} must define string obsidianVersion, ` +
-			"fflateVersion, and pdfLibVersion fields.",
+		`${metadataPath} must define string obsidianVersion and fflateVersion fields.`,
 	);
 }
 
@@ -23,11 +22,6 @@ const packageContracts = [
 		packageName: "fflate",
 		metadataVersion: metadata.fflateVersion,
 		metadataKey: "fflateVersion",
-	},
-	{
-		packageName: "pdf-lib",
-		metadataVersion: metadata.pdfLibVersion,
-		metadataKey: "pdfLibVersion",
 	},
 ];
 
@@ -76,20 +70,14 @@ async function verifyInstalledPackageVersion(contract) {
 }
 
 async function verifyRuntimeExports() {
-	const [fflate, pdfLib] = await Promise.all([
-		importFflateModule(),
-		importPdfLibModule(),
-	]);
+	const fflate = await importFflateModule();
 
 	assertFunctionExport(fflate, "fflate", "inflateSync");
+	assertFunctionExport(fflate, "fflate", "unzlibSync");
 	assertFunctionExport(fflate, "fflate", "strToU8");
 	assertFunctionExport(fflate, "fflate", "zipSync");
-
-	if (typeof pdfLib.PDFDocument?.create !== "function") {
-		throw new Error(
-			"Runtime contract mismatch: pdf-lib must export PDFDocument.create as a function.",
-		);
-	}
+	assertFunctionExport(fflate, "fflate", "zlibSync");
+	assertFunctionExport(fflate, "fflate", "zip");
 }
 
 async function importFflateModule() {
@@ -98,18 +86,6 @@ async function importFflateModule() {
 	} catch (error) {
 		throw new Error(
 			"Cannot import fflate while verifying vendor types. " +
-				"Run npm install to restore the package.",
-			{ cause: error },
-		);
-	}
-}
-
-async function importPdfLibModule() {
-	try {
-		return await import("pdf-lib");
-	} catch (error) {
-		throw new Error(
-			"Cannot import pdf-lib while verifying vendor types. " +
 				"Run npm install to restore the package.",
 			{ cause: error },
 		);
@@ -158,8 +134,7 @@ function isVendorTypeMetadata(value) {
 		typeof value === "object" &&
 		value !== null &&
 		typeof value.obsidianVersion === "string" &&
-		typeof value.fflateVersion === "string" &&
-		typeof value.pdfLibVersion === "string"
+		typeof value.fflateVersion === "string"
 	);
 }
 
