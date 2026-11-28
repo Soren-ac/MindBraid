@@ -471,14 +471,23 @@ function normalizeMindMapNodeFillSource(
     : DEFAULT_MIND_MAP_NODE_FILL_SOURCE_BY_ROLE.root;
 }
 
-export type MindMapNodeShape =
-  | "rounded-rectangle"
-  | "rectangle"
-  | "pill"
-  | "ellipse"
-  | "diamond"
-  | "underline"
-  | "none";
+export const MIND_MAP_NODE_SHAPES = [
+  "rounded-rectangle",
+  "rectangle",
+  "pill",
+  "ellipse",
+  "diamond",
+  "underline",
+  "none",
+] as const;
+
+export type MindMapNodeShape = (typeof MIND_MAP_NODE_SHAPES)[number];
+
+const MIND_MAP_NODE_SHAPE_SET = new Set<string>(MIND_MAP_NODE_SHAPES);
+
+export function isMindMapNodeShape(value: unknown): value is MindMapNodeShape {
+  return typeof value === "string" && MIND_MAP_NODE_SHAPE_SET.has(value);
+}
 
 export interface MindMapNodeTextColorResolutionInput {
   readonly shape?: MindMapNodeShape;

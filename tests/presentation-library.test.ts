@@ -607,6 +607,37 @@ describe("custom presentation library", () => {
     });
     expect(replacement.entry.id).toBe(`${CUSTOM_MIND_MAP_PALETTE_ID_PREFIX}2`);
   });
+
+  it("accepts diamond node shapes in custom style definitions", () => {
+    const baseStyle = createMindMapPresentationLibraryStyle(
+      createMindMapPresentationLibrary(),
+      { label: "Decision" },
+      validators,
+    );
+    const updated = replaceMindMapPresentationLibraryStyle(
+      baseStyle.library,
+      baseStyle.entry.id,
+      {
+        expectedRevision: baseStyle.entry.revision,
+        definition: {
+          label: baseStyle.entry.label,
+          tokens: {
+            ...baseStyle.entry.tokens,
+            roles: {
+              ...baseStyle.entry.tokens.roles,
+              mainTopic: {
+                ...baseStyle.entry.tokens.roles.mainTopic,
+                shape: "diamond",
+              },
+            },
+          },
+        },
+      },
+      validators,
+    );
+
+    expect(updated.entry.tokens.roles.mainTopic.shape).toBe("diamond");
+  });
 });
 
 function captureRevisionConflict(

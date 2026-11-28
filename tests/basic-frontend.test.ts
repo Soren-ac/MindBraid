@@ -809,8 +809,8 @@ describe("BasicMindMapFrontend style and color-scheme presets", () => {
 		const connectorWidth = document.body.querySelector<HTMLSelectElement>(
 			'[aria-label="Connector width stored for this document"]',
 		);
-		expect(styleButtons).toHaveLength(7);
-		expect(paletteButtons).toHaveLength(7);
+		expect(styleButtons).toHaveLength(13);
+		expect(paletteButtons).toHaveLength(14);
 		expect(paletteButtons.map((button) => button.textContent)).toEqual([
 			"Graphite",
 			"Spectrum",
@@ -819,6 +819,13 @@ describe("BasicMindMapFrontend style and color-scheme presets", () => {
 			"Coastal Ink",
 			"Deep Lagoon",
 			"Coral Tide",
+			"Nordic Fjord",
+			"Kyoto Paper",
+			"Midnight Indigo",
+			"Song Celadon",
+			"Swiss Mono",
+			"Linear Dusk",
+			"Studio Pastel",
 		]);
 		expect(
 			paletteButtons.map((button) => button.getAttribute("aria-label")),
@@ -830,6 +837,13 @@ describe("BasicMindMapFrontend style and color-scheme presets", () => {
 			"Coastal Ink color scheme",
 			"Deep Lagoon color scheme",
 			"Coral Tide color scheme",
+			"Nordic Fjord color scheme",
+			"Kyoto Paper color scheme",
+			"Midnight Indigo color scheme",
+			"Song Celadon color scheme",
+			"Swiss Mono color scheme",
+			"Linear Dusk color scheme",
+			"Studio Pastel color scheme",
 		]);
 		expect(
 			styleButtons.find(

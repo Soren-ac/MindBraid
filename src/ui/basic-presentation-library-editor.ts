@@ -9,6 +9,7 @@ import {
 	type ObMindTranslator,
 } from "../i18n/i18n";
 import {
+	isMindMapNodeShape,
 	isSafeHostColorToken,
 	isSafeLiteralColor,
 	type MindMapEdgeRouting,
@@ -1056,15 +1057,7 @@ function readLibraryFiniteNumber(
 }
 
 function asNodeShape(value: string): MindMapNodeShape | null {
-	const shapes: readonly MindMapNodeShape[] = [
-		"rounded-rectangle",
-		"rectangle",
-		"pill",
-		"ellipse",
-		"underline",
-		"none",
-	];
-	return shapes.find((shape) => shape === value) ?? null;
+	return isMindMapNodeShape(value) ? value : null;
 }
 
 function asEdgeRouting(value: string): MindMapEdgeRouting | null {

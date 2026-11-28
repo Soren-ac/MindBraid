@@ -38,7 +38,8 @@ export type HandDrawnNodeContourShape =
   | "rectangle"
   | "rounded-rectangle"
   | "pill"
-  | "ellipse";
+  | "ellipse"
+  | "diamond";
 
 /**
  * Local node-box geometry for a deterministic, single-pass rough contour.
@@ -612,7 +613,26 @@ function createNodeContourSegments(
       );
     case "ellipse":
       return createEllipseContourSegments(bounds);
+    case "diamond":
+      return createDiamondContourSegments(bounds);
   }
+}
+
+function createDiamondContourSegments(
+  bounds: NodeContourBounds,
+): readonly ContourSegment[] {
+  const centerX = bounds.left + bounds.width / 2;
+  const centerY = bounds.top + bounds.height / 2;
+  const top = { x: centerX, y: bounds.top };
+  const right = { x: bounds.right, y: centerY };
+  const bottom = { x: centerX, y: bounds.bottom };
+  const left = { x: bounds.left, y: centerY };
+  return [
+    createLineContourSegment(top, right),
+    createLineContourSegment(right, bottom),
+    createLineContourSegment(bottom, left),
+    createLineContourSegment(left, top),
+  ];
 }
 
 function createRectangleContourSegments(
@@ -901,7 +921,8 @@ function assertNodeContourShape(
     shape !== "rectangle" &&
     shape !== "rounded-rectangle" &&
     shape !== "pill" &&
-    shape !== "ellipse"
+    shape !== "ellipse" &&
+    shape !== "diamond"
   ) {
     throw new RangeError("Unknown hand-drawn node contour shape.");
   }

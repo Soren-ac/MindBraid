@@ -216,6 +216,16 @@ describe("createHandDrawnNodeContour", () => {
       sampleSpacing: 64,
       maximumPointCount: 9,
     });
+    const diamond = createHandDrawnNodeContour({
+      shape: "diamond",
+      width: 120,
+      height: 60,
+      radius: 0,
+      stableKey: "node:diamond",
+      roughness: 0,
+      sampleSpacing: 64,
+      maximumPointCount: 9,
+    });
 
     expect(rounded).toContainEqual({ x: 20, y: 5 });
     expect(rounded).toContainEqual({ x: 95, y: 20 });
@@ -225,6 +235,11 @@ describe("createHandDrawnNodeContour", () => {
     expect(ellipse).toContainEqual({ x: 100, y: 25 });
     expect(ellipse).toContainEqual({ x: 50, y: 50 });
     expect(ellipse).toContainEqual({ x: 0, y: 25 });
+    expect(diamond).toContainEqual({ x: 60, y: 0 });
+    expect(diamond).toContainEqual({ x: 120, y: 30 });
+    expect(diamond).toContainEqual({ x: 60, y: 60 });
+    expect(diamond).toContainEqual({ x: 0, y: 30 });
+    expect(diamond[0]).toEqual(diamond[diamond.length - 1]);
   });
 
   it("enforces point caps and recovers from unsafe optional settings", () => {

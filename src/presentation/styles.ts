@@ -1,6 +1,7 @@
 import {
   createDefaultMindMapStyleSpec,
   createMindMapRenderEffectRef,
+  isMindMapNodeShape,
   type MindMapStyleSpec,
 } from "./presentation";
 import {
@@ -30,6 +31,12 @@ export const SWISS_EDITORIAL_STYLE_ID = "swiss-editorial";
 export const ATLAS_CARDS_STYLE_ID = "atlas-cards";
 export const TECHNICAL_DRAFT_STYLE_ID = "technical-draft";
 export const CHARCOAL_STYLE_ID = "charcoal";
+export const SOFT_FLOW_STYLE_ID = "soft-flow";
+export const EDITORIAL_SERIF_STYLE_ID = "editorial-serif";
+export const UNDERLINE_TREE_STYLE_ID = "underline-tree";
+export const LINEAR_WIRE_STYLE_ID = "linear-wire";
+export const CHROMATIC_TYPE_STYLE_ID = "chromatic-type";
+export const STICKY_STUDIO_STYLE_ID = "sticky-studio";
 export const DEFAULT_MIND_MAP_STYLE_ID = COLORFUL_STYLE_ID;
 
 export interface MindMapStyleRegistry {
@@ -244,7 +251,7 @@ export function createColorfulStyleSpec(): MindMapStyleSpec {
         radius: 12,
       },
       edge: {
-        width: 1.5,
+        width: 1.8,
         routing: "bezier",
         lineStyle: "solid",
       },
@@ -272,10 +279,10 @@ export function createColorfulStyleSpec(): MindMapStyleSpec {
         mainTopic: {
           role: "main-topic",
           shape: "rounded-rectangle",
-          minHeight: 40,
+          minHeight: 42,
           paddingInline: 18,
-          paddingBlock: 8,
-          radius: 12,
+          paddingBlock: 9,
+          radius: 14,
           borderWidth: 0,
           typography: {
             fontSize: 14,
@@ -675,6 +682,572 @@ export function createCharcoalStyleSpec(): MindMapStyleSpec {
   });
 }
 
+/**
+ * Pill-first modern flow: tapered Bezier branches, capsule root/main topics,
+ * and clean surface-tinted subtopics without adding any palette colors.
+ */
+export function createSoftFlowStyleSpec(): MindMapStyleSpec {
+  return createDefaultMindMapStyleSpec({
+    id: SOFT_FLOW_STYLE_ID,
+    label: "Soft Flow",
+    revision: "soft-flow-style-v1",
+    tokens: {
+      typography: {
+        fontFamilyToken: "font-interface",
+        fontSize: 13.5,
+        rootFontSize: 24,
+        fontWeight: 450,
+        rootFontWeight: 700,
+        lineHeight: 1.32,
+      },
+      node: {
+        maxWidth: 260,
+        minHeight: 34,
+        paddingInline: 14,
+        paddingBlock: 7,
+        borderWidth: 1,
+        radius: 12,
+      },
+      edge: {
+        width: 2.3,
+        connectorProfile: {
+          kind: "taper-to-child",
+          childWidthRatio: 0.46,
+        },
+        routing: "bezier",
+        lineStyle: "solid",
+      },
+      nodeTreatment: {
+        fillSourceByRole: {
+          root: "automatic",
+          mainTopic: "branch",
+          subtopic: "surface",
+        },
+      },
+      branches: {
+        mode: "root-subtree",
+        colorNodeFill: true,
+        colorNodeStroke: false,
+        colorNodeText: false,
+        colorEdgeStroke: true,
+      },
+      roles: {
+        root: {
+          role: "root",
+          shape: "pill",
+          maxWidth: 380,
+          minHeight: 62,
+          paddingInline: 28,
+          paddingBlock: 13,
+          borderWidth: 0,
+          radius: 999,
+          typography: {
+            fontSize: 24,
+            fontWeight: 700,
+            lineHeight: 1.2,
+          },
+        },
+        mainTopic: {
+          role: "main-topic",
+          shape: "pill",
+          minHeight: 42,
+          paddingInline: 20,
+          paddingBlock: 8,
+          borderWidth: 0,
+          radius: 999,
+          typography: {
+            fontSize: 15,
+            fontWeight: 600,
+          },
+        },
+        subtopic: {
+          role: "subtopic",
+          shape: "rounded-rectangle",
+          minHeight: 34,
+          paddingInline: 14,
+          paddingBlock: 6,
+          borderWidth: 1,
+          radius: 10,
+          typography: {
+            fontSize: 13.5,
+            fontWeight: 450,
+          },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Literary serif outline for reading notes and long-form thinking: fine
+ * seal-like root frame, underlined main sections, borderless subtopics, and
+ * tapered curves over subtle warm-ready paper grain.
+ */
+export function createEditorialSerifStyleSpec(): MindMapStyleSpec {
+  return createDefaultMindMapStyleSpec({
+    id: EDITORIAL_SERIF_STYLE_ID,
+    label: "Editorial Serif",
+    revision: "editorial-serif-style-v1",
+    tokens: {
+      typography: {
+        fontFamilyToken: "obmind-font-source-han-serif",
+        fontSize: 14.5,
+        rootFontSize: 24,
+        fontWeight: 400,
+        rootFontWeight: 700,
+        lineHeight: 1.38,
+      },
+      node: {
+        maxWidth: 280,
+        minHeight: 30,
+        paddingInline: 8,
+        paddingBlock: 4,
+        borderWidth: 0,
+        radius: 6,
+      },
+      edge: {
+        width: 1.8,
+        connectorProfile: {
+          kind: "taper-to-child",
+          childWidthRatio: 0.45,
+        },
+        routing: "bezier",
+        lineStyle: "solid",
+      },
+      effects: {
+        canvasTexture: createMindMapRenderEffectRef(PAPER_GRAIN_EFFECT_ID, {
+          strength: 0.45,
+        }),
+      },
+      nodeTreatment: {
+        fillSourceByRole: {
+          root: "surface",
+          mainTopic: "canvas",
+          subtopic: "canvas",
+        },
+      },
+      branches: {
+        mode: "root-subtree",
+        colorNodeFill: false,
+        colorNodeStroke: true,
+        colorNodeText: false,
+        colorEdgeStroke: true,
+      },
+      roles: {
+        root: {
+          role: "root",
+          shape: "rounded-rectangle",
+          maxWidth: 380,
+          minHeight: 58,
+          paddingInline: 26,
+          paddingBlock: 12,
+          borderWidth: 1.5,
+          radius: 6,
+          typography: {
+            fontSize: 24,
+            fontWeight: 700,
+            lineHeight: 1.25,
+          },
+        },
+        mainTopic: {
+          role: "main-topic",
+          shape: "underline",
+          minHeight: 36,
+          paddingInline: 8,
+          paddingBlock: 5,
+          borderWidth: 1.4,
+          typography: {
+            fontSize: 16.5,
+            fontWeight: 650,
+          },
+        },
+        subtopic: {
+          role: "subtopic",
+          shape: "none",
+          minHeight: 28,
+          paddingInline: 6,
+          paddingBlock: 3,
+          typography: {
+            fontSize: 14.5,
+            fontWeight: 400,
+          },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Classic XMind-inspired skeleton: solid root centerpiece paired with
+ * underlined branches and subtopics so dense outlines scan effortlessly.
+ */
+export function createUnderlineTreeStyleSpec(): MindMapStyleSpec {
+  return createDefaultMindMapStyleSpec({
+    id: UNDERLINE_TREE_STYLE_ID,
+    label: "Underline Tree",
+    revision: "underline-tree-style-v1",
+    tokens: {
+      typography: {
+        fontFamilyToken: "font-interface",
+        fontSize: 13.5,
+        rootFontSize: 22,
+        fontWeight: 450,
+        rootFontWeight: 700,
+        lineHeight: 1.3,
+      },
+      node: {
+        maxWidth: 260,
+        minHeight: 28,
+        paddingInline: 6,
+        paddingBlock: 4,
+        borderWidth: 1.25,
+        radius: 0,
+      },
+      edge: {
+        width: 1.9,
+        connectorProfile: {
+          kind: "taper-to-child",
+          childWidthRatio: 0.55,
+        },
+        routing: "bezier",
+        lineStyle: "solid",
+      },
+      branches: {
+        mode: "root-subtree",
+        colorNodeFill: false,
+        colorNodeStroke: true,
+        colorNodeText: false,
+        colorEdgeStroke: true,
+      },
+      roles: {
+        root: {
+          role: "root",
+          shape: "rounded-rectangle",
+          maxWidth: 360,
+          minHeight: 56,
+          paddingInline: 26,
+          paddingBlock: 12,
+          borderWidth: 0,
+          radius: 12,
+          typography: {
+            fontSize: 22,
+            fontWeight: 700,
+            lineHeight: 1.2,
+          },
+        },
+        mainTopic: {
+          role: "main-topic",
+          shape: "underline",
+          minHeight: 34,
+          paddingInline: 8,
+          paddingBlock: 5,
+          borderWidth: 2,
+          typography: {
+            fontSize: 15.5,
+            fontWeight: 650,
+          },
+        },
+        subtopic: {
+          role: "subtopic",
+          shape: "underline",
+          minHeight: 28,
+          paddingInline: 6,
+          paddingBlock: 4,
+          borderWidth: 1.25,
+          typography: {
+            fontSize: 13.5,
+            fontWeight: 450,
+          },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Clean architectural wireframe: crisp 1px rounded containers and smooth
+ * rounded-orthogonal routing without heavy fills or blueprint grid clutter.
+ */
+export function createLinearWireStyleSpec(): MindMapStyleSpec {
+  return createDefaultMindMapStyleSpec({
+    id: LINEAR_WIRE_STYLE_ID,
+    label: "Linear Wire",
+    revision: "linear-wire-style-v1",
+    tokens: {
+      typography: {
+        fontFamilyToken: "font-interface",
+        fontSize: 13,
+        rootFontSize: 20,
+        fontWeight: 450,
+        rootFontWeight: 650,
+        lineHeight: 1.3,
+      },
+      node: {
+        maxWidth: 270,
+        minHeight: 32,
+        paddingInline: 12,
+        paddingBlock: 6,
+        borderWidth: 1,
+        radius: 6,
+      },
+      edge: {
+        width: 1.2,
+        routing: "rounded-orthogonal",
+        lineStyle: "solid",
+      },
+      nodeTreatment: {
+        fillSourceByRole: {
+          root: "surface",
+          mainTopic: "surface",
+          subtopic: "canvas",
+        },
+      },
+      branches: {
+        mode: "root-subtree",
+        colorNodeFill: false,
+        colorNodeStroke: true,
+        colorNodeText: false,
+        colorEdgeStroke: true,
+      },
+      roles: {
+        root: {
+          role: "root",
+          shape: "rounded-rectangle",
+          maxWidth: 360,
+          minHeight: 52,
+          paddingInline: 22,
+          paddingBlock: 11,
+          borderWidth: 1.5,
+          radius: 8,
+          typography: {
+            fontSize: 20,
+            fontWeight: 650,
+            lineHeight: 1.2,
+          },
+        },
+        mainTopic: {
+          role: "main-topic",
+          shape: "rounded-rectangle",
+          minHeight: 38,
+          paddingInline: 14,
+          paddingBlock: 7,
+          borderWidth: 1.25,
+          radius: 7,
+          typography: {
+            fontSize: 14.5,
+            fontWeight: 600,
+          },
+        },
+        subtopic: {
+          role: "subtopic",
+          shape: "rounded-rectangle",
+          minHeight: 30,
+          paddingInline: 11,
+          paddingBlock: 5,
+          borderWidth: 1,
+          radius: 6,
+          typography: {
+            fontSize: 13,
+            fontWeight: 450,
+          },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Typographic brainstorm: zero outlines across branches and leaves, tinted
+ * branch typography on main topic pills, and clean body prose for subtopics.
+ */
+export function createChromaticTypeStyleSpec(): MindMapStyleSpec {
+  return createDefaultMindMapStyleSpec({
+    id: CHROMATIC_TYPE_STYLE_ID,
+    label: "Chromatic Type",
+    revision: "chromatic-type-style-v1",
+    tokens: {
+      typography: {
+        fontFamilyToken: "font-interface",
+        fontSize: 13.5,
+        rootFontSize: 26,
+        fontWeight: 420,
+        rootFontWeight: 750,
+        lineHeight: 1.3,
+      },
+      node: {
+        maxWidth: 260,
+        minHeight: 28,
+        paddingInline: 8,
+        paddingBlock: 4,
+        borderWidth: 0,
+        radius: 0,
+      },
+      edge: {
+        width: 1.6,
+        connectorProfile: {
+          kind: "taper-to-child",
+          childWidthRatio: 0.45,
+        },
+        routing: "bezier",
+        lineStyle: "solid",
+      },
+      nodeTreatment: {
+        fillSourceByRole: {
+          root: "canvas",
+          mainTopic: "surface",
+          subtopic: "canvas",
+        },
+      },
+      branches: {
+        mode: "root-subtree",
+        colorNodeFill: false,
+        colorNodeStroke: false,
+        colorNodeText: true,
+        colorEdgeStroke: true,
+      },
+      roles: {
+        root: {
+          role: "root",
+          shape: "underline",
+          maxWidth: 420,
+          minHeight: 54,
+          paddingInline: 12,
+          paddingBlock: 8,
+          borderWidth: 2.5,
+          typography: {
+            fontSize: 26,
+            fontWeight: 750,
+            lineHeight: 1.18,
+          },
+        },
+        mainTopic: {
+          role: "main-topic",
+          shape: "pill",
+          minHeight: 36,
+          paddingInline: 15,
+          paddingBlock: 6,
+          borderWidth: 0,
+          radius: 999,
+          typography: {
+            fontSize: 15.5,
+            fontWeight: 650,
+          },
+        },
+        subtopic: {
+          role: "subtopic",
+          shape: "none",
+          minHeight: 28,
+          paddingInline: 6,
+          paddingBlock: 3,
+          typography: {
+            fontSize: 13.5,
+            fontWeight: 420,
+          },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * Playful collaborative whiteboard cards paired with dashed Bezier connectors
+ * and clean endpoint dots for workshops, retros, and user journeys.
+ */
+export function createStickyStudioStyleSpec(): MindMapStyleSpec {
+  return createDefaultMindMapStyleSpec({
+    id: STICKY_STUDIO_STYLE_ID,
+    label: "Sticky Studio",
+    revision: "sticky-studio-style-v1",
+    tokens: {
+      typography: {
+        fontFamilyToken: "font-interface",
+        fontSize: 13.5,
+        rootFontSize: 23,
+        fontWeight: 450,
+        rootFontWeight: 700,
+        lineHeight: 1.32,
+      },
+      node: {
+        maxWidth: 250,
+        minHeight: 34,
+        paddingInline: 13,
+        paddingBlock: 7,
+        borderWidth: 1.25,
+        radius: 10,
+      },
+      edge: {
+        width: 1.6,
+        routing: "bezier",
+        lineStyle: "dashed",
+      },
+      effects: {
+        terminalMarker: {
+          effect: createMindMapRenderEffectRef(PENCIL_DOT_EFFECT_ID),
+          placement: "leaf-target",
+          size: 4.5,
+        },
+      },
+      nodeTreatment: {
+        fillSourceByRole: {
+          root: "automatic",
+          mainTopic: "branch",
+          subtopic: "surface",
+        },
+      },
+      branches: {
+        mode: "root-subtree",
+        colorNodeFill: true,
+        colorNodeStroke: true,
+        colorNodeText: false,
+        colorEdgeStroke: true,
+      },
+      roles: {
+        root: {
+          role: "root",
+          shape: "rounded-rectangle",
+          maxWidth: 360,
+          minHeight: 62,
+          paddingInline: 26,
+          paddingBlock: 14,
+          borderWidth: 0,
+          radius: 14,
+          typography: {
+            fontSize: 23,
+            fontWeight: 700,
+            lineHeight: 1.2,
+          },
+        },
+        mainTopic: {
+          role: "main-topic",
+          shape: "rounded-rectangle",
+          minHeight: 44,
+          paddingInline: 18,
+          paddingBlock: 10,
+          borderWidth: 0,
+          radius: 10,
+          typography: {
+            fontSize: 15,
+            fontWeight: 650,
+          },
+        },
+        subtopic: {
+          role: "subtopic",
+          shape: "rounded-rectangle",
+          minHeight: 34,
+          paddingInline: 13,
+          paddingBlock: 7,
+          borderWidth: 1.25,
+          radius: 8,
+          typography: {
+            fontSize: 13.5,
+            fontWeight: 450,
+          },
+        },
+      },
+    },
+  });
+}
+
 export function createMindMapStyleRegistry(
   styles: readonly MindMapStyleSpec[],
   effects: MindMapRenderEffectResolver,
@@ -751,6 +1324,12 @@ export const BUILT_IN_MIND_MAP_STYLE_SPECS: readonly MindMapStyleSpec[] =
     createAtlasCardsStyleSpec(),
     createTechnicalDraftStyleSpec(),
     createCharcoalStyleSpec(),
+    createSoftFlowStyleSpec(),
+    createEditorialSerifStyleSpec(),
+    createUnderlineTreeStyleSpec(),
+    createLinearWireStyleSpec(),
+    createChromaticTypeStyleSpec(),
+    createStickyStudioStyleSpec(),
   ]);
 
 const BUILT_IN_MIND_MAP_STYLE_IDS = new Set(
@@ -871,15 +1450,7 @@ function validateStyleRole(value: unknown, label: string): void {
   ) {
     throw new Error(`${label} role contains an invalid semantic role.`);
   }
-  if (
-    role.shape !== undefined &&
-    role.shape !== "rounded-rectangle" &&
-    role.shape !== "rectangle" &&
-    role.shape !== "pill" &&
-    role.shape !== "ellipse" &&
-    role.shape !== "underline" &&
-    role.shape !== "none"
-  ) {
+  if (role.shape !== undefined && !isMindMapNodeShape(role.shape)) {
     throw new Error(`${label} role contains an invalid node shape.`);
   }
   for (const key of [

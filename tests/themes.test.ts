@@ -39,16 +39,30 @@ import {
   CORAL_TIDE_PALETTE_LABEL,
   DEEP_LAGOON_PALETTE_LABEL,
   GRAPHITE_PALETTE_LABEL,
+  KYOTO_PAPER_PALETTE_LABEL,
+  LINEAR_DUSK_PALETTE_LABEL,
+  MIDNIGHT_INDIGO_PALETTE_LABEL,
   MORANDI_MINT_PALETTE_LABEL,
+  NORDIC_FJORD_PALETTE_LABEL,
   RETRO_AUTUMN_PALETTE_LABEL,
+  SONG_CELADON_PALETTE_LABEL,
   SPECTRUM_PALETTE_LABEL,
+  STUDIO_PASTEL_PALETTE_LABEL,
+  SWISS_MONO_PALETTE_LABEL,
   createCoastalInkPaletteSpec,
   createCoralTidePaletteSpec,
   createDeepLagoonPaletteSpec,
+  createKyotoPaperPaletteSpec,
+  createLinearDuskPaletteSpec,
+  createMidnightIndigoPaletteSpec,
   createMindMapPaletteRegistry,
   createMorandiMintPaletteSpec,
+  createNordicFjordPaletteSpec,
   createPencilSketchPaletteSpec,
   createRetroAutumnPaletteSpec,
+  createSongCeladonPaletteSpec,
+  createStudioPastelPaletteSpec,
+  createSwissMonoPaletteSpec,
   validateMindMapPaletteSpec,
 } from "../src/presentation/palettes";
 import {
@@ -64,16 +78,28 @@ import {
 	ATLAS_CARDS_STYLE_ID,
   BUILT_IN_MIND_MAP_STYLE_SPECS,
 	CHARCOAL_STYLE_ID,
+	CHROMATIC_TYPE_STYLE_ID,
 	CLOUD_STYLE_ID,
+	EDITORIAL_SERIF_STYLE_ID,
+	LINEAR_WIRE_STYLE_ID,
+	SOFT_FLOW_STYLE_ID,
+	STICKY_STUDIO_STYLE_ID,
 	SWISS_EDITORIAL_STYLE_ID,
 	TECHNICAL_DRAFT_STYLE_ID,
+	UNDERLINE_TREE_STYLE_ID,
 	createAtlasCardsStyleSpec,
 	createCharcoalStyleSpec,
+	createChromaticTypeStyleSpec,
 	createCloudStyleSpec,
+	createEditorialSerifStyleSpec,
+	createLinearWireStyleSpec,
   createMindMapStyleRegistry,
   createPencilSketchStyleSpec,
+	createSoftFlowStyleSpec,
+	createStickyStudioStyleSpec,
 	createSwissEditorialStyleSpec,
 	createTechnicalDraftStyleSpec,
+	createUnderlineTreeStyleSpec,
 } from "../src/presentation/styles";
 
 const composition =
@@ -174,6 +200,12 @@ describe("mind-map style and palette composition", () => {
 		const atlasCards = createAtlasCardsStyleSpec();
 		const technicalDraft = createTechnicalDraftStyleSpec();
 		const charcoal = createCharcoalStyleSpec();
+		const softFlow = createSoftFlowStyleSpec();
+		const editorialSerif = createEditorialSerifStyleSpec();
+		const underlineTree = createUnderlineTreeStyleSpec();
+		const linearWire = createLinearWireStyleSpec();
+		const chromaticType = createChromaticTypeStyleSpec();
+		const stickyStudio = createStickyStudioStyleSpec();
 
 		expect(
 			BUILT_IN_MIND_MAP_STYLE_SPECS.map(({ id, label, revision }) => ({
@@ -189,6 +221,12 @@ describe("mind-map style and palette composition", () => {
 			{ id: ATLAS_CARDS_STYLE_ID, label: "Atlas Cards", revision: "atlas-cards-style-v2" },
 			{ id: TECHNICAL_DRAFT_STYLE_ID, label: "Technical Draft", revision: "technical-draft-style-v1" },
 			{ id: CHARCOAL_STYLE_ID, label: "Charcoal", revision: "charcoal-style-v1" },
+			{ id: SOFT_FLOW_STYLE_ID, label: "Soft Flow", revision: "soft-flow-style-v1" },
+			{ id: EDITORIAL_SERIF_STYLE_ID, label: "Editorial Serif", revision: "editorial-serif-style-v1" },
+			{ id: UNDERLINE_TREE_STYLE_ID, label: "Underline Tree", revision: "underline-tree-style-v1" },
+			{ id: LINEAR_WIRE_STYLE_ID, label: "Linear Wire", revision: "linear-wire-style-v1" },
+			{ id: CHROMATIC_TYPE_STYLE_ID, label: "Chromatic Type", revision: "chromatic-type-style-v1" },
+			{ id: STICKY_STUDIO_STYLE_ID, label: "Sticky Studio", revision: "sticky-studio-style-v1" },
 		]);
 
 		expect(organic.tokens.edge).toMatchObject({
@@ -254,9 +292,23 @@ describe("mind-map style and palette composition", () => {
 			atlasCards,
 			technicalDraft,
 			charcoal,
+			softFlow,
+			editorialSerif,
+			underlineTree,
+			linearWire,
+			chromaticType,
+			stickyStudio,
 		]) {
 			expect(findColorBearingStyleFields(style), style.id).toEqual([]);
 		}
+		expect(editorialSerif.tokens.typography.fontFamilyToken).toBe(
+			"obmind-font-source-han-serif",
+		);
+		expect(underlineTree.tokens.roles.mainTopic.shape).toBe("underline");
+		expect(underlineTree.tokens.roles.subtopic.shape).toBe("underline");
+		expect(linearWire.tokens.edge.routing).toBe("rounded-orthogonal");
+		expect(chromaticType.tokens.branches.colorNodeText).toBe(true);
+		expect(stickyStudio.tokens.edge.lineStyle).toBe("dashed");
 	});
 
 	it("uses a palette-specific display vocabulary without changing stable IDs", () => {
@@ -270,6 +322,13 @@ describe("mind-map style and palette composition", () => {
       { id: "coastal-ink", label: COASTAL_INK_PALETTE_LABEL },
       { id: "deep-lagoon", label: DEEP_LAGOON_PALETTE_LABEL },
       { id: "coral-tide", label: CORAL_TIDE_PALETTE_LABEL },
+      { id: "nordic-fjord", label: NORDIC_FJORD_PALETTE_LABEL },
+      { id: "kyoto-paper", label: KYOTO_PAPER_PALETTE_LABEL },
+      { id: "midnight-indigo", label: MIDNIGHT_INDIGO_PALETTE_LABEL },
+      { id: "song-celadon", label: SONG_CELADON_PALETTE_LABEL },
+      { id: "swiss-mono", label: SWISS_MONO_PALETTE_LABEL },
+      { id: "linear-dusk", label: LINEAR_DUSK_PALETTE_LABEL },
+      { id: "studio-pastel", label: STUDIO_PASTEL_PALETTE_LABEL },
     ]);
 
     const styleLabels = new Set(
@@ -332,49 +391,63 @@ describe("mind-map style and palette composition", () => {
 		).toThrow("Style node fill source for mainTopic is not registered.");
 	});
 
-  it("preserves the supplied Morandi Mint and Retro Autumn light palettes", () => {
+  it("keeps Morandi Mint and Retro Autumn balanced across dark and light schemes", () => {
     const morandiMint = createMorandiMintPaletteSpec();
     expect(morandiMint.lightColors).toMatchObject({
-      canvas: literal("#F9F9F9"),
+      canvas: literal("#F7FAF9"),
       surface: literal("#FFFFFF"),
-      border: literal("#E5E7EB"),
-      text: literal("#4B5563"),
-      surfaceEmphasis: literal("#8BA88E"),
+      border: literal("#D5E2DD"),
+      text: literal("#1B2E29"),
+      surfaceEmphasis: literal("#2E6F5E"),
       textOnAccent: literal("#FFFFFF"),
     });
     expect(morandiMint.lightColors?.branchPalette).toEqual(
-      ["#E3B4B8", "#A3B5C9", "#DDC69B", "#C2A9B9", "#93A8AC"].map(
-        literal,
-      ),
+      [
+        "#357363",
+        "#426A94",
+        "#9E4F69",
+        "#94642C",
+        "#6A589C",
+        "#2D747E",
+        "#A65749",
+        "#4B7847",
+      ].map(literal),
     );
     expect(morandiMint.lightRoles?.root).toEqual({
-      fill: literal("#8BA88E"),
-      stroke: literal("#8BA88E"),
-      textColor: literal("#2F3A33"),
+      fill: literal("#2E6F5E"),
+      stroke: literal("#235749"),
+      textColor: literal("#FFFFFF"),
     });
 
     const retroAutumn = createRetroAutumnPaletteSpec();
     expect(retroAutumn.lightColors).toMatchObject({
-      canvas: literal("#FDFBF7"),
-      surface: literal("#F4EFE6"),
-      border: literal("#E2D9C8"),
-      text: literal("#5C4A3D"),
-      surfaceEmphasis: literal("#D46A43"),
+      canvas: literal("#FCF9F4"),
+      surface: literal("#FFFFFF"),
+      border: literal("#E6DACB"),
+      text: literal("#2C2019"),
+      surfaceEmphasis: literal("#B8492A"),
       textOnAccent: literal("#FFFFFF"),
     });
     expect(retroAutumn.lightColors?.branchPalette).toEqual(
-      ["#E4A757", "#7E8D70", "#B25D4F", "#C29B72", "#6D5A50"].map(
-        literal,
-      ),
+      [
+        "#B8492A",
+        "#96631E",
+        "#3F7350",
+        "#9E455B",
+        "#3B658C",
+        "#784F8F",
+        "#A65536",
+        "#587038",
+      ].map(literal),
     );
     expect(retroAutumn.lightRoles?.root).toEqual({
-      fill: literal("#D46A43"),
-      stroke: literal("#D46A43"),
+      fill: literal("#B8492A"),
+      stroke: literal("#96391F"),
       textColor: literal("#FFFFFF"),
     });
 
-    expect(morandiMint.colors.canvas).toEqual(literal("#1B211E"));
-    expect(retroAutumn.colors.canvas).toEqual(literal("#211A16"));
+    expect(morandiMint.colors.canvas).toEqual(literal("#121716"));
+    expect(retroAutumn.colors.canvas).toEqual(literal("#181311"));
     expect(morandiMint.colors.branchPalette).not.toEqual(
       morandiMint.lightColors?.branchPalette,
     );
@@ -383,29 +456,32 @@ describe("mind-map style and palette composition", () => {
     );
   });
 
-  it("registers the Color Hunt palettes with independent dark and light color data", () => {
+  it("registers the curated literal palettes with independent dark and light color data", () => {
     const coastalInk = createCoastalInkPaletteSpec();
     const deepLagoon = createDeepLagoonPaletteSpec();
     const coralTide = createCoralTidePaletteSpec();
+    const nordicFjord = createNordicFjordPaletteSpec();
+    const kyotoPaper = createKyotoPaperPaletteSpec();
+    const midnightIndigo = createMidnightIndigoPaletteSpec();
 
     expect(coastalInk).toMatchObject({
       id: "coastal-ink",
       label: COASTAL_INK_PALETTE_LABEL,
       colors: {
-        canvas: literal("#171C22"),
-        surface: literal("#222831"),
-        accent: literal("#00ADB5"),
-        text: literal("#F1F5F9"),
+        canvas: literal("#0E1520"),
+        surface: literal("#162030"),
+        accent: literal("#5CC8F0"),
+        text: literal("#EDF4FB"),
       },
       lightColors: {
-        canvas: literal("#F9FBFC"),
+        canvas: literal("#F6FAFE"),
         surface: literal("#FFFFFF"),
-        accent: literal("#3F72AF"),
-        text: literal("#112D4E"),
+        accent: literal("#1D569E"),
+        text: literal("#0F223A"),
       },
       lightRoles: {
         root: {
-          fill: literal("#3F72AF"),
+          fill: literal("#1D569E"),
           textColor: literal("#FFFFFF"),
         },
       },
@@ -414,20 +490,20 @@ describe("mind-map style and palette composition", () => {
       id: "deep-lagoon",
       label: DEEP_LAGOON_PALETTE_LABEL,
       colors: {
-        canvas: literal("#241A33"),
-        surface: literal("#321E48"),
-        accent: literal("#65DCD5"),
-        text: literal("#D9FFF4"),
+        canvas: literal("#0F1622"),
+        surface: literal("#162133"),
+        accent: literal("#5EDBCE"),
+        text: literal("#EBF6F8"),
       },
       lightColors: {
-        canvas: literal("#F7FFFC"),
+        canvas: literal("#F5FBFB"),
         surface: literal("#FFFFFF"),
-        accent: literal("#43637E"),
-        text: literal("#21354A"),
+        accent: literal("#0F6B72"),
+        text: literal("#102833"),
       },
       lightRoles: {
         root: {
-          fill: literal("#43637E"),
+          fill: literal("#0F6B72"),
           textColor: literal("#FFFFFF"),
         },
       },
@@ -436,26 +512,33 @@ describe("mind-map style and palette composition", () => {
       id: "coral-tide",
       label: CORAL_TIDE_PALETTE_LABEL,
       colors: {
-        canvas: literal("#211A22"),
-        surface: literal("#302634"),
-        accent: literal("#FFB6A6"),
-        text: literal("#FFF3ED"),
+        canvas: literal("#191319"),
+        surface: literal("#241C25"),
+        accent: literal("#F48D86"),
+        text: literal("#FAF1F3"),
       },
       lightColors: {
-        canvas: literal("#FFFCF8"),
-        surface: literal("#FFF7F0"),
-        accent: literal("#336A91"),
-        text: literal("#3D2B35"),
+        canvas: literal("#FFF9F7"),
+        surface: literal("#FFFFFF"),
+        accent: literal("#C2414E"),
+        text: literal("#2C1D22"),
       },
       lightRoles: {
         root: {
-          fill: literal("#336A91"),
+          fill: literal("#C2414E"),
           textColor: literal("#FFFFFF"),
         },
       },
     });
 
-    for (const palette of [coastalInk, deepLagoon, coralTide]) {
+    for (const palette of [
+      coastalInk,
+      deepLagoon,
+      coralTide,
+      nordicFjord,
+      kyotoPaper,
+      midnightIndigo,
+    ]) {
       expect(palette.colors.branchPalette, palette.id).toHaveLength(8);
       expect(palette.lightColors?.branchPalette, palette.id).toHaveLength(8);
       expect(palette.roles.root.fill, palette.id).toBeDefined();
@@ -463,11 +546,20 @@ describe("mind-map style and palette composition", () => {
     }
   });
 
-  it("validates Color Hunt palettes and keeps their critical text pairs readable", () => {
+  it("validates every literal built-in palette and keeps critical text pairs readable", () => {
     const palettes = [
+      createMorandiMintPaletteSpec(),
+      createRetroAutumnPaletteSpec(),
       createCoastalInkPaletteSpec(),
       createDeepLagoonPaletteSpec(),
       createCoralTidePaletteSpec(),
+      createNordicFjordPaletteSpec(),
+      createKyotoPaperPaletteSpec(),
+      createMidnightIndigoPaletteSpec(),
+      createSongCeladonPaletteSpec(),
+      createSwissMonoPaletteSpec(),
+      createLinearDuskPaletteSpec(),
+      createStudioPastelPaletteSpec(),
     ];
 
     for (const palette of palettes) {
@@ -563,6 +655,12 @@ describe("mind-map style and palette composition", () => {
       "atlas-cards",
       "technical-draft",
       "charcoal",
+      "soft-flow",
+      "editorial-serif",
+      "underline-tree",
+      "linear-wire",
+      "chromatic-type",
+      "sticky-studio",
     ]);
     expect(composition.palettes.list().map(({ id }) => id)).toEqual([
       "pencil-sketch",
@@ -572,6 +670,13 @@ describe("mind-map style and palette composition", () => {
       "coastal-ink",
       "deep-lagoon",
       "coral-tide",
+      "nordic-fjord",
+      "kyoto-paper",
+      "midnight-indigo",
+      "song-celadon",
+      "swiss-mono",
+      "linear-dusk",
+      "studio-pastel",
     ]);
   });
 

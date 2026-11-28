@@ -105,6 +105,12 @@ describe("frontend replacement contract", () => {
 			"atlas-cards",
 			"technical-draft",
 			"charcoal",
+			"soft-flow",
+			"editorial-serif",
+			"underline-tree",
+			"linear-wire",
+			"chromatic-type",
+			"sticky-studio",
 		]);
 		expect(
 			DEFAULT_MIND_MAP_FRONTEND_CAPABILITIES.styles.map(
@@ -118,6 +124,12 @@ describe("frontend replacement contract", () => {
 			{ id: "atlas-cards", origin: "built-in", editable: false },
 			{ id: "technical-draft", origin: "built-in", editable: false },
 			{ id: "charcoal", origin: "built-in", editable: false },
+			{ id: "soft-flow", origin: "built-in", editable: false },
+			{ id: "editorial-serif", origin: "built-in", editable: false },
+			{ id: "underline-tree", origin: "built-in", editable: false },
+			{ id: "linear-wire", origin: "built-in", editable: false },
+			{ id: "chromatic-type", origin: "built-in", editable: false },
+			{ id: "sticky-studio", origin: "built-in", editable: false },
 		]);
 		expect(
 			DEFAULT_MIND_MAP_FRONTEND_CAPABILITIES.palettes.map(
@@ -131,6 +143,13 @@ describe("frontend replacement contract", () => {
 			"coastal-ink",
 			"deep-lagoon",
 			"coral-tide",
+			"nordic-fjord",
+			"kyoto-paper",
+			"midnight-indigo",
+			"song-celadon",
+			"swiss-mono",
+			"linear-dusk",
+			"studio-pastel",
 		]);
 		expect(
 			DEFAULT_MIND_MAP_FRONTEND_CAPABILITIES.palettes.map(
@@ -144,6 +163,13 @@ describe("frontend replacement contract", () => {
 			{ id: "coastal-ink", origin: "built-in", editable: false },
 			{ id: "deep-lagoon", origin: "built-in", editable: false },
 			{ id: "coral-tide", origin: "built-in", editable: false },
+			{ id: "nordic-fjord", origin: "built-in", editable: false },
+			{ id: "kyoto-paper", origin: "built-in", editable: false },
+			{ id: "midnight-indigo", origin: "built-in", editable: false },
+			{ id: "song-celadon", origin: "built-in", editable: false },
+			{ id: "swiss-mono", origin: "built-in", editable: false },
+			{ id: "linear-dusk", origin: "built-in", editable: false },
+			{ id: "studio-pastel", origin: "built-in", editable: false },
 		]);
 		expect(DEFAULT_MIND_MAP_FRONTEND_CAPABILITIES.defaultGlobalFontId).toBe(
 			"style-default",

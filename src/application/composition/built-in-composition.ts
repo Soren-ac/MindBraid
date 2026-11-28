@@ -30,7 +30,11 @@ import {
   type MindMapNodeContentLayoutStrategy,
 } from "../../layout/node-content-layout";
 import { getStyleRequiredEffectIds } from "../../presentation/render-effects";
-import type { MindMapPaletteSpec, MindMapStyleSpec } from "../../presentation/presentation";
+import {
+  MIND_MAP_NODE_SHAPES,
+  type MindMapPaletteSpec,
+  type MindMapStyleSpec,
+} from "../../presentation/presentation";
 import { MIND_MAP_TOPIC_COMMANDS } from "../../topic/interaction/topic-command";
 import {
   DEFAULT_MIND_MAP_PALETTE_ID,
@@ -144,15 +148,7 @@ const BUILT_IN_MIND_MAP_FRONTEND_CAPABILITIES: MindMapFrontendCapabilities = {
   connectorProfiles:
     BUILT_IN_MIND_MAP_FORMATTING_REGISTRY.connectorProfiles.list(),
   renderEffects: BUILT_IN_DOM_SVG_EFFECT_REGISTRY.list(),
-  nodeShapes: [
-    "rounded-rectangle",
-    "rectangle",
-    "pill",
-    "ellipse",
-    "diamond",
-    "underline",
-    "none",
-  ],
+  nodeShapes: MIND_MAP_NODE_SHAPES,
   edgeRoutings: [
     "bezier",
     "straight",

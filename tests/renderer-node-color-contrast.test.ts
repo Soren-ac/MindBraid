@@ -14,9 +14,18 @@ import { DomSvgMindMapRenderer } from "../src/ui/renderer";
 const MINIMUM_LEGACY_TOPIC_TEXT_CONTRAST = 3;
 const MINIMUM_NEW_PALETTE_TOPIC_TEXT_CONTRAST = 4.5;
 const CONTRAST_SAFE_PALETTE_IDS = new Set([
+	"morandi-mint",
+	"retro-autumn",
 	"coastal-ink",
 	"deep-lagoon",
 	"coral-tide",
+	"nordic-fjord",
+	"kyoto-paper",
+	"midnight-indigo",
+	"song-celadon",
+	"swiss-mono",
+	"linear-dusk",
+	"studio-pastel",
 ]);
 const BRANCH_SAMPLE_COUNT = 8;
 
@@ -98,8 +107,8 @@ describe("built-in node color contrast", () => {
 		{ timeout: 30_000 },
 		() => {
 			const composition = BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION;
-			expect(composition.capabilities.styles).toHaveLength(7);
-			expect(composition.capabilities.palettes).toHaveLength(7);
+			expect(composition.capabilities.styles).toHaveLength(13);
+			expect(composition.capabilities.palettes).toHaveLength(14);
 
 			const violations: string[] = [];
 			for (const colorScheme of ["light", "dark"] as const) {
@@ -137,7 +146,7 @@ describe("built-in node color contrast", () => {
 		},
 	);
 
-	it("uses light text on Retro Autumn's deep fills and dark text on its light fills", () => {
+	it("uses readable contrast text on Retro Autumn's light branch fills", () => {
 		const samples = renderBuiltInTopicColorSamples(
 			"colorful",
 			"retro-autumn",
@@ -149,11 +158,11 @@ describe("built-in node color contrast", () => {
 				text: textCss,
 			})),
 		).toEqual([
-			{ fill: "#E4A757", text: "#5C4A3D" },
-			{ fill: "#7E8D70", text: "#FFFFFF" },
-			{ fill: "#B25D4F", text: "#FFFFFF" },
-			{ fill: "#C29B72", text: "#5C4A3D" },
-			{ fill: "#6D5A50", text: "#FFFFFF" },
+			{ fill: "#B8492A", text: "#FFFFFF" },
+			{ fill: "#96631E", text: "#FFFFFF" },
+			{ fill: "#3F7350", text: "#FFFFFF" },
+			{ fill: "#9E455B", text: "#FFFFFF" },
+			{ fill: "#3B658C", text: "#FFFFFF" },
 		]);
 	});
 });

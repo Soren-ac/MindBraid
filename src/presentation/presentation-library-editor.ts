@@ -1,6 +1,7 @@
 import {
   cloneMindMapNodeTreatmentTokens,
   hostColor,
+  isMindMapNodeShape,
   literalColor,
   type MindMapConnectorStrokeProfile,
   type MindMapEdgeRouting,
@@ -1154,14 +1155,7 @@ function assertPaletteRoleColorChannel(
 }
 
 function assertNodeShape(value: unknown): asserts value is MindMapNodeShape {
-  if (
-    value !== "rounded-rectangle" &&
-    value !== "rectangle" &&
-    value !== "pill" &&
-    value !== "ellipse" &&
-    value !== "underline" &&
-    value !== "none"
-  ) {
+  if (!isMindMapNodeShape(value)) {
     throw new RangeError(`Unknown node shape ${JSON.stringify(value)}.`);
   }
 }

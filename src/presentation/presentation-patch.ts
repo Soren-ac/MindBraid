@@ -14,7 +14,10 @@ import type {
 	MindMapThemeColor,
 	MindMapThemeSpec,
 } from "./presentation";
-import { composeMindMapTheme } from "./presentation";
+import {
+	MIND_MAP_NODE_SHAPES,
+	composeMindMapTheme,
+} from "./presentation";
 import { validateMindMapDecoration } from "./decorations";
 
 const SAFE_IDENTIFIER_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
@@ -186,15 +189,7 @@ export function validateMindMapNodePresentation(
 		"subtopic",
 	] as const);
 	const variant = optionalIdentifier(value.variant, "node variant");
-	const shape = optionalEnum(value.shape, [
-		"rounded-rectangle",
-		"rectangle",
-		"pill",
-		"ellipse",
-		"diamond",
-		"underline",
-		"none",
-	] as const);
+	const shape = optionalEnum(value.shape, MIND_MAP_NODE_SHAPES);
 	if (
 		shape !== undefined &&
 		capabilities !== undefined &&

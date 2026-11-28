@@ -19,6 +19,13 @@ export const RETRO_AUTUMN_PALETTE_ID = "retro-autumn";
 export const COASTAL_INK_PALETTE_ID = "coastal-ink";
 export const DEEP_LAGOON_PALETTE_ID = "deep-lagoon";
 export const CORAL_TIDE_PALETTE_ID = "coral-tide";
+export const NORDIC_FJORD_PALETTE_ID = "nordic-fjord";
+export const KYOTO_PAPER_PALETTE_ID = "kyoto-paper";
+export const MIDNIGHT_INDIGO_PALETTE_ID = "midnight-indigo";
+export const SONG_CELADON_PALETTE_ID = "song-celadon";
+export const SWISS_MONO_PALETTE_ID = "swiss-mono";
+export const LINEAR_DUSK_PALETTE_ID = "linear-dusk";
+export const STUDIO_PASTEL_PALETTE_ID = "studio-pastel";
 export const DEFAULT_MIND_MAP_PALETTE_ID = COLORFUL_PALETTE_ID;
 
 /**
@@ -33,6 +40,13 @@ export const RETRO_AUTUMN_PALETTE_LABEL = "Retro Autumn";
 export const COASTAL_INK_PALETTE_LABEL = "Coastal Ink";
 export const DEEP_LAGOON_PALETTE_LABEL = "Deep Lagoon";
 export const CORAL_TIDE_PALETTE_LABEL = "Coral Tide";
+export const NORDIC_FJORD_PALETTE_LABEL = "Nordic Fjord";
+export const KYOTO_PAPER_PALETTE_LABEL = "Kyoto Paper";
+export const MIDNIGHT_INDIGO_PALETTE_LABEL = "Midnight Indigo";
+export const SONG_CELADON_PALETTE_LABEL = "Song Celadon";
+export const SWISS_MONO_PALETTE_LABEL = "Swiss Mono";
+export const LINEAR_DUSK_PALETTE_LABEL = "Linear Dusk";
+export const STUDIO_PASTEL_PALETTE_LABEL = "Studio Pastel";
 
 export interface MindMapPaletteRegistry {
   list(): readonly MindMapPaletteSpec[];
@@ -126,143 +140,155 @@ export function createColorfulPaletteSpec(): MindMapPaletteSpec {
     lightColors: {
       canvas: literalColor("#ffffff"),
       surface: literalColor("#ffffff"),
-      surfaceEmphasis: literalColor("#f5f5f5"),
+      surfaceEmphasis: literalColor("#F4F6FA"),
+      surfaceHover: literalColor("#EDF2F7"),
       edge: hostColor("text-muted"),
     },
   });
 }
 
 /**
- * Muted mint and dusty pastel colors from the supplied Morandi Mint reference.
- * Light mode preserves the source palette exactly; the base colors form a
- * contrast-safe dark companion without changing Style-owned geometry.
+ * Serene botanical sage paired with dusty editorial accents. Both dark and
+ * light variants enforce >= 4.5:1 text contrast and >= 3:1 connector contrast.
  */
 export function createMorandiMintPaletteSpec(): MindMapPaletteSpec {
   return createDefaultMindMapPaletteSpec({
     id: MORANDI_MINT_PALETTE_ID,
     label: MORANDI_MINT_PALETTE_LABEL,
-    revision: "morandi-mint-palette-v1",
+    revision: "morandi-mint-palette-v2",
     colors: {
-      canvas: literalColor("#1B211E"),
-      surface: literalColor("#252C28"),
-      surfaceEmphasis: literalColor("#607A64"),
-      surfaceHover: literalColor("#303A34"),
-      text: literalColor("#E4EAE5"),
-      textOnAccent: literalColor("#FFFFFF"),
-      textMuted: literalColor("#AAB6AD"),
-      border: literalColor("#465249"),
-      borderHover: literalColor("#718178"),
-      accent: literalColor("#8BA88E"),
-      edge: literalColor("#71898A"),
-      selection: literalColor("#7F98AD"),
+      canvas: literalColor("#121716"),
+      surface: literalColor("#1A2220"),
+      surfaceEmphasis: literalColor("#7BC4AE"),
+      surfaceHover: literalColor("#222D2A"),
+      text: literalColor("#EAF2EF"),
+      textOnAccent: literalColor("#0E1C18"),
+      textMuted: literalColor("#9AB0A8"),
+      border: literalColor("#2E3D39"),
+      borderHover: literalColor("#54726A"),
+      accent: literalColor("#7BC4AE"),
+      edge: literalColor("#6D968A"),
+      selection: literalColor("#9AD9C5"),
       branchPalette: literalPaletteColors([
-        "#875E64",
-        "#53677B",
-        "#75613A",
-        "#765E72",
-        "#506B70",
+        "#7BC4AE",
+        "#8EB8E0",
+        "#DF9EB0",
+        "#E2BC82",
+        "#B8A6DE",
+        "#7CC8CF",
+        "#E3A38B",
+        "#9DCB96",
       ]),
     },
     roles: {
       root: {
-        fill: literalColor("#607A64"),
-        stroke: literalColor("#8BA88E"),
-        textColor: literalColor("#FFFFFF"),
+        fill: literalColor("#7BC4AE"),
+        stroke: literalColor("#A7E0CE"),
+        textColor: literalColor("#0E1C18"),
       },
     },
     lightColors: {
-      canvas: literalColor("#F9F9F9"),
+      canvas: literalColor("#F7FAF9"),
       surface: literalColor("#FFFFFF"),
-      surfaceEmphasis: literalColor("#8BA88E"),
-      surfaceHover: literalColor("#F0F3F0"),
-      text: literalColor("#4B5563"),
+      surfaceEmphasis: literalColor("#2E6F5E"),
+      surfaceHover: literalColor("#ECF3F0"),
+      text: literalColor("#1B2E29"),
       textOnAccent: literalColor("#FFFFFF"),
-      textMuted: literalColor("#7B8490"),
-      border: literalColor("#E5E7EB"),
-      borderHover: literalColor("#93A8AC"),
-      accent: literalColor("#8BA88E"),
-      edge: literalColor("#93A8AC"),
-      selection: literalColor("#A3B5C9"),
+      textMuted: literalColor("#556E66"),
+      border: literalColor("#D5E2DD"),
+      borderHover: literalColor("#8DB0A3"),
+      accent: literalColor("#2E6F5E"),
+      edge: literalColor("#698E82"),
+      selection: literalColor("#2E6F5E"),
       branchPalette: literalPaletteColors([
-        "#E3B4B8",
-        "#A3B5C9",
-        "#DDC69B",
-        "#C2A9B9",
-        "#93A8AC",
+        "#357363",
+        "#426A94",
+        "#9E4F69",
+        "#94642C",
+        "#6A589C",
+        "#2D747E",
+        "#A65749",
+        "#4B7847",
       ]),
     },
     lightRoles: {
       root: {
-        fill: literalColor("#8BA88E"),
-        stroke: literalColor("#8BA88E"),
-        textColor: literalColor("#2F3A33"),
+        fill: literalColor("#2E6F5E"),
+        stroke: literalColor("#235749"),
+        textColor: literalColor("#FFFFFF"),
       },
     },
   });
 }
 
 /**
- * Warm terracotta, ochre, olive, and walnut colors from the supplied Retro
- * Autumn reference, with an explicit dark companion for ObMind dark mode.
+ * Warm Kyoto maple, terracotta, olive, amber, and espresso tones with crisp
+ * contrast-verified dark and light editions.
  */
 export function createRetroAutumnPaletteSpec(): MindMapPaletteSpec {
   return createDefaultMindMapPaletteSpec({
     id: RETRO_AUTUMN_PALETTE_ID,
     label: RETRO_AUTUMN_PALETTE_LABEL,
-    revision: "retro-autumn-palette-v1",
+    revision: "retro-autumn-palette-v2",
     colors: {
-      canvas: literalColor("#211A16"),
-      surface: literalColor("#2B231E"),
-      surfaceEmphasis: literalColor("#A94E2F"),
-      surfaceHover: literalColor("#392D25"),
-      text: literalColor("#F0E7DE"),
-      textOnAccent: literalColor("#FFFFFF"),
-      textMuted: literalColor("#BCA99A"),
-      border: literalColor("#59473B"),
-      borderHover: literalColor("#8E6A52"),
-      accent: literalColor("#D46A43"),
-      edge: literalColor("#A37B58"),
-      selection: literalColor("#C4883B"),
+      canvas: literalColor("#181311"),
+      surface: literalColor("#221B18"),
+      surfaceEmphasis: literalColor("#E68A62"),
+      surfaceHover: literalColor("#2E2521"),
+      text: literalColor("#F6EDE6"),
+      textOnAccent: literalColor("#1F130E"),
+      textMuted: literalColor("#BCA79A"),
+      border: literalColor("#44362F"),
+      borderHover: literalColor("#755C50"),
+      accent: literalColor("#E68A62"),
+      edge: literalColor("#A8846D"),
+      selection: literalColor("#F2AD88"),
       branchPalette: literalPaletteColors([
-        "#845724",
-        "#536249",
-        "#7E3F36",
-        "#806044",
-        "#544038",
+        "#E68A62",
+        "#DFB362",
+        "#8EC48F",
+        "#DE8895",
+        "#89B4D4",
+        "#C29AD4",
+        "#E09A7B",
+        "#B0C478",
       ]),
     },
     roles: {
       root: {
-        fill: literalColor("#A94E2F"),
-        stroke: literalColor("#D46A43"),
-        textColor: literalColor("#FFFFFF"),
+        fill: literalColor("#E68A62"),
+        stroke: literalColor("#F5B090"),
+        textColor: literalColor("#1F130E"),
       },
     },
     lightColors: {
-      canvas: literalColor("#FDFBF7"),
-      surface: literalColor("#F4EFE6"),
-      surfaceEmphasis: literalColor("#D46A43"),
-      surfaceHover: literalColor("#F8F2E9"),
-      text: literalColor("#5C4A3D"),
+      canvas: literalColor("#FCF9F4"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#B8492A"),
+      surfaceHover: literalColor("#F5EDE2"),
+      text: literalColor("#2C2019"),
       textOnAccent: literalColor("#FFFFFF"),
-      textMuted: literalColor("#8B7767"),
-      border: literalColor("#E2D9C8"),
-      borderHover: literalColor("#C29B72"),
-      accent: literalColor("#D46A43"),
-      edge: literalColor("#C29B72"),
-      selection: literalColor("#E4A757"),
+      textMuted: literalColor("#715E52"),
+      border: literalColor("#E6DACB"),
+      borderHover: literalColor("#C2A68C"),
+      accent: literalColor("#B8492A"),
+      edge: literalColor("#9B7B60"),
+      selection: literalColor("#B8492A"),
       branchPalette: literalPaletteColors([
-        "#E4A757",
-        "#7E8D70",
-        "#B25D4F",
-        "#C29B72",
-        "#6D5A50",
+        "#B8492A",
+        "#96631E",
+        "#3F7350",
+        "#9E455B",
+        "#3B658C",
+        "#784F8F",
+        "#A65536",
+        "#587038",
       ]),
     },
     lightRoles: {
       root: {
-        fill: literalColor("#D46A43"),
-        stroke: literalColor("#D46A43"),
+        fill: literalColor("#B8492A"),
+        stroke: literalColor("#96391F"),
         textColor: literalColor("#FFFFFF"),
       },
     },
@@ -270,74 +296,72 @@ export function createRetroAutumnPaletteSpec(): MindMapPaletteSpec {
 }
 
 /**
- * Cool marine ink colors with a deliberately dark companion. The palette
- * keeps the color-only contract: node treatments remain owned by the selected
- * Style, while the palette supplies readable surfaces, roles, and branches.
+ * Crisp Nordic ocean azure, cobalt, and sea-glass tones across light and dark.
  */
 export function createCoastalInkPaletteSpec(): MindMapPaletteSpec {
   return createDefaultMindMapPaletteSpec({
     id: COASTAL_INK_PALETTE_ID,
     label: COASTAL_INK_PALETTE_LABEL,
-    revision: "coastal-ink-palette-v1",
+    revision: "coastal-ink-palette-v2",
     colors: {
-      canvas: literalColor("#171C22"),
-      surface: literalColor("#222831"),
-      surfaceEmphasis: literalColor("#00ADB5"),
-      surfaceHover: literalColor("#303B47"),
-      text: literalColor("#F1F5F9"),
-      textOnAccent: literalColor("#10262A"),
-      textMuted: literalColor("#B7C5D1"),
-      border: literalColor("#4C5A67"),
-      borderHover: literalColor("#7C90A2"),
-      accent: literalColor("#00ADB5"),
-      edge: literalColor("#7B97A6"),
-      selection: literalColor("#6ADBE0"),
+      canvas: literalColor("#0E1520"),
+      surface: literalColor("#162030"),
+      surfaceEmphasis: literalColor("#5CC8F0"),
+      surfaceHover: literalColor("#1F2E44"),
+      text: literalColor("#EDF4FB"),
+      textOnAccent: literalColor("#0A1B29"),
+      textMuted: literalColor("#92A8C2"),
+      border: literalColor("#2A3E57"),
+      borderHover: literalColor("#4D6D94"),
+      accent: literalColor("#5CC8F0"),
+      edge: literalColor("#628BB2"),
+      selection: literalColor("#84D8F8"),
       branchPalette: literalPaletteColors([
-        "#00ADB5",
-        "#4AA3DF",
-        "#A78BFA",
-        "#F0A35E",
-        "#E879A7",
-        "#79C99E",
-        "#D5B66F",
-        "#78B7B9",
+        "#5CC8F0",
+        "#7BA8F5",
+        "#67D1BF",
+        "#B69CF7",
+        "#F0B16E",
+        "#ED8CB2",
+        "#7FD49D",
+        "#7BC2D9",
       ]),
     },
     roles: {
       root: {
-        fill: literalColor("#00ADB5"),
-        stroke: literalColor("#6ADBE0"),
-        textColor: literalColor("#10262A"),
+        fill: literalColor("#5CC8F0"),
+        stroke: literalColor("#95DDF7"),
+        textColor: literalColor("#0A1B29"),
       },
     },
     lightColors: {
-      canvas: literalColor("#F9FBFC"),
+      canvas: literalColor("#F6FAFE"),
       surface: literalColor("#FFFFFF"),
-      surfaceEmphasis: literalColor("#3F72AF"),
-      surfaceHover: literalColor("#EEF4F8"),
-      text: literalColor("#112D4E"),
+      surfaceEmphasis: literalColor("#1D569E"),
+      surfaceHover: literalColor("#EAF3FC"),
+      text: literalColor("#0F223A"),
       textOnAccent: literalColor("#FFFFFF"),
-      textMuted: literalColor("#526779"),
-      border: literalColor("#DBE2EF"),
-      borderHover: literalColor("#8AA8C6"),
-      accent: literalColor("#3F72AF"),
-      edge: literalColor("#5E7F9F"),
-      selection: literalColor("#6EA8D5"),
+      textMuted: literalColor("#4E6680"),
+      border: literalColor("#D3E1F0"),
+      borderHover: literalColor("#86ABD1"),
+      accent: literalColor("#1D569E"),
+      edge: literalColor("#5B80A8"),
+      selection: literalColor("#1D569E"),
       branchPalette: literalPaletteColors([
-        "#3F72AF",
-        "#277DA1",
-        "#19766F",
-        "#B05A79",
-        "#A85E22",
-        "#7868B5",
-        "#537A3F",
-        "#3C7897",
+        "#1D569E",
+        "#126F87",
+        "#14756B",
+        "#6247AA",
+        "#A8591E",
+        "#AD3E6E",
+        "#2B784D",
+        "#2A689C",
       ]),
     },
     lightRoles: {
       root: {
-        fill: literalColor("#3F72AF"),
-        stroke: literalColor("#3F72AF"),
+        fill: literalColor("#1D569E"),
+        stroke: literalColor("#15417A"),
         textColor: literalColor("#FFFFFF"),
       },
     },
@@ -345,74 +369,72 @@ export function createCoastalInkPaletteSpec(): MindMapPaletteSpec {
 }
 
 /**
- * Violet water and turquoise highlights. The light and dark definitions are
- * separate semantic palettes rather than CSS inversion, so their text and
- * primary-topic combinations remain readable in both host schemes.
+ * Deep teal-obsidian canvas paired with bioluminescent aquamarine and violet.
  */
 export function createDeepLagoonPaletteSpec(): MindMapPaletteSpec {
   return createDefaultMindMapPaletteSpec({
     id: DEEP_LAGOON_PALETTE_ID,
     label: DEEP_LAGOON_PALETTE_LABEL,
-    revision: "deep-lagoon-palette-v1",
+    revision: "deep-lagoon-palette-v2",
     colors: {
-      canvas: literalColor("#241A33"),
-      surface: literalColor("#321E48"),
-      surfaceEmphasis: literalColor("#65DCD5"),
-      surfaceHover: literalColor("#3B2B54"),
-      text: literalColor("#D9FFF4"),
-      textOnAccent: literalColor("#153A3A"),
-      textMuted: literalColor("#B8D6D1"),
-      border: literalColor("#5C4D70"),
-      borderHover: literalColor("#8879A2"),
-      accent: literalColor("#65DCD5"),
-      edge: literalColor("#83B6B5"),
-      selection: literalColor("#9E8BE0"),
+      canvas: literalColor("#0F1622"),
+      surface: literalColor("#162133"),
+      surfaceEmphasis: literalColor("#5EDBCE"),
+      surfaceHover: literalColor("#1F2E46"),
+      text: literalColor("#EBF6F8"),
+      textOnAccent: literalColor("#0B2224"),
+      textMuted: literalColor("#92ACB8"),
+      border: literalColor("#2A3F54"),
+      borderHover: literalColor("#4D738E"),
+      accent: literalColor("#5EDBCE"),
+      edge: literalColor("#5F98A3"),
+      selection: literalColor("#88EBE0"),
       branchPalette: literalPaletteColors([
-        "#65DCD5",
-        "#9A7ED2",
-        "#6EA6D1",
-        "#D796B8",
-        "#E6AD63",
-        "#82BE9A",
-        "#C891D5",
-        "#7FC5C1",
+        "#5EDBCE",
+        "#84A9F5",
+        "#BA9AF2",
+        "#69C9E8",
+        "#EB96B8",
+        "#EAB971",
+        "#78D6A4",
+        "#A4A0F2",
       ]),
     },
     roles: {
       root: {
-        fill: literalColor("#65DCD5"),
-        stroke: literalColor("#65DCD5"),
-        textColor: literalColor("#153A3A"),
+        fill: literalColor("#5EDBCE"),
+        stroke: literalColor("#98F0E6"),
+        textColor: literalColor("#0B2224"),
       },
     },
     lightColors: {
-      canvas: literalColor("#F7FFFC"),
+      canvas: literalColor("#F5FBFB"),
       surface: literalColor("#FFFFFF"),
-      surfaceEmphasis: literalColor("#43637E"),
-      surfaceHover: literalColor("#E9F7F3"),
-      text: literalColor("#21354A"),
+      surfaceEmphasis: literalColor("#0F6B72"),
+      surfaceHover: literalColor("#E7F4F5"),
+      text: literalColor("#102833"),
       textOnAccent: literalColor("#FFFFFF"),
-      textMuted: literalColor("#5D7284"),
-      border: literalColor("#C7E6DE"),
-      borderHover: literalColor("#78A8A3"),
-      accent: literalColor("#43637E"),
-      edge: literalColor("#5A8587"),
-      selection: literalColor("#8470BD"),
+      textMuted: literalColor("#4C6A75"),
+      border: literalColor("#CCE2E5"),
+      borderHover: literalColor("#76ACB3"),
+      accent: literalColor("#0F6B72"),
+      edge: literalColor("#528991"),
+      selection: literalColor("#0F6B72"),
       branchPalette: literalPaletteColors([
-        "#43637E",
-        "#216F70",
-        "#7764AE",
-        "#A8557C",
-        "#9E5B2A",
-        "#41765B",
-        "#83569C",
-        "#2C6E90",
+        "#0F6B72",
+        "#2F58A3",
+        "#6B47A6",
+        "#166894",
+        "#A83E6B",
+        "#9C5C1D",
+        "#1E7858",
+        "#4F4EA8",
       ]),
     },
     lightRoles: {
       root: {
-        fill: literalColor("#43637E"),
-        stroke: literalColor("#43637E"),
+        fill: literalColor("#0F6B72"),
+        stroke: literalColor("#0A5258"),
         textColor: literalColor("#FFFFFF"),
       },
     },
@@ -420,74 +442,587 @@ export function createDeepLagoonPaletteSpec(): MindMapPaletteSpec {
 }
 
 /**
- * A warm peach, sea-glass, and blue palette. Its dark companion preserves the
- * source palette's soft character while using a deliberately dark foreground
- * for the peach root and sea-glass primary topics.
+ * Warm coral, rosewood, sea-glass, and sunset gold across light and dark.
  */
 export function createCoralTidePaletteSpec(): MindMapPaletteSpec {
   return createDefaultMindMapPaletteSpec({
     id: CORAL_TIDE_PALETTE_ID,
     label: CORAL_TIDE_PALETTE_LABEL,
-    revision: "coral-tide-palette-v1",
+    revision: "coral-tide-palette-v2",
     colors: {
-      canvas: literalColor("#211A22"),
-      surface: literalColor("#302634"),
-      surfaceEmphasis: literalColor("#FFB6A6"),
-      surfaceHover: literalColor("#40313F"),
-      text: literalColor("#FFF3ED"),
-      textOnAccent: literalColor("#2C1E28"),
-      textMuted: literalColor("#D3BBC4"),
-      border: literalColor("#5B4855"),
-      borderHover: literalColor("#937583"),
-      accent: literalColor("#FFB6A6"),
-      edge: literalColor("#C496A9"),
-      selection: literalColor("#67A2C5"),
+      canvas: literalColor("#191319"),
+      surface: literalColor("#241C25"),
+      surfaceEmphasis: literalColor("#F48D86"),
+      surfaceHover: literalColor("#312633"),
+      text: literalColor("#FAF1F3"),
+      textOnAccent: literalColor("#241115"),
+      textMuted: literalColor("#C2AAB4"),
+      border: literalColor("#463748"),
+      borderHover: literalColor("#785D7C"),
+      accent: literalColor("#F48D86"),
+      edge: literalColor("#A67C8D"),
+      selection: literalColor("#F9B0A8"),
       branchPalette: literalPaletteColors([
-        "#FFB6A6",
-        "#9BCEC1",
-        "#67A2C5",
-        "#D7A4DF",
-        "#E9C46A",
-        "#E5989B",
-        "#A7C7E7",
-        "#D6B18A",
+        "#F48D86",
+        "#76CEBE",
+        "#7EB3E8",
+        "#CE9CE6",
+        "#EEBE6F",
+        "#EC93B0",
+        "#8AC9A0",
+        "#9EA4EC",
       ]),
     },
     roles: {
       root: {
-        fill: literalColor("#FFB6A6"),
-        stroke: literalColor("#FFCFBF"),
-        textColor: literalColor("#2C1E28"),
+        fill: literalColor("#F48D86"),
+        stroke: literalColor("#FABBB5"),
+        textColor: literalColor("#241115"),
       },
     },
     lightColors: {
-      canvas: literalColor("#FFFCF8"),
-      surface: literalColor("#FFF7F0"),
-      surfaceEmphasis: literalColor("#336A91"),
-      surfaceHover: literalColor("#FFF0E5"),
-      text: literalColor("#3D2B35"),
+      canvas: literalColor("#FFF9F7"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#C2414E"),
+      surfaceHover: literalColor("#FCEEEB"),
+      text: literalColor("#2C1D22"),
       textOnAccent: literalColor("#FFFFFF"),
-      textMuted: literalColor("#7C6670"),
-      border: literalColor("#F0D9CB"),
-      borderHover: literalColor("#D7A3A0"),
-      accent: literalColor("#336A91"),
-      edge: literalColor("#9D7286"),
-      selection: literalColor("#67A2C5"),
+      textMuted: literalColor("#745B64"),
+      border: literalColor("#F0DCD6"),
+      borderHover: literalColor("#D9A49A"),
+      accent: literalColor("#C2414E"),
+      edge: literalColor("#AD7C83"),
+      selection: literalColor("#C2414E"),
       branchPalette: literalPaletteColors([
-        "#336A91",
-        "#2E716B",
-        "#A04663",
-        "#7B4E94",
-        "#965C22",
-        "#4B744F",
-        "#9F4F43",
-        "#3D6988",
+        "#C2414E",
+        "#1B6F6C",
+        "#2A5E96",
+        "#7A4694",
+        "#A65A1E",
+        "#2D7554",
+        "#AE4270",
+        "#4A589E",
       ]),
     },
     lightRoles: {
       root: {
-        fill: literalColor("#336A91"),
-        stroke: literalColor("#336A91"),
+        fill: literalColor("#C2414E"),
+        stroke: literalColor("#9E313D"),
+        textColor: literalColor("#FFFFFF"),
+      },
+    },
+  });
+}
+
+/**
+ * Clean Scandinavian slate paired with glacial blue, pine, and soft birch tones.
+ */
+export function createNordicFjordPaletteSpec(): MindMapPaletteSpec {
+  return createDefaultMindMapPaletteSpec({
+    id: NORDIC_FJORD_PALETTE_ID,
+    label: NORDIC_FJORD_PALETTE_LABEL,
+    revision: "nordic-fjord-palette-v1",
+    colors: {
+      canvas: literalColor("#13171E"),
+      surface: literalColor("#1B212B"),
+      surfaceEmphasis: literalColor("#84B6DF"),
+      surfaceHover: literalColor("#242D3B"),
+      text: literalColor("#ECEFF4"),
+      textOnAccent: literalColor("#101B26"),
+      textMuted: literalColor("#98A4B8"),
+      border: literalColor("#303A4B"),
+      borderHover: literalColor("#52637F"),
+      accent: literalColor("#84B6DF"),
+      edge: literalColor("#7187A3"),
+      selection: literalColor("#A3CCE8"),
+      branchPalette: literalPaletteColors([
+        "#84B6DF",
+        "#7DC7C2",
+        "#B3A1DE",
+        "#E39BA3",
+        "#DFC080",
+        "#89C79F",
+        "#94B0E3",
+        "#CC9EC8",
+      ]),
+    },
+    roles: {
+      root: {
+        fill: literalColor("#84B6DF"),
+        stroke: literalColor("#B2D4EE"),
+        textColor: literalColor("#101B26"),
+      },
+    },
+    lightColors: {
+      canvas: literalColor("#F6F8FB"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#2E547A"),
+      surfaceHover: literalColor("#EAEFF6"),
+      text: literalColor("#1B2636"),
+      textOnAccent: literalColor("#FFFFFF"),
+      textMuted: literalColor("#55647A"),
+      border: literalColor("#D7DFEB"),
+      borderHover: literalColor("#92A6C2"),
+      accent: literalColor("#2E547A"),
+      edge: literalColor("#6B829E"),
+      selection: literalColor("#2E547A"),
+      branchPalette: literalPaletteColors([
+        "#2E547A",
+        "#2A6F72",
+        "#624E96",
+        "#A34A59",
+        "#946224",
+        "#367355",
+        "#3E5D94",
+        "#854C82",
+      ]),
+    },
+    lightRoles: {
+      root: {
+        fill: literalColor("#2E547A"),
+        stroke: literalColor("#213E5C"),
+        textColor: literalColor("#FFFFFF"),
+      },
+    },
+  });
+}
+
+/**
+ * Warm washi paper, matcha moss, persimmon, indigo dye, and cedar neutrals.
+ */
+export function createKyotoPaperPaletteSpec(): MindMapPaletteSpec {
+  return createDefaultMindMapPaletteSpec({
+    id: KYOTO_PAPER_PALETTE_ID,
+    label: KYOTO_PAPER_PALETTE_LABEL,
+    revision: "kyoto-paper-palette-v1",
+    colors: {
+      canvas: literalColor("#171714"),
+      surface: literalColor("#21211D"),
+      surfaceEmphasis: literalColor("#9EC28B"),
+      surfaceHover: literalColor("#2C2C26"),
+      text: literalColor("#F2EFE9"),
+      textOnAccent: literalColor("#151F12"),
+      textMuted: literalColor("#A9A69B"),
+      border: literalColor("#3C3B34"),
+      borderHover: literalColor("#666457"),
+      accent: literalColor("#9EC28B"),
+      edge: literalColor("#8A8C78"),
+      selection: literalColor("#BAD9A9"),
+      branchPalette: literalPaletteColors([
+        "#9EC28B",
+        "#E0977B",
+        "#85B1CE",
+        "#DFBE74",
+        "#C29EC4",
+        "#7BC2B5",
+        "#DA998E",
+        "#B8C480",
+      ]),
+    },
+    roles: {
+      root: {
+        fill: literalColor("#9EC28B"),
+        stroke: literalColor("#C0DDB0"),
+        textColor: literalColor("#151F12"),
+      },
+    },
+    lightColors: {
+      canvas: literalColor("#FAF8F2"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#3D633E"),
+      surfaceHover: literalColor("#F1EDE2"),
+      text: literalColor("#232620"),
+      textOnAccent: literalColor("#FFFFFF"),
+      textMuted: literalColor("#64685E"),
+      border: literalColor("#E2DED0"),
+      borderHover: literalColor("#B2AD99"),
+      accent: literalColor("#3D633E"),
+      edge: literalColor("#848775"),
+      selection: literalColor("#3D633E"),
+      branchPalette: literalPaletteColors([
+        "#3D633E",
+        "#AD4F39",
+        "#346082",
+        "#91661E",
+        "#774D82",
+        "#297068",
+        "#A35252",
+        "#596E35",
+      ]),
+    },
+    lightRoles: {
+      root: {
+        fill: literalColor("#3D633E"),
+        stroke: literalColor("#2D4B2E"),
+        textColor: literalColor("#FFFFFF"),
+      },
+    },
+  });
+}
+
+/**
+ * Crisp modern indigo, electric cyan, violet, and rose accents.
+ */
+export function createMidnightIndigoPaletteSpec(): MindMapPaletteSpec {
+  return createDefaultMindMapPaletteSpec({
+    id: MIDNIGHT_INDIGO_PALETTE_ID,
+    label: MIDNIGHT_INDIGO_PALETTE_LABEL,
+    revision: "midnight-indigo-palette-v1",
+    colors: {
+      canvas: literalColor("#0D0F19"),
+      surface: literalColor("#151829"),
+      surfaceEmphasis: literalColor("#94A0FF"),
+      surfaceHover: literalColor("#1F233D"),
+      text: literalColor("#F1F3FC"),
+      textOnAccent: literalColor("#0E1029"),
+      textMuted: literalColor("#97A0C4"),
+      border: literalColor("#2A2F52"),
+      borderHover: literalColor("#4C558F"),
+      accent: literalColor("#94A0FF"),
+      edge: literalColor("#6B74B0"),
+      selection: literalColor("#B4BDFF"),
+      branchPalette: literalPaletteColors([
+        "#94A0FF",
+        "#5DD4EE",
+        "#C799FF",
+        "#F78CBA",
+        "#67DBA9",
+        "#F5B86E",
+        "#7CB8FF",
+        "#DF96F5",
+      ]),
+    },
+    roles: {
+      root: {
+        fill: literalColor("#94A0FF"),
+        stroke: literalColor("#BFC6FF"),
+        textColor: literalColor("#0E1029"),
+      },
+    },
+    lightColors: {
+      canvas: literalColor("#F7F8FE"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#4338CA"),
+      surfaceHover: literalColor("#ECEFFE"),
+      text: literalColor("#171A33"),
+      textOnAccent: literalColor("#FFFFFF"),
+      textMuted: literalColor("#565E80"),
+      border: literalColor("#D9DFF5"),
+      borderHover: literalColor("#97A1DB"),
+      accent: literalColor("#4338CA"),
+      edge: literalColor("#6D75B0"),
+      selection: literalColor("#4338CA"),
+      branchPalette: literalPaletteColors([
+        "#4338CA",
+        "#0E7490",
+        "#6D28D9",
+        "#BE185D",
+        "#047857",
+        "#B45309",
+        "#1D4ED8",
+        "#7E22CE",
+      ]),
+    },
+    lightRoles: {
+      root: {
+        fill: literalColor("#4338CA"),
+        stroke: literalColor("#3730A3"),
+        textColor: literalColor("#FFFFFF"),
+      },
+    },
+  });
+}
+
+/**
+ * Song dynasty Ru-ware celadon, cinnabar seal, and warm parchment tones crafted
+ * for literary and long-form reading maps.
+ */
+export function createSongCeladonPaletteSpec(): MindMapPaletteSpec {
+  return createDefaultMindMapPaletteSpec({
+    id: SONG_CELADON_PALETTE_ID,
+    label: SONG_CELADON_PALETTE_LABEL,
+    revision: "song-celadon-palette-v1",
+    colors: {
+      canvas: literalColor("#121616"),
+      surface: literalColor("#1A2020"),
+      surfaceEmphasis: literalColor("#7EB8B2"),
+      surfaceHover: literalColor("#232B2B"),
+      text: literalColor("#EFECE4"),
+      textOnAccent: literalColor("#0F1A19"),
+      textMuted: literalColor("#A0ACA8"),
+      border: literalColor("#313E3D"),
+      borderHover: literalColor("#556D6B"),
+      accent: literalColor("#7EB8B2"),
+      edge: literalColor("#6E918D"),
+      selection: literalColor("#9AD2CC"),
+      branchPalette: literalPaletteColors([
+        "#7EB8B2",
+        "#D98A7C",
+        "#CBB37A",
+        "#88A9C9",
+        "#B49AC7",
+        "#8AB88F",
+        "#D49B7A",
+        "#92B9C4",
+      ]),
+    },
+    roles: {
+      root: {
+        fill: literalColor("#7EB8B2"),
+        stroke: literalColor("#A8DCD6"),
+        textColor: literalColor("#0F1A19"),
+      },
+    },
+    lightColors: {
+      canvas: literalColor("#FAF7F0"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#2F6663"),
+      surfaceHover: literalColor("#EFEAE0"),
+      text: literalColor("#232524"),
+      textOnAccent: literalColor("#FFFFFF"),
+      textMuted: literalColor("#636764"),
+      border: literalColor("#E0DACE"),
+      borderHover: literalColor("#B5AE9E"),
+      accent: literalColor("#2F6663"),
+      edge: literalColor("#7A857F"),
+      selection: literalColor("#2F6663"),
+      branchPalette: literalPaletteColors([
+        "#2F6663",
+        "#9E3E36",
+        "#8A6522",
+        "#355C80",
+        "#6B4E7D",
+        "#3B6B4D",
+        "#995333",
+        "#2E6375",
+      ]),
+    },
+    lightRoles: {
+      root: {
+        fill: literalColor("#2F6663"),
+        stroke: literalColor("#224D4A"),
+        textColor: literalColor("#FFFFFF"),
+      },
+    },
+  });
+}
+
+/**
+ * Swiss International Typographic monochrome slate with a single vermilion
+ * editorial highlight.
+ */
+export function createSwissMonoPaletteSpec(): MindMapPaletteSpec {
+  return createDefaultMindMapPaletteSpec({
+    id: SWISS_MONO_PALETTE_ID,
+    label: SWISS_MONO_PALETTE_LABEL,
+    revision: "swiss-mono-palette-v1",
+    colors: {
+      canvas: literalColor("#111214"),
+      surface: literalColor("#191B1F"),
+      surfaceEmphasis: literalColor("#E4E6EB"),
+      surfaceHover: literalColor("#23262C"),
+      text: literalColor("#F2F3F5"),
+      textOnAccent: literalColor("#111214"),
+      textMuted: literalColor("#9A9FA8"),
+      border: literalColor("#31353D"),
+      borderHover: literalColor("#59606E"),
+      accent: literalColor("#E4E6EB"),
+      edge: literalColor("#747B88"),
+      selection: literalColor("#EE7463"),
+      branchPalette: literalPaletteColors([
+        "#EE7463",
+        "#D4D8E0",
+        "#9EA8B8",
+        "#B8C4D4",
+        "#C9B8A6",
+        "#A7B5B0",
+        "#B5ADC4",
+        "#C4C9D2",
+      ]),
+    },
+    roles: {
+      root: {
+        fill: literalColor("#E4E6EB"),
+        stroke: literalColor("#FFFFFF"),
+        textColor: literalColor("#111214"),
+      },
+    },
+    lightColors: {
+      canvas: literalColor("#FAFAFA"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#18181B"),
+      surfaceHover: literalColor("#F0F1F3"),
+      text: literalColor("#18181B"),
+      textOnAccent: literalColor("#FFFFFF"),
+      textMuted: literalColor("#5C606B"),
+      border: literalColor("#DCDFE4"),
+      borderHover: literalColor("#9FA5B0"),
+      accent: literalColor("#18181B"),
+      edge: literalColor("#767C87"),
+      selection: literalColor("#B93829"),
+      branchPalette: literalPaletteColors([
+        "#B93829",
+        "#27272A",
+        "#475569",
+        "#3F4E5C",
+        "#66584B",
+        "#3D544E",
+        "#524963",
+        "#52525B",
+      ]),
+    },
+    lightRoles: {
+      root: {
+        fill: literalColor("#18181B"),
+        stroke: literalColor("#09090B"),
+        textColor: literalColor("#FFFFFF"),
+      },
+    },
+  });
+}
+
+/**
+ * High-precision dark charcoal & cool off-white tool surfaces paired with
+ * crisp electric indigo, mint, amber, and sky highlights.
+ */
+export function createLinearDuskPaletteSpec(): MindMapPaletteSpec {
+  return createDefaultMindMapPaletteSpec({
+    id: LINEAR_DUSK_PALETTE_ID,
+    label: LINEAR_DUSK_PALETTE_LABEL,
+    revision: "linear-dusk-palette-v1",
+    colors: {
+      canvas: literalColor("#0E1014"),
+      surface: literalColor("#161920"),
+      surfaceEmphasis: literalColor("#8E99FF"),
+      surfaceHover: literalColor("#1F242E"),
+      text: literalColor("#F0F2F7"),
+      textOnAccent: literalColor("#0D1024"),
+      textMuted: literalColor("#929AA9"),
+      border: literalColor("#2B303C"),
+      borderHover: literalColor("#4E566B"),
+      accent: literalColor("#8E99FF"),
+      edge: literalColor("#68718A"),
+      selection: literalColor("#B2BAFF"),
+      branchPalette: literalPaletteColors([
+        "#8E99FF",
+        "#5CC8A4",
+        "#68B5F7",
+        "#E8B15E",
+        "#F083A8",
+        "#5ECBD6",
+        "#B694F7",
+        "#8FD175",
+      ]),
+    },
+    roles: {
+      root: {
+        fill: literalColor("#8E99FF"),
+        stroke: literalColor("#BAC1FF"),
+        textColor: literalColor("#0D1024"),
+      },
+    },
+    lightColors: {
+      canvas: literalColor("#F8F9FB"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#4E46E5"),
+      surfaceHover: literalColor("#EEF0F5"),
+      text: literalColor("#131620"),
+      textOnAccent: literalColor("#FFFFFF"),
+      textMuted: literalColor("#596073"),
+      border: literalColor("#DCE0E8"),
+      borderHover: literalColor("#9EA6B8"),
+      accent: literalColor("#4E46E5"),
+      edge: literalColor("#747D94"),
+      selection: literalColor("#4E46E5"),
+      branchPalette: literalPaletteColors([
+        "#4E46E5",
+        "#137356",
+        "#1D63B8",
+        "#9E5C0A",
+        "#B82E64",
+        "#0E6F82",
+        "#6E3EC2",
+        "#2D7530",
+      ]),
+    },
+    lightRoles: {
+      root: {
+        fill: literalColor("#4E46E5"),
+        stroke: literalColor("#3D36B8"),
+        textColor: literalColor("#FFFFFF"),
+      },
+    },
+  });
+}
+
+/**
+ * Friendly whiteboard marker hues on warm ivory studio boards and cozy plum
+ * dark boards.
+ */
+export function createStudioPastelPaletteSpec(): MindMapPaletteSpec {
+  return createDefaultMindMapPaletteSpec({
+    id: STUDIO_PASTEL_PALETTE_ID,
+    label: STUDIO_PASTEL_PALETTE_LABEL,
+    revision: "studio-pastel-palette-v1",
+    colors: {
+      canvas: literalColor("#161519"),
+      surface: literalColor("#201E24"),
+      surfaceEmphasis: literalColor("#F0A35E"),
+      surfaceHover: literalColor("#2B2831"),
+      text: literalColor("#F6F3EE"),
+      textOnAccent: literalColor("#1E140B"),
+      textMuted: literalColor("#B1AAB8"),
+      border: literalColor("#3E3A46"),
+      borderHover: literalColor("#6C657A"),
+      accent: literalColor("#F0A35E"),
+      edge: literalColor("#93889E"),
+      selection: literalColor("#F6BE88"),
+      branchPalette: literalPaletteColors([
+        "#F0A35E",
+        "#7DC9A4",
+        "#7BB4F0",
+        "#EB8BA4",
+        "#BC99EB",
+        "#E8C468",
+        "#6DC9CE",
+        "#E5957E",
+      ]),
+    },
+    roles: {
+      root: {
+        fill: literalColor("#F0A35E"),
+        stroke: literalColor("#F8C494"),
+        textColor: literalColor("#1E140B"),
+      },
+    },
+    lightColors: {
+      canvas: literalColor("#FDFBF7"),
+      surface: literalColor("#FFFFFF"),
+      surfaceEmphasis: literalColor("#A84E0E"),
+      surfaceHover: literalColor("#F4EFE6"),
+      text: literalColor("#262220"),
+      textOnAccent: literalColor("#FFFFFF"),
+      textMuted: literalColor("#6E6560"),
+      border: literalColor("#E6DFD3"),
+      borderHover: literalColor("#C4B8A5"),
+      accent: literalColor("#A84E0E"),
+      edge: literalColor("#998B7C"),
+      selection: literalColor("#A84E0E"),
+      branchPalette: literalPaletteColors([
+        "#A84E0E",
+        "#237351",
+        "#2560A6",
+        "#B0385B",
+        "#6D46A6",
+        "#8F650E",
+        "#13707A",
+        "#B54638",
+      ]),
+    },
+    lightRoles: {
+      root: {
+        fill: literalColor("#A84E0E"),
+        stroke: literalColor("#853C08"),
         textColor: literalColor("#FFFFFF"),
       },
     },
@@ -545,6 +1080,13 @@ export const BUILT_IN_MIND_MAP_PALETTE_SPECS: readonly MindMapPaletteSpec[] =
     createCoastalInkPaletteSpec(),
     createDeepLagoonPaletteSpec(),
     createCoralTidePaletteSpec(),
+    createNordicFjordPaletteSpec(),
+    createKyotoPaperPaletteSpec(),
+    createMidnightIndigoPaletteSpec(),
+    createSongCeladonPaletteSpec(),
+    createSwissMonoPaletteSpec(),
+    createLinearDuskPaletteSpec(),
+    createStudioPastelPaletteSpec(),
   ]);
 
 const BUILT_IN_MIND_MAP_PALETTE_IDS = new Set(
