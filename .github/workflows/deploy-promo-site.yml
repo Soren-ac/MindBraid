@@ -6,7 +6,6 @@ on:
     paths:
       - "promo-site/**"
       - "assets/readme/**"
-      - "tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/presentation-speaker-spotlight.png"
       - ".github/workflows/deploy-promo-site.yml"
   workflow_dispatch:
 
@@ -28,10 +27,9 @@ jobs:
       - name: Prepare static site
         run: |
           rm -rf dist
-          mkdir -p dist/assets/readme dist/assets/presentation
+          mkdir -p dist/assets/readme
           cp promo-site/index.html promo-site/style.css dist/
-          cp assets/readme/obmind-logo.svg assets/readme/showcase-pencil-map.png assets/readme/markdown-to-map.png assets/readme/showcase-appearance-panel.png dist/assets/readme/
-          cp tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/presentation-speaker-spotlight.png dist/assets/presentation/
+          cp assets/readme/obmind-logo.svg assets/readme/markdown-to-map.png assets/readme/showcase-0.1.5-*.png dist/assets/readme/
           touch dist/.nojekyll
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

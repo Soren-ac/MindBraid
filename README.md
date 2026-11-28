@@ -8,6 +8,8 @@
 
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> ·
+  <a href="https://community.obsidian.md/plugins/obmind">Obsidian plugin listing</a> ·
+  <a href="https://soren-ac.github.io/MindBraid/">Product tour (中文)</a> ·
   <a href="https://github.com/Soren-ac/MindBraid/issues">Report an issue</a> ·
   <a href="https://github.com/Soren-ac/MindBraid/releases">Releases</a>
 </p>
@@ -16,19 +18,14 @@ MindBraid is a desktop-only Obsidian plugin for seeing, organizing, and reshapin
 the note you are already writing. Your Markdown remains the source of truth;
 MindBraid gives it a focused visual workspace without sending your notes anywhere.
 
-## Product tour
+## MindBraid 0.1.5
 
-![MindBraid Pencil style showing a complete balanced mind map](assets/readme/showcase-pencil-map.png)
+Turn an active Markdown note into an editable map, open supporting notes from
+their topics, and present the same map with speaker notes and staged reveals.
 
-The map can use a hand-drawn treatment while keeping the same Markdown-backed
-structure and interactions.
+![A product strategy map in Editorial Serif with the Song Celadon palette](assets/readme/showcase-0.1.5-overview.png)
 
-![MindBraid appearance panel with independently selectable styles and palettes](assets/readme/showcase-appearance-panel.png)
-
-Styles control geometry and visual treatment; palettes change color only. The
-two axes can be combined independently from the sidebar.
-
-![A Markdown note rendered as an interactive MindBraid mind map in Obsidian](assets/readme/hero-light.png)
+[See the 0.1.5 release notes](https://github.com/Soren-ac/MindBraid/releases/tag/0.1.5).
 
 ## Why MindBraid
 
@@ -39,7 +36,11 @@ nested ordered or unordered lists into topics. The map follows the active
 Markdown file and refreshes while you write, so there is no second document to
 keep in sync.
 
-![Headings and lists becoming a navigable map](assets/readme/markdown-to-map.png)
+Open the note icon on a topic to read its attached prose, quotes, callouts,
+or fenced code in place. Supported inline formatting and Vault-local links
+remain available in the map.
+
+![A topic note open beside its branch, showing a paragraph and a callout](assets/readme/showcase-0.1.5-topic-notes.png)
 
 ### Edit in context
 
@@ -54,7 +55,9 @@ Use the map as a working view, not just a diagram:
 - Collapse a branch, pan and zoom the canvas, search the current note, focus a
   branch, or use the minimap when the map becomes dense.
 - Use familiar topic actions for task checkboxes, copy, cut, paste, delete,
-  outdent, parent insertion, and checked undo/redo.
+  outdent, parent insertion, and checked undo/redo. When MindBraid's internal
+  clipboard is empty, explicit paste can turn supported plain text or Markdown
+  from the system clipboard into topics.
 - Undo or redo visual changes from the settings sidebar without touching the
   separate Markdown content history.
 
@@ -62,12 +65,12 @@ Use the map as a working view, not just a diagram:
 
 Choose a map layout independently from its visual treatment. MindBraid includes
 balanced and one-sided layouts with four directions, plus independent Style
-and Palette selectors. Colorful, Pencil, and Cloud styles can be paired with
-the built-in palettes, then refined with a global font, connector width and
-connector profile. Per-topic formatting, icons, markers, labels, boundaries,
-summaries, and relationships are available when you need more structure.
+and Palette selectors. This release includes 13 built-in styles and 14
+palettes. Try Editorial Serif with Song Celadon for a quiet paper treatment,
+or Sticky Studio with Studio Pastel for a workshop board. Refine the map with
+fonts, connectors, and per-topic formatting.
 
-![Independent style and palette controls in the MindBraid sidebar](assets/readme/style-and-palette.png)
+![Sticky Studio with Studio Pastel beside the independent appearance controls](assets/readme/showcase-0.1.5-appearance.png)
 
 ### Keep control of your notes
 
@@ -81,6 +84,26 @@ summaries, and relationships are available when you need more structure.
   explicit topic command. Selection, navigation, previews, refreshes, and
   presentation changes never write to your note.
 
+## Present from your map
+
+Start **Quick Presentation** from the toolbar. It begins with an overview
+and lets you tour branches or reveal them progressively. Use the arrow keys
+to move and `Esc` to exit. Your previous selection, collapse state, focus,
+and viewport are restored when the source note is unchanged.
+
+Use the **Presentation** sidebar to save a deck in plugin data. Assemble
+overview, topic, branch, and selection slides, add speaker notes, and reveal
+content by layer or one child at a time. Each page can have its own framing
+and timing.
+
+![A saved deck being edited next to its source map](assets/readme/showcase-0.1.5-deck.png)
+
+Play in the tab or fullscreen with a timer, current and next slide previews,
+spotlight, and laser pointer. Export a saved deck as PDF, a PNG/JPEG sequence,
+or WebM on supported hosts. Playback and export leave the source note intact.
+
+![Presentation playback with a spotlight and the speaker notes panel open](assets/readme/showcase-0.1.5-presenter.png)
+
 ## More ways to work
 
 **Find your way** — Search visible topics in the current note, navigate the
@@ -92,31 +115,6 @@ one branch with breadcrumbs, limit visible depth, and use a tab-local minimap.
 Unusually large maps open with a safe depth projection and an explicit
 **Show all** action, keeping the initial tab responsive without changing the
 note or its saved presentation.
-
-**Walk through a map** — Use the play button in the MindBraid toolbar to start
-a temporary **Quick Presentation**. MindBraid creates an overview followed by
-a deterministic, depth-first route through the current topics. Use the
-previous/next controls (or `←` / `→`, `PageUp` / `PageDown`, `Home`, `End`,
-and `Esc`) to move through it. The mode is read-only: it never edits
-Markdown, opens source notes, toggles tasks, or changes structural positions.
-Your normal selection, collapse state, focus, and viewport are restored when
-you exit. If the note changes during playback, the route is marked out of
-date and must be restarted against the latest source.
-
-For a repeatable walkthrough, use the **Presentation** sidebar to create and
-save a deck in plugin data. Add overview, topic, branch, or selection slides,
-reorder them, edit titles and speaker notes, choose staged reveals, and use
-Deck-specific undo/redo. Playback works in-window or fullscreen with an
-outline, current/next preview, timer, per-page autoplay, blackout, spotlight,
-laser pointer, and keyboard help. Page framing supports camera padding and
-alignment, fixed stage ratios, and presentation-only chrome without changing
-the map's Style or Palette. With **by child** reveal, children enter one at a
-time with short node, connector, layout, and camera transitions. Motion follows
-the operating system's reduced-motion preference. Saved decks can be explicitly
-exported as PDF, PNG/JPEG sequences, or WebM when the host exposes
-`MediaRecorder`; exports use immutable snapshots, bounded large-map projection,
-and never alter the live map or Markdown. Importing presentation routes from
-XMind or MindMaster is not supported yet.
 
 **Move work in and out** — Import a locally selected `.xmind`, `.mind`, or
 `.mmap` file through a preview, then explicitly create a new Markdown note.
@@ -155,9 +153,9 @@ keeps updates inside Obsidian and is the recommended installation method.
 1. Open a Markdown note.
 2. Use the MindBraid button in the left ribbon, or run **MindBraid: Open mind map
    for current note** from the Command Palette.
-3. A new MindBraid tab opens for the current note. Drag blank canvas to pan, use
-   the mouse wheel to zoom, and use the toolbar for fit, layout, search, and
-   other controls.
+3. A new MindBraid tab opens for the current note. Drag blank canvas, scroll,
+   or swipe with two fingers to pan. Pinch on a trackpad or hold `Ctrl` or
+   `Cmd` while scrolling to zoom. Use the toolbar to fit the map or search.
 
 Every open MindBraid tab follows the active Markdown file. A non-Markdown file
 shows an explanatory state instead of attempting to parse it.
@@ -172,8 +170,8 @@ The filename becomes the central topic. MindBraid currently displays:
 - Nested list structure derived from indentation.
 
 Lists attach to the closest preceding heading, or to the document root when
-there is none. YAML frontmatter, ordinary prose, block quotes, fenced or
-indented code, and unsupported Markdown structures stay out of the map.
+there is none. Supported body blocks are attached to topics as notes. YAML
+frontmatter and unsupported structures are excluded from the map.
 
 ## Limits to know
 
