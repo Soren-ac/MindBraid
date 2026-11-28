@@ -455,6 +455,98 @@ export function serializeAnnotationStore(store: AnnotationStore): string {
 	return JSON.stringify(cloneStore(store));
 }
 
+export function areAnnotationStoresEqual(
+	left: AnnotationStore,
+	right: AnnotationStore,
+): boolean {
+	if (left === right) {
+		return true;
+	}
+	if (
+		left.version !== right.version ||
+		left.annotations.length !== right.annotations.length ||
+		left.documents.length !== right.documents.length
+	) {
+		return false;
+	}
+	for (let index = 0; index < left.annotations.length; index += 1) {
+		if (
+			!areJsonValuesEqual(
+				left.annotations[index],
+				right.annotations[index],
+			)
+		) {
+			return false;
+		}
+	}
+	for (let index = 0; index < left.documents.length; index += 1) {
+		if (
+			!areJsonValuesEqual(left.documents[index], right.documents[index])
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function areJsonValuesEqual(left: unknown, right: unknown): boolean {
+	if (left === right) {
+		return true;
+	}
+	if (
+		left === null ||
+		right === null ||
+		typeof left !== "object" ||
+		typeof right !== "object"
+	) {
+		return false;
+	}
+	if (Array.isArray(left) || Array.isArray(right)) {
+		if (!Array.isArray(left) || !Array.isArray(right)) {
+			return false;
+		}
+		const leftArray: readonly unknown[] = left;
+		const rightArray: readonly unknown[] = right;
+		if (leftArray.length !== rightArray.length) {
+			return false;
+		}
+		for (let index = 0; index < leftArray.length; index += 1) {
+			const leftItem: unknown =
+				leftArray[index] === undefined ? null : leftArray[index];
+			const rightItem: unknown =
+				rightArray[index] === undefined ? null : rightArray[index];
+			if (!areJsonValuesEqual(leftItem, rightItem)) {
+				return false;
+			}
+		}
+		return true;
+	}
+	const leftRecord = left as Record<string, unknown>;
+	const rightRecord = right as Record<string, unknown>;
+	for (const key of Object.keys(leftRecord)) {
+		const leftValue = leftRecord[key];
+		if (leftValue === undefined) {
+			continue;
+		}
+		if (
+			!Object.prototype.hasOwnProperty.call(rightRecord, key) ||
+			!areJsonValuesEqual(leftValue, rightRecord[key])
+		) {
+			return false;
+		}
+	}
+	for (const key of Object.keys(rightRecord)) {
+		if (
+			rightRecord[key] !== undefined &&
+			(!Object.prototype.hasOwnProperty.call(leftRecord, key) ||
+				leftRecord[key] === undefined)
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
 export function isAnnotationStore(value: unknown): value is AnnotationStore {
 	if (
 		!(

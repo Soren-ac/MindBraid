@@ -12,6 +12,7 @@ import {
 	createObMindSettingsRegistries,
 } from "../src/application/config";
 import { parseMarkdown } from "../src/core/parser";
+import { createMindMapNodeLocator } from "../src/topic/node-identity";
 import {
 	createDefaultMindMapPaletteSpec,
 	createDefaultMindMapPresentation,
@@ -19,6 +20,13 @@ import {
 	literalColor,
 } from "../src/presentation/presentation";
 import {
+	createMindMapDeck,
+	createMindMapDeckNodeTarget,
+	createMindMapDeckSlide,
+	createMindMapDeckStore,
+} from "../src/slideshow/deck";
+import {
+	cloneObMindPluginData,
 	createObMindPluginData,
 	normalizeObMindPluginData,
 	OBMIND_PLUGIN_DATA_VERSION,
@@ -107,11 +115,13 @@ describe("plugin data envelope", () => {
 				styles: [],
 				palettes: [],
 			},
+			deckStore: createMindMapDeckStore(),
 		});
 		expect(data.settings).not.toBe(DEFAULT_SETTINGS);
 	});
 
-	it("migrates a v1 envelope to v2 with an empty custom library", () => {
+	it("migrates a v1 envelope to v3 without discarding a valid latent deck store", () => {
+		const deckStore = createDeckStoreFixture();
 		const result = normalizeObMindPluginData({
 			version: 1,
 			settings: {
@@ -120,16 +130,80 @@ describe("plugin data envelope", () => {
 				paletteId: "pencil-sketch",
 			},
 			annotations: createAnnotationStore(),
+			deckStore,
 		});
 
 		expect(result.migrated).toBe(true);
-		expect(result.data.version).toBe(2);
+		expect(result.data.version).toBe(OBMIND_PLUGIN_DATA_VERSION);
 		expect(result.data.settings).toMatchObject({
 			styleId: "cloud",
 			paletteId: "pencil-sketch",
 		});
 		expect(result.data.presentationLibrary.styles).toEqual([]);
 		expect(result.data.presentationLibrary.palettes).toEqual([]);
+		expect(result.data.deckStore).toEqual(deckStore);
+	});
+
+	it("round-trips a valid v3 deck store and returns ownership-safe plugin data", () => {
+		const deckStore = createDeckStoreFixture();
+		const source = createObMindPluginData(
+			DEFAULT_SETTINGS,
+			createAnnotationStore(),
+			undefined,
+			{ deckStore },
+		);
+
+		const normalized = normalizeObMindPluginData(source);
+		const cloned = cloneObMindPluginData(source);
+
+		expect(normalized.migrated).toBe(false);
+		expect(normalized.data.deckStore).toEqual(deckStore);
+		expect(normalized.data.deckStore).not.toBe(deckStore);
+		expect(normalized.data.deckStore.decks[0]).not.toBe(deckStore.decks[0]);
+		expect(cloned.deckStore).toEqual(deckStore);
+		expect(cloned.deckStore).not.toBe(source.deckStore);
+		expect(cloned.deckStore.decks[0]?.slides[0]).not.toBe(
+			source.deckStore.decks[0]?.slides[0],
+		);
+	});
+
+	it("preserves a valid latent deck store while migrating a v2 envelope", () => {
+		const deckStore = createDeckStoreFixture();
+		const result = normalizeObMindPluginData({
+			version: 2,
+			settings: DEFAULT_SETTINGS,
+			annotations: createAnnotationStore(),
+			deckStore,
+		});
+
+		expect(result.migrated).toBe(true);
+		expect(result.data.version).toBe(OBMIND_PLUGIN_DATA_VERSION);
+		expect(result.data.deckStore).toEqual(deckStore);
+	});
+
+	it("isolates malformed v3 deck entries without discarding valid sibling decks", () => {
+		const deckStore = createDeckStoreFixture();
+		const rawDeckStore = JSON.parse(JSON.stringify(deckStore)) as {
+			readonly decks: unknown[];
+		};
+		rawDeckStore.decks.push({ id: "not-a-deck" });
+
+		const result = normalizeObMindPluginData({
+			version: OBMIND_PLUGIN_DATA_VERSION,
+			settings: DEFAULT_SETTINGS,
+			annotations: createAnnotationStore(),
+			presentationLibrary: createObMindPluginData(
+				DEFAULT_SETTINGS,
+				createAnnotationStore(),
+			).presentationLibrary,
+			deckStore: rawDeckStore,
+		});
+
+		expect(result.migrated).toBe(true);
+		expect(result.data.deckStore.decks.map(({ id }) => id)).toEqual([
+			"deck-1",
+		]);
+		expect(result.data.deckStore.decks[0]?.slides).toHaveLength(1);
 	});
 
 	it("loads valid custom definitions before normalizing settings and isolates broken sibling records", () => {
@@ -439,6 +513,24 @@ describe("plugin data envelope", () => {
 		});
 	});
 
+	it("does not persist a stale-safe no-op that returns its working snapshot", async () => {
+		let persistCount = 0;
+		const store = new SerializedObMindPluginDataStore(
+			createObMindPluginData(DEFAULT_SETTINGS, createAnnotationStore()),
+			() => {
+				persistCount += 1;
+				return Promise.resolve();
+			},
+		);
+
+		const before = store.getSnapshot();
+		await store.update((working) => working);
+
+		expect(persistCount).toBe(0);
+		expect(store.getSnapshot()).toEqual(before);
+		expect(store.getSnapshot()).not.toBe(before);
+	});
+
 	it("continues after an adapter failure from the last committed snapshot", async () => {
 		let callCount = 0;
 		const persisted: ObMindPluginData[] = [];
@@ -519,6 +611,7 @@ describe("plugin data envelope", () => {
 			new Set(),
 			null,
 		);
+		const deckStore = createDeckStoreFixture("Map.md");
 		const store = new SerializedObMindPluginDataStore(
 			createObMindPluginData(
 				DEFAULT_SETTINGS,
@@ -526,6 +619,8 @@ describe("plugin data envelope", () => {
 					createAnnotationStore(),
 					initialRecord,
 				),
+				undefined,
+				{ deckStore },
 			),
 			() => Promise.resolve(),
 		);
@@ -544,6 +639,8 @@ describe("plugin data envelope", () => {
 					...current,
 					styleId: "cloud",
 				}),
+				data.presentationLibrary,
+				{ deckStore: data.deckStore },
 			);
 		});
 		await store.update((data) =>
@@ -561,6 +658,7 @@ describe("plugin data envelope", () => {
 		);
 		expect(record?.styleId).toBe("cloud");
 		expect(record?.nodes[0]?.target.locator.sourceAnchor.line).toBe(2);
+		expect(store.getSnapshot().deckStore).toEqual(deckStore);
 	});
 
 	it("does not start queued persistence after close", async () => {
@@ -629,4 +727,33 @@ function createDeferred(): {
 			resolvePromise?.();
 		},
 	};
+}
+
+function createDeckStoreFixture(path = "Deck.md") {
+	const document = parseMarkdown("# Alpha\n## Beta", path, "Deck");
+	const alpha = document.root.children[0];
+	if (alpha === undefined) {
+		throw new Error("Expected fixture topic.");
+	}
+	const locator = createMindMapNodeLocator(document, alpha.id);
+	if (locator === null) {
+		throw new Error("Expected fixture locator.");
+	}
+	const deck = createMindMapDeck({
+		id: "deck-1",
+		documentPath: path,
+		title: "Saved deck",
+		nextSlideOrdinal: 2,
+		slides: [
+			createMindMapDeckSlide("slide-1", {
+				kind: "topic",
+				target: createMindMapDeckNodeTarget(locator),
+			}),
+		],
+	});
+	return createMindMapDeckStore({
+		defaultDeckId: deck.id,
+		nextDeckOrdinal: 2,
+		decks: [deck],
+	});
 }

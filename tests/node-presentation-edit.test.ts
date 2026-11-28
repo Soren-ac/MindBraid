@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { literalColor, type MindMapNodePresentation } from "../src/presentation/presentation";
-import { createMindMapNodeFormattingPatch } from "../src/presentation/node-presentation-edit";
+import {
+	createMindMapNodeFormattingPatch,
+	extractMindMapNodeStyleClipboard,
+} from "../src/presentation/node-presentation-edit";
 
 describe("node presentation formatting", () => {
 	it("applies one sparse color change to every selected node", () => {
@@ -86,7 +89,7 @@ describe("node presentation formatting", () => {
 				type: "reset",
 			}),
 		).toEqual(
-			new Map([
+				new Map([
 				[
 					"a",
 					{
@@ -96,5 +99,40 @@ describe("node presentation formatting", () => {
 				],
 			]),
 		);
+	});
+
+	it("extracts sparse style clipboard without copying assets and applies it cleanly", () => {
+		const source: MindMapNodePresentation = {
+			shape: "pill",
+			fill: literalColor("#224466"),
+			stroke: literalColor("#112233"),
+			textColor: literalColor("#ffffff"),
+			borderWidth: 2,
+			radius: 14,
+			typography: { fontSize: 16, fontWeight: 700 },
+			iconId: "star",
+			markerIds: ["priority"],
+		};
+		const copied = extractMindMapNodeStyleClipboard(source);
+		expect(copied).toEqual({
+			shape: "pill",
+			fill: literalColor("#224466"),
+			stroke: literalColor("#112233"),
+			textColor: literalColor("#ffffff"),
+			borderWidth: 2,
+			radius: 14,
+			typography: { fontSize: 16, fontWeight: 700 },
+		});
+		expect(extractMindMapNodeStyleClipboard({ iconId: "star" })).toBeNull();
+
+		const patched = createMindMapNodeFormattingPatch(
+			new Map([["target", { iconId: "flag", radius: 4 }]]),
+			["target"],
+			{ type: "apply-style", style: copied! },
+		);
+		expect(patched.get("target")).toEqual({
+			...copied,
+			iconId: "flag",
+		});
 	});
 });

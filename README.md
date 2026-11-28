@@ -93,6 +93,31 @@ Unusually large maps open with a safe depth projection and an explicit
 **Show all** action, keeping the initial tab responsive without changing the
 note or its saved presentation.
 
+**Walk through a map** — Use the play button in the MindBraid toolbar to start
+a temporary **Quick Presentation**. MindBraid creates an overview followed by
+a deterministic, depth-first route through the current topics. Use the
+previous/next controls (or `←` / `→`, `PageUp` / `PageDown`, `Home`, `End`,
+and `Esc`) to move through it. The mode is read-only: it never edits
+Markdown, opens source notes, toggles tasks, or changes structural positions.
+Your normal selection, collapse state, focus, and viewport are restored when
+you exit. If the note changes during playback, the route is marked out of
+date and must be restarted against the latest source.
+
+For a repeatable walkthrough, use the **Presentation** sidebar to create and
+save a deck in plugin data. Add overview, topic, branch, or selection slides,
+reorder them, edit titles and speaker notes, choose staged reveals, and use
+Deck-specific undo/redo. Playback works in-window or fullscreen with an
+outline, current/next preview, timer, per-page autoplay, blackout, spotlight,
+laser pointer, and keyboard help. Page framing supports camera padding and
+alignment, fixed stage ratios, and presentation-only chrome without changing
+the map's Style or Palette. With **by child** reveal, children enter one at a
+time with short node, connector, layout, and camera transitions. Motion follows
+the operating system's reduced-motion preference. Saved decks can be explicitly
+exported as PDF, PNG/JPEG sequences, or WebM when the host exposes
+`MediaRecorder`; exports use immutable snapshots, bounded large-map projection,
+and never alter the live map or Markdown. Importing presentation routes from
+XMind or MindMaster is not supported yet.
+
 **Move work in and out** — Import a locally selected `.xmind`, `.mind`, or
 `.mmap` file through a preview, then explicitly create a new Markdown note.
 Export an explicit snapshot as SVG, PNG, JPG, or PDF. Import never overwrites

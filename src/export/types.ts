@@ -22,6 +22,28 @@ export interface MindMapExportCaptureRequest {
 	readonly scope: MindMapExportScope;
 }
 
+/**
+ * Progress emitted while a renderer captures an immutable scene. The capture
+ * contract lives with export ports so frontends and host adapters can share it
+ * without importing a concrete renderer implementation.
+ */
+export type MindMapExportCaptureStage =
+	| "preparing"
+	| "measuring"
+	| "layout"
+	| "drawing"
+	| "complete";
+
+export interface MindMapExportCaptureProgress {
+	readonly stage: MindMapExportCaptureStage;
+	readonly completed: number;
+	readonly total: number;
+}
+
+export type MindMapExportCaptureProgressCallback = (
+	progress: MindMapExportCaptureProgress,
+) => void;
+
 export interface MindMapExportOptions extends MindMapExportCaptureRequest {
 	readonly format: MindMapExportFormat;
 	readonly fileName: string;

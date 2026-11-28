@@ -54,6 +54,7 @@ export const MIND_BRAID_VISUAL_HOST_CSS = `
   --radius-s: 4px;
   --radius-m: 8px;
   --radius-round: 999px;
+  --input-height: 32px;
   --shadow-s: 0 2px 8px rgb(31 41 55 / 14%);
   --icon-s: 16px;
   --cursor: default;
@@ -76,6 +77,10 @@ html {
 
 body {
   font-family: Arial, Helvetica, sans-serif;
+}
+
+button {
+  height: var(--input-height);
 }
 
 #obmind-visual-root {

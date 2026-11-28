@@ -1,11 +1,14 @@
 import {
   addIcon,
   FileView,
+  finishRenderMath,
+  loadMathJax,
   MarkdownView,
   Notice,
   normalizePath,
   Plugin,
   removeIcon,
+  renderMath,
   setIcon,
   TFile,
   type Command,
@@ -18,6 +21,7 @@ import { BasicMindMapFrontend } from "../ui/basic-frontend";
 import { OBMIND_ICON_ID, OBMIND_ICON_SVG } from "../ui/branding";
 import {
   applyCollapsedNodeIdDelta,
+  areAnnotationStoresEqual,
   captureDocumentAnnotations,
   cloneDocumentPresentationHistorySnapshot,
   createDocumentPresentationHistoryEntrySnapshots,
@@ -30,7 +34,6 @@ import {
   removeDocumentAnnotationRecord,
   replaceDocumentAnnotationAppearanceReferences,
   restoreDocumentPresentationHistorySnapshot,
-  serializeAnnotationStore,
   selectDocumentPresentationAnnotationFields,
   upsertDocumentAnnotationRecord,
   type DocumentAnnotationRecord,
@@ -67,6 +70,9 @@ import {
   type MindMapViewStateListener,
 } from "../application/controller";
 import {
+  type MindMapAuthoredDeck,
+  type MindMapAuthoredDeckFrame,
+  type MindMapAuthoredDeckSlide,
   type MindMapFrontendCapabilities,
   type MindMapFrontend,
   type MindMapFrontendEventSink,
@@ -106,6 +112,11 @@ import {
   planNodePasteInContent,
   type MindMapClipboardPayload,
 } from "../topic/mutation/node-clipboard";
+import {
+  MAX_EXTERNAL_PASTE_CHARS,
+  parseExternalTextToClipboardPayload,
+} from "../topic/mutation/node-external-paste";
+import { stripMindMapLinkSubpath } from "../core/link-target";
 import { planNodeDeletionInContent } from "../topic/mutation/node-delete";
 import {
   normalizeRootNodeName,
@@ -119,6 +130,7 @@ import {
 import {
   indexMindMapNodes,
   findMindMapNodeAtLine,
+  type IndexedMindMapNode,
 } from "../topic/mutation/node-mutation";
 import {
   planNodeParentInsertionInContent,
@@ -151,6 +163,40 @@ import {
   SerializedObMindPluginDataStore,
   type ObMindPluginData,
 } from "../application/persistence/plugin-data";
+import {
+  createMindMapDeckTargetsFromNodeIds,
+  createMindMapSlideshowDeckPersistenceRequest,
+  hydrateMindMapDeckDocument,
+  migrateMindMapDeckStorePath,
+  planMindMapSlideshowDeckReconciliationPersistence,
+  removeMindMapDecksForDocument,
+  tryPlanMindMapSlideshowDeckPersistence,
+} from "../application/persistence/slideshow-persistence";
+import {
+  createMindMapDeckSlideDefinition,
+  getMindMapDeck,
+  getMindMapDeckSlide,
+  type MindMapDeck,
+  type MindMapDeckSlide,
+  type MindMapDeckSlideDefinition,
+  type MindMapDeckStore,
+} from "../slideshow/deck";
+import { MindMapDeckHistory } from "../slideshow/deck-history";
+import {
+  type MindMapDeckPatch,
+  type MindMapDeckPatchResult,
+} from "../slideshow/deck-patch";
+import {
+  reconcileMindMapDeck,
+  type MindMapDeckReconciliation,
+  type MindMapDeckReconciledSlide,
+  type MindMapDeckStoreReconciliation,
+} from "../slideshow/deck-reconcile";
+import type {
+  MindMapSlideshowPlan,
+  MindMapSlideshowStep,
+} from "../slideshow/slideshow";
+import { createMindMapDeckTemplatePlan } from "../slideshow/deck-templates";
 import {
   deleteMindMapPresentationLibraryPalette,
   deleteMindMapPresentationLibraryStyle,
@@ -192,6 +238,9 @@ import {
   MindMapView,
   VIEW_TYPE_MIND_MAP,
   type MindMapDocumentStatePersistenceRequest,
+  type MindMapAuthoredDeckCommand,
+  type MindMapAuthoredDeckCommandResult,
+  type MindMapAuthoredDeckPlayback,
   type MindMapPersistedDocumentState,
   type MindMapViewHost,
 } from "./view";
@@ -206,6 +255,8 @@ import type {
 
 const MARKDOWN_VIEW_TYPE = "markdown";
 const EDITOR_TRANSITION_DELAY_MS = 50;
+const MAX_AUTHORED_DECK_PLAYBACK_STEPS = 256;
+const MAX_AUTHORED_DECK_REVEAL_VISIBLE_NODE_IDS = 10_000;
 const MIND_MAP_CONTROLLER_TIMER_PORT: MindMapTimerPort = {
   schedule(callback, delayMs) {
     let pending = true;
@@ -286,6 +337,8 @@ export default class ObMindPlugin
     new MindMapPresentationHistoryStore<DocumentPresentationHistorySnapshot>(
       cloneDocumentPresentationHistorySnapshot,
     );
+  /** Saved-deck history is per Markdown document and never touches source. */
+  private readonly authoredDeckHistories = new Map<string, MindMapDeckHistory>();
   private nodeClipboard: MindMapClipboardPayload | null = null;
   private importFilePicker: MindMapImportFilePicker | null = null;
   private importModal: MindMapImportModal | null = null;
@@ -293,6 +346,19 @@ export default class ObMindPlugin
   private ribbonButton: HTMLElement | null = null;
   private openMindMapCommand: Command | null = null;
   private importMindMapCommand: Command | null = null;
+  private foldLevel1Command: Command | null = null;
+  private foldLevel2Command: Command | null = null;
+  private foldLevel3Command: Command | null = null;
+  private expandAllTopicsCommand: Command | null = null;
+  private copyImageCommand: Command | null = null;
+  private exportCommand: Command | null = null;
+  private toggleSplitSyncCommand: Command | null = null;
+  private toggleQuickSlideshowCommand: Command | null = null;
+  private shortcutsHelpCommand: Command | null = null;
+  private mathJaxReady = false;
+  private mathJaxLoading = false;
+  private editorSyncDebounceTimer: number | null = null;
+  private suppressEditorCursorSyncUntil = 0;
   private settingTab: ObMindSettingTab | null = null;
   private frontendComposition: BuiltInMindMapFrontendComposition =
     BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION;
@@ -354,6 +420,52 @@ export default class ObMindPlugin
       },
     });
 
+    this.foldLevel1Command = this.addCommand({
+      id: "fold-level-1",
+      name: this.t("command.fold-level-1"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => void view.foldToLevel(1)),
+    });
+    this.foldLevel2Command = this.addCommand({
+      id: "fold-level-2",
+      name: this.t("command.fold-level-2"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => void view.foldToLevel(2)),
+    });
+    this.foldLevel3Command = this.addCommand({
+      id: "fold-level-3",
+      name: this.t("command.fold-level-3"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => void view.foldToLevel(3)),
+    });
+    this.expandAllTopicsCommand = this.addCommand({
+      id: "expand-all-topics",
+      name: this.t("command.expand-all"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => void view.foldToLevel(0)),
+    });
+    this.copyImageCommand = this.addCommand({
+      id: "copy-mind-map-image",
+      name: this.t("command.copy-image"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => view.copyImageToClipboard()),
+    });
+    this.exportCommand = this.addCommand({
+      id: "export-mind-map",
+      name: this.t("command.export-map"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => view.openExportDialog()),
+    });
+    this.toggleSplitSyncCommand = this.addCommand({
+      id: "toggle-split-sync",
+      name: this.t("command.toggle-split-sync"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => view.toggleSplitSync()),
+    });
+    this.toggleQuickSlideshowCommand = this.addCommand({
+      id: "toggle-quick-presentation",
+      name: this.t("command.toggle-slideshow"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => view.toggleQuickSlideshow()),
+    });
+    this.shortcutsHelpCommand = this.addCommand({
+      id: "show-shortcuts-help",
+      name: this.t("command.show-shortcuts"),
+      checkCallback: (checking) => this.runViewCommand(checking, (view) => view.toggleShortcutsHelp()),
+    });
+
     this.refreshLocalizedPluginChrome();
 
     this.settingTab = new ObMindSettingTab(this.app, this);
@@ -380,7 +492,12 @@ export default class ObMindPlugin
     this.presentationPersistenceQueue.close();
     this.mutationHistories.clear();
     this.presentationHistories.clear();
+    this.authoredDeckHistories.clear();
     this.nodeClipboard = null;
+    if (this.editorSyncDebounceTimer !== null) {
+      window.clearTimeout(this.editorSyncDebounceTimer);
+      this.editorSyncDebounceTimer = null;
+    }
     this.importFilePicker?.cancel();
     this.importFilePicker = null;
     this.importModal?.forceClose();
@@ -427,6 +544,115 @@ export default class ObMindPlugin
     synchronizeMindMapViewActivity(this.liveViews, activeView);
   }
 
+  private getCommandTargetMindMapView(): MindMapView | null {
+    const active = this.app.workspace.getActiveViewOfType(MindMapView);
+    if (active !== null) {
+      return active;
+    }
+    const activePath = this.controller.getCurrentSourcePath();
+    if (activePath !== null) {
+      for (const view of this.liveViews) {
+        if (view.filePathMatches(activePath)) {
+          return view;
+        }
+      }
+    }
+    return [...this.liveViews].at(-1) ?? null;
+  }
+
+  private runViewCommand(
+    checking: boolean,
+    callback: (view: MindMapView) => void,
+  ): boolean {
+    const target = this.getCommandTargetMindMapView();
+    if (target === null) {
+      return false;
+    }
+    if (!checking) {
+      callback(target);
+    }
+    return true;
+  }
+
+  private async readExternalPasteClipboardPayload(
+    sourcePath: string,
+  ): Promise<MindMapClipboardPayload> {
+    const clipboard = window.activeWindow.navigator.clipboard;
+    if (clipboard === undefined || typeof clipboard.readText !== "function") {
+      throw new ObMindLocalizedError("notice.clipboard-required");
+    }
+    let rawText: string;
+    try {
+      rawText = await clipboard.readText();
+    } catch {
+      throw new ObMindLocalizedError("notice.clipboard-required");
+    }
+    if (rawText.length > MAX_EXTERNAL_PASTE_CHARS) {
+      throw new ObMindLocalizedError("notice.external-paste-too-large");
+    }
+    const parsed = parseExternalTextToClipboardPayload(rawText, sourcePath);
+    if (parsed === null) {
+      throw new ObMindLocalizedError("notice.external-paste-empty");
+    }
+    return parsed;
+  }
+
+  private scheduleEditorCursorSync(): void {
+    if (this.unloading || Date.now() < this.suppressEditorCursorSyncUntil) {
+      return;
+    }
+    if (this.editorSyncDebounceTimer !== null) {
+      window.clearTimeout(this.editorSyncDebounceTimer);
+    }
+    this.editorSyncDebounceTimer = window.setTimeout(() => {
+      this.editorSyncDebounceTimer = null;
+      if (this.unloading || Date.now() < this.suppressEditorCursorSyncUntil) {
+        return;
+      }
+      const mdView = this.app.workspace.getActiveViewOfType(MarkdownView);
+      const file = mdView?.file;
+      if (
+        mdView === null ||
+        file === null ||
+        file === undefined ||
+        file.extension.toLowerCase() !== "md"
+      ) {
+        return;
+      }
+      const line = mdView.editor.getCursor("head").line;
+      for (const view of this.liveViews) {
+        view.syncEditorCursorLine(file.path, line);
+      }
+    }, 120);
+  }
+
+  public scrollVisibleMarkdownEditorToLine(
+    sourcePath: string,
+    line: number,
+  ): void {
+    if (this.unloading) {
+      return;
+    }
+    const leaves = this.app.workspace.getLeavesOfType("markdown");
+    for (const leaf of leaves) {
+      if (
+        leaf.view instanceof MarkdownView &&
+        leaf.view.file?.path === sourcePath
+      ) {
+        this.suppressEditorCursorSyncUntil = Date.now() + 250;
+        const safeLine = Math.max(0, Math.floor(line));
+        leaf.view.editor.scrollIntoView(
+          {
+            from: { line: safeLine, ch: 0 },
+            to: { line: safeLine, ch: 0 },
+          },
+          true,
+        );
+        break;
+      }
+    }
+  }
+
   public subscribeMindMapState(
     listener: MindMapViewStateListener,
   ): () => void {
@@ -443,9 +669,66 @@ export default class ObMindPlugin
         effects: this.frontendComposition.effects,
         contentLayoutStrategy:
           this.frontendComposition.contentLayoutStrategy,
+        richContentAdapter: {
+          resolveLocalImageUrl: (sourcePath, target) =>
+            this.resolveLocalImageResourceUrl(sourcePath, target),
+          renderInlineMath: (latex, container) =>
+            this.renderInlineMathIntoElement(latex, container),
+        },
       }),
       setIcon,
     );
+  }
+
+  private resolveLocalImageResourceUrl(
+    sourcePath: string,
+    target: string,
+  ): string | null {
+    const cleanTarget = stripMindMapLinkSubpath(target);
+    if (cleanTarget.length === 0) {
+      return null;
+    }
+    const destination = this.app.metadataCache.getFirstLinkpathDest(
+      cleanTarget,
+      sourcePath,
+    );
+    if (!(destination instanceof TFile)) {
+      return null;
+    }
+    return this.app.vault.getResourcePath(destination);
+  }
+
+  private renderInlineMathIntoElement(
+    latex: string,
+    container: HTMLElement,
+  ): boolean {
+    if (!this.mathJaxReady) {
+      if (!this.mathJaxLoading) {
+        this.mathJaxLoading = true;
+        void loadMathJax()
+          .then(() => {
+            this.mathJaxReady = true;
+            this.mathJaxLoading = false;
+            if (!this.unloading) {
+              for (const view of this.liveViews) {
+                view.refreshVisuals();
+              }
+            }
+          })
+          .catch(() => {
+            this.mathJaxLoading = false;
+          });
+      }
+      return false;
+    }
+    try {
+      const rendered = renderMath(latex, false);
+      container.replaceChildren(rendered);
+      void finishRenderMath();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public getMindMapFrontendCapabilities(): MindMapFrontendCapabilities {
@@ -497,15 +780,10 @@ export default class ObMindPlugin
           false);
     return {
       hasInternalClipboard,
+      supportsExternalClipboard: true,
       hasUndoEntry,
       hasRedoEntry,
       disabledReasons: {
-        ...(!hasInternalClipboard
-          ? {
-              "paste-child": this.t("notice.clipboard-required"),
-              "paste-sibling": this.t("notice.clipboard-required"),
-            }
-          : {}),
         ...(!hasUndoEntry
           ? { undo: this.t("notice.undo-unavailable") }
           : {}),
@@ -526,6 +804,294 @@ export default class ObMindPlugin
       this.presentationHistories.get(path)?.getAvailability() ??
       createMindMapPresentationHistoryAvailability()
     );
+  }
+
+  public getMindMapAuthoredDeckFrame(
+    document: MindMapDocument,
+    selectedDeckId: string | null,
+    selectedSlideId: string | null,
+  ): MindMapAuthoredDeckFrame {
+    const store = this.requirePluginDataStore().getSnapshot().deckStore;
+    const hydrated = hydrateMindMapDeckDocument(store, document, {
+      materializeRevealStages: false,
+    });
+    return createMindMapAuthoredDeckFrame(
+      document,
+      store,
+      hydrated.reconciliation,
+      selectedDeckId,
+      selectedSlideId,
+      this.authoredDeckHistories.get(document.root.source.path),
+    );
+  }
+
+  public async executeMindMapAuthoredDeckCommand(
+    document: MindMapDocument,
+    command: MindMapAuthoredDeckCommand,
+  ): Promise<MindMapAuthoredDeckCommandResult> {
+    if (this.unloading) {
+      return createStaleMindMapAuthoredDeckCommandResult();
+    }
+    try {
+      return await this.presentationPersistenceQueue.run(() =>
+        this.executeMindMapAuthoredDeckCommandLocked(document, command),
+      );
+    } catch (error: unknown) {
+      if (error instanceof ExclusiveTaskQueueClosedError || this.unloading) {
+        return createStaleMindMapAuthoredDeckCommandResult();
+      }
+      throw error;
+    }
+  }
+
+  public async restoreMindMapAuthoredDeckHistory(
+    document: MindMapDocument,
+    direction: "undo" | "redo",
+    expectedStoreRevision: number,
+  ): Promise<boolean> {
+    if (
+      this.unloading ||
+      !Number.isSafeInteger(expectedStoreRevision) ||
+      expectedStoreRevision < 1
+    ) {
+      return false;
+    }
+    try {
+      return await this.presentationPersistenceQueue.run(async () => {
+        const file = this.app.vault.getFileByPath(document.root.source.path);
+        if (
+          this.unloading ||
+          file === null ||
+          file.extension.toLowerCase() !== "md"
+        ) {
+          return false;
+        }
+        const content = await this.readCurrentContent(file);
+        const authoritativeDocument = parseMarkdown(
+          content,
+          file.path,
+          file.basename,
+        );
+        if (!isCurrentMindMapAuthoredDeckSource(document, authoritativeDocument)) {
+          this.controller.commitContent(createSourceDescriptor(file), content);
+          return false;
+        }
+
+        const history = this.authoredDeckHistories.get(file.path);
+        const entry = history?.peek(direction) ?? null;
+        if (history === undefined || entry === null) {
+          return false;
+        }
+        const current = this.requirePluginDataStore().getSnapshot().deckStore;
+        if (current.revision !== expectedStoreRevision) {
+          return false;
+        }
+        const expected = direction === "undo" ? entry.after : entry.before;
+        if (!mindMapDeckStoresEqual(current, expected)) {
+          history.clear();
+          return false;
+        }
+        const replacement = direction === "undo" ? entry.before : entry.after;
+        let replaced = false;
+        await this.persistPluginDataMutation((data) => {
+          if (!mindMapDeckStoresEqual(data.deckStore, current)) {
+            return data;
+          }
+          replaced = true;
+          return createObMindPluginData(
+            data.settings,
+            data.annotations,
+            data.presentationLibrary,
+            { deckStore: replacement },
+          );
+        });
+        if (!replaced) {
+          // Another queued command won the race after the preflight check. Do
+          // not consume a history entry or claim that an undo was applied.
+          history.clear();
+          return false;
+        }
+        const restored = history.restore(direction, current);
+        if (restored.kind !== "restored") {
+          history.clear();
+          return false;
+        }
+        if (!this.unloading) {
+          for (const view of this.liveViews) {
+            view.refreshAuthoredDeckState(file.path);
+          }
+        }
+        return true;
+      });
+    } catch (error: unknown) {
+      if (error instanceof ExclusiveTaskQueueClosedError || this.unloading) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  public createMindMapAuthoredDeckPlayback(
+    document: MindMapDocument,
+    deckId: string,
+    slideId: string,
+  ): MindMapAuthoredDeckPlayback | null {
+    if (this.unloading) {
+      return null;
+    }
+    const store = this.requirePluginDataStore().getSnapshot().deckStore;
+    const deck = getMindMapDeck(store, deckId);
+    if (deck === null || deck.documentPath !== document.root.source.path) {
+      return null;
+    }
+    const reconciliation = reconcileMindMapDeck(deck, document, {
+      maximumRevealStages: MAX_AUTHORED_DECK_PLAYBACK_STEPS,
+      maximumVisibleNodeIds: MAX_AUTHORED_DECK_REVEAL_VISIBLE_NODE_IDS,
+    });
+    if (!reconciliation.sourceMatches) {
+      return null;
+    }
+    return createMindMapAuthoredDeckPlaybackRoute(
+      document,
+      reconciliation,
+      slideId,
+    );
+  }
+
+  /** Runs while the shared presentation queue is held. */
+  private async executeMindMapAuthoredDeckCommandLocked(
+    document: MindMapDocument,
+    command: MindMapAuthoredDeckCommand,
+  ): Promise<MindMapAuthoredDeckCommandResult> {
+    const file = this.app.vault.getFileByPath(document.root.source.path);
+    if (
+      this.unloading ||
+      file === null ||
+      file.extension.toLowerCase() !== "md"
+    ) {
+      return createStaleMindMapAuthoredDeckCommandResult();
+    }
+
+    const content = await this.readCurrentContent(file);
+    const authoritativeDocument = parseMarkdown(
+      content,
+      file.path,
+      file.basename,
+    );
+    if (!isCurrentMindMapAuthoredDeckSource(document, authoritativeDocument)) {
+      this.controller.commitContent(createSourceDescriptor(file), content);
+      return createStaleMindMapAuthoredDeckCommandResult();
+    }
+
+    let result = createStaleMindMapAuthoredDeckCommandResult();
+    // The persistence callback runs synchronously today, but keep the result
+    // in an explicit holder so TypeScript does not treat assignments inside
+    // that callback as unreachable after the queued write resolves.
+    const committed: {
+      value:
+        | {
+            readonly before: MindMapDeckStore;
+            readonly after: MindMapDeckStore;
+            readonly action: MindMapDeckPatch["type"];
+          }
+        | null;
+    } = { value: null };
+    await this.persistPluginDataMutation((data) => {
+      if (
+        command.expectedStoreRevision === null ||
+        data.deckStore.revision !== command.expectedStoreRevision
+      ) {
+        return data;
+      }
+      const patches = createMindMapAuthoredDeckPatches(
+        authoritativeDocument,
+        data.deckStore,
+        command,
+      );
+      if (patches === null) {
+        return data;
+      }
+
+      let nextStore = data.deckStore;
+      let lastPatchResult: MindMapDeckPatchResult | null = null;
+      let changed = false;
+      for (const patch of patches) {
+        const attempt = tryPlanMindMapSlideshowDeckPersistence(
+          nextStore,
+          createMindMapSlideshowDeckPersistenceRequest(nextStore, patch),
+        );
+        if (!attempt.applied) {
+          return data;
+        }
+        nextStore = attempt.plan.next;
+        lastPatchResult = attempt.plan.patchResult;
+        changed ||= attempt.plan.patchResult.changed;
+      }
+
+      const reconciliation = planMindMapSlideshowDeckReconciliationPersistence(
+        nextStore,
+        authoritativeDocument,
+      );
+      nextStore = reconciliation.next;
+      const preferred = resolveMindMapAuthoredDeckCommandSelection(
+        command,
+        lastPatchResult,
+      );
+      const selection = resolveMindMapAuthoredDeckSelection(
+        nextStore,
+        authoritativeDocument.root.source.path,
+        preferred.deckId,
+        preferred.slideId,
+      );
+      result = {
+        outcome: "applied",
+        selectedDeckId: selection.deckId,
+        selectedSlideId: selection.slideId,
+      };
+
+      if (!changed && !reconciliation.reconciliation.changed) {
+        return data;
+      }
+      if (changed) {
+        committed.value = {
+          before: data.deckStore,
+          after: nextStore,
+          action: authoredDeckHistoryActionForCommand(command),
+        };
+      }
+      return createObMindPluginData(
+        data.settings,
+        data.annotations,
+        data.presentationLibrary,
+        { deckStore: nextStore },
+      );
+    });
+
+    if (committed.value !== null) {
+      this.getOrCreateMindMapAuthoredDeckHistory(file.path).record(
+        committed.value.before,
+        committed.value.after,
+        { type: committed.value.action },
+      );
+    }
+    if (result.outcome === "applied" && !this.unloading) {
+      for (const view of this.liveViews) {
+        view.refreshAuthoredDeckState(file.path);
+      }
+    }
+    return result;
+  }
+
+  private getOrCreateMindMapAuthoredDeckHistory(
+    path: string,
+  ): MindMapDeckHistory {
+    const existing = this.authoredDeckHistories.get(path);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const history = new MindMapDeckHistory();
+    this.authoredDeckHistories.set(path, history);
+    return history;
   }
 
   public createMindMapPresentation(
@@ -552,8 +1118,7 @@ export default class ObMindPlugin
       this.frontendComposition.capabilities,
     );
     if (
-      serializeAnnotationStore(hydrated.store) !==
-      serializeAnnotationStore(pluginData.annotations)
+      !areAnnotationStoresEqual(hydrated.store, pluginData.annotations)
     ) {
       void this.presentationPersistenceQueue
         .run(async () => {
@@ -699,6 +1264,7 @@ export default class ObMindPlugin
           data.settings,
           upsertDocumentAnnotationRecord(data.annotations, next),
           data.presentationLibrary,
+          { deckStore: data.deckStore },
         );
       });
       if (
@@ -804,6 +1370,7 @@ export default class ObMindPlugin
           data.settings,
           annotations,
           data.presentationLibrary,
+          { deckStore: data.deckStore },
         );
       });
       history.consume(direction);
@@ -904,6 +1471,7 @@ export default class ObMindPlugin
               data.settings,
               data.annotations,
               mutation.library,
+              { deckStore: data.deckStore },
             );
           }
           case "update-style": {
@@ -920,6 +1488,7 @@ export default class ObMindPlugin
               data.settings,
               data.annotations,
               mutation.library,
+              { deckStore: data.deckStore },
             );
           }
           case "delete-style": {
@@ -944,6 +1513,7 @@ export default class ObMindPlugin
                 },
               ),
               deletion.library,
+              { deckStore: data.deckStore },
             );
           }
           case "duplicate-palette": {
@@ -963,6 +1533,7 @@ export default class ObMindPlugin
               data.settings,
               data.annotations,
               mutation.library,
+              { deckStore: data.deckStore },
             );
           }
           case "update-palette": {
@@ -979,6 +1550,7 @@ export default class ObMindPlugin
               data.settings,
               data.annotations,
               mutation.library,
+              { deckStore: data.deckStore },
             );
           }
           case "delete-palette": {
@@ -1003,6 +1575,7 @@ export default class ObMindPlugin
                 },
               ),
               deletion.library,
+              { deckStore: data.deckStore },
             );
           }
         }
@@ -1108,6 +1681,7 @@ export default class ObMindPlugin
         },
         data.annotations,
         data.presentationLibrary,
+        { deckStore: data.deckStore },
       ),
     );
     if (this.unloading || this.mindMapController === null) {
@@ -1140,6 +1714,7 @@ export default class ObMindPlugin
         },
         data.annotations,
         data.presentationLibrary,
+        { deckStore: data.deckStore },
       ),
     );
     if (this.unloading || this.mindMapController === null) {
@@ -1339,6 +1914,7 @@ export default class ObMindPlugin
         },
         data.annotations,
         data.presentationLibrary,
+        { deckStore: data.deckStore },
       );
     });
     if (
@@ -1407,22 +1983,32 @@ export default class ObMindPlugin
     try {
       await this.presentationPersistenceQueue.run(async () => {
         await this.persistPluginDataMutation((data) => {
-          const migration = migrateAnnotationStorePath(
+          const annotationMigration = migrateAnnotationStorePath(
             data.annotations,
             previousPath,
             nextPath,
           );
-          return migration.migrated.length === 0
+          const deckMigration = migrateMindMapDeckStorePath(
+            data.deckStore,
+            previousPath,
+            nextPath,
+          );
+          return annotationMigration.migrated.length === 0 &&
+              deckMigration.changedDeckIds.length === 0
             ? data
             : createObMindPluginData(
                 data.settings,
-                migration.store,
+                annotationMigration.store,
                 data.presentationLibrary,
+                { deckStore: deckMigration.store },
               );
         });
+        this.authoredDeckHistories.delete(previousPath);
+        this.authoredDeckHistories.delete(nextPath);
         if (!this.unloading) {
           for (const view of this.liveViews) {
             view.refreshPersistedState(nextPath);
+            view.refreshAuthoredDeckState(nextPath);
           }
         }
       });
@@ -1439,15 +2025,18 @@ export default class ObMindPlugin
             data.annotations,
             path,
           );
-          return serializeAnnotationStore(annotations) ===
-            serializeAnnotationStore(data.annotations)
+          const deckStore = removeMindMapDecksForDocument(data.deckStore, path);
+          return areAnnotationStoresEqual(annotations, data.annotations) &&
+              mindMapDeckStoresEqual(deckStore, data.deckStore)
             ? data
             : createObMindPluginData(
                 data.settings,
                 annotations,
                 data.presentationLibrary,
+                { deckStore },
               );
         });
+        this.authoredDeckHistories.delete(path);
       });
     } catch {
       // The serialized persistence helper already surfaced a concise notice.
@@ -1478,6 +2067,35 @@ export default class ObMindPlugin
     }
     if (this.importMindMapCommand !== null) {
       this.importMindMapCommand.name = this.t("command.import-file");
+    }
+    if (this.foldLevel1Command !== null) {
+      this.foldLevel1Command.name = this.t("command.fold-level-1");
+    }
+    if (this.foldLevel2Command !== null) {
+      this.foldLevel2Command.name = this.t("command.fold-level-2");
+    }
+    if (this.foldLevel3Command !== null) {
+      this.foldLevel3Command.name = this.t("command.fold-level-3");
+    }
+    if (this.expandAllTopicsCommand !== null) {
+      this.expandAllTopicsCommand.name = this.t("command.expand-all");
+    }
+    if (this.copyImageCommand !== null) {
+      this.copyImageCommand.name = this.t("command.copy-image");
+    }
+    if (this.exportCommand !== null) {
+      this.exportCommand.name = this.t("command.export-map");
+    }
+    if (this.toggleSplitSyncCommand !== null) {
+      this.toggleSplitSyncCommand.name = this.t("command.toggle-split-sync");
+    }
+    if (this.toggleQuickSlideshowCommand !== null) {
+      this.toggleQuickSlideshowCommand.name = this.t(
+        "command.toggle-slideshow",
+      );
+    }
+    if (this.shortcutsHelpCommand !== null) {
+      this.shortcutsHelpCommand.name = this.t("command.show-shortcuts");
     }
   }
 
@@ -2135,13 +2753,12 @@ export default class ObMindPlugin
       }
       case "paste-child":
       case "paste-sibling": {
-        if (this.nodeClipboard === null) {
-          throw new ObMindLocalizedError("notice.clipboard-required");
-        }
         if (primaryNodeId === null) {
           throw new ObMindLocalizedError("error.paste-target-required");
         }
-        const payload = this.nodeClipboard;
+        const payload =
+          this.nodeClipboard ??
+          (await this.readExternalPasteClipboardPayload(file.path));
         const applied = await this.applyPlannedSourceMutationNow(
           file,
           "obmind-node-paste",
@@ -2841,6 +3458,7 @@ export default class ObMindPlugin
         if (leaf?.view instanceof FileView && leaf.view.file !== null) {
           this.activateFile(leaf.view.file);
         }
+        this.scheduleEditorCursorSync();
       }),
     );
 
@@ -2861,9 +3479,14 @@ export default class ObMindPlugin
             createSourceDescriptor(file),
             editor.getValue(),
           );
+          this.scheduleEditorCursorSync();
         },
       ),
     );
+
+    this.registerDomEvent(document, "selectionchange", () => {
+      this.scheduleEditorCursorSync();
+    });
 
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
@@ -2886,6 +3509,8 @@ export default class ObMindPlugin
       this.app.vault.on("rename", (file, oldPath) => {
         this.mutationHistories.delete(oldPath);
         this.mutationHistories.delete(file.path);
+        this.authoredDeckHistories.delete(oldPath);
+        this.authoredDeckHistories.delete(file.path);
         if (file instanceof TFile) {
           // History snapshots contain path-bound locators. Clear them
           // conservatively rather than allowing undo to recreate old-path
@@ -2913,6 +3538,7 @@ export default class ObMindPlugin
       this.app.vault.on("delete", (file) => {
         this.mutationHistories.delete(file.path);
         this.presentationHistories.delete(file.path);
+        this.authoredDeckHistories.delete(file.path);
         void this.removePersistedDocumentState(file.path);
         if (this.controller.getCurrentSourcePath() !== file.path) {
           return;
@@ -3170,4 +3796,707 @@ function nextRevision(revision: string | number): string | number {
   return typeof revision === "number"
     ? revision + 1
     : `${revision}:next`;
+}
+
+/**
+ * Adapts a locator-backed, persisted deck store to the replaceable frontend
+ * contract. Runtime node IDs and labels are deliberately derived only from
+ * the current parsed document; they are never copied back into plugin data.
+ */
+function createMindMapAuthoredDeckFrame(
+  document: MindMapDocument,
+  store: MindMapDeckStore,
+  reconciliation: MindMapDeckStoreReconciliation,
+  selectedDeckId: string | null,
+  selectedSlideId: string | null,
+  history: MindMapDeckHistory | undefined,
+): MindMapAuthoredDeckFrame {
+  const nodeIndex = indexMindMapNodes(document.root);
+  const reconciledDecks = new Map(
+    reconciliation.decks
+      .filter((entry) => entry.sourceMatches)
+      .map((entry) => [entry.deck.id, entry] as const),
+  );
+  const decks = store.decks
+    .filter((deck) => deck.documentPath === document.root.source.path)
+    .map((deck) =>
+      createMindMapAuthoredDeckProjection(
+        deck,
+        reconciledDecks.get(deck.id),
+        document.root.id,
+        nodeIndex,
+      ),
+    );
+  const selection = resolveMindMapAuthoredDeckSelection(
+    store,
+    document.root.source.path,
+    selectedDeckId,
+    selectedSlideId,
+  );
+  const availability = history?.getAvailability();
+  return {
+    // Reconciliation is a read-only in-memory projection here. Commands must
+    // carry the actually persisted revision; an explicit command may then
+    // reconcile and save its locator refresh in the same atomic write.
+    storeRevision: store.revision,
+    decks,
+    selectedDeckId: selection.deckId,
+    selectedSlideId: selection.slideId,
+    history: {
+      hasUndoEntry: availability?.hasUndoEntry ?? false,
+      hasRedoEntry: availability?.hasRedoEntry ?? false,
+    },
+  };
+}
+
+function createMindMapAuthoredDeckProjection(
+  deck: MindMapDeck,
+  reconciliation: MindMapDeckReconciliation | undefined,
+  rootNodeId: string,
+  nodeIndex: ReadonlyMap<string, IndexedMindMapNode>,
+): MindMapAuthoredDeck {
+  const reconciledSlides = new Map(
+    (reconciliation?.slides ?? []).map((entry) => [entry.slide.id, entry] as const),
+  );
+  return {
+    id: deck.id,
+    revision: deck.revision,
+    title: deck.title,
+    aspectRatio: deck.aspectRatio,
+    chromeTheme: deck.chromeTheme,
+    transition: deck.transition,
+    slides: deck.slides.map((slide) => {
+      const reconciled = reconciledSlides.get(slide.id);
+      const targetNodeIds =
+        reconciled?.targetNodeIds ??
+        (slide.kind === "overview" ? [rootNodeId] : []);
+      const targetLabels = targetNodeIds
+        .map((nodeId) => nodeIndex.get(nodeId)?.node.text)
+        .filter((label): label is string => label !== undefined);
+      return {
+        id: slide.id,
+        // A displayed command must carry the persisted revision. Locator
+        // reconciliation may project a newer slide revision, but that
+        // projection stays read-only until an explicit command saves it.
+        revision: slide.revision,
+        kind: slide.kind,
+        title: slide.title,
+        notes: slide.notes,
+        targetNodeIds: [...targetNodeIds],
+        targetLabel:
+          targetLabels.length === 0 ? null : targetLabels.join(", "),
+        status: reconciled?.slide.status ?? slide.status,
+        visibleDepth: slide.visibleDepth,
+        ancestorContextDepth: slide.ancestorContextDepth,
+        progressiveReveal: { ...slide.progressiveReveal },
+        camera: { ...slide.camera },
+        durationMs: slide.durationMs,
+      } satisfies MindMapAuthoredDeckSlide;
+    }),
+  };
+}
+
+function createStaleMindMapAuthoredDeckCommandResult(): MindMapAuthoredDeckCommandResult {
+  return {
+    outcome: "stale",
+    selectedDeckId: null,
+    selectedSlideId: null,
+  };
+}
+
+function isCurrentMindMapAuthoredDeckSource(
+  expected: MindMapDocument,
+  actual: MindMapDocument,
+): boolean {
+  return (
+    expected.root.source.path === actual.root.source.path &&
+    expected.sourceRevision === actual.sourceRevision
+  );
+}
+
+/** Deck stores are JSON-safe immutable values, so structural JSON equality is stable. */
+function mindMapDeckStoresEqual(
+  left: MindMapDeckStore,
+  right: MindMapDeckStore,
+): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/**
+ * Converts an explicit frontend intent into one or more revision-checked core
+ * patches. This is the only point where current runtime IDs become persistent
+ * structural locators. Invalid or cross-document requests are rejected before
+ * the plugin-data store is changed.
+ */
+function createMindMapAuthoredDeckPatches(
+  document: MindMapDocument,
+  store: MindMapDeckStore,
+  command: MindMapAuthoredDeckCommand,
+): readonly MindMapDeckPatch[] | null {
+  if (command.type === "create-deck") {
+    return [
+      {
+        type: "add-deck",
+        definition: {
+          documentPath: document.root.source.path,
+          title: command.title,
+        },
+      },
+    ];
+  }
+
+  const deck = getMindMapDeck(store, command.deckId);
+  if (deck === null || deck.documentPath !== document.root.source.path) {
+    return null;
+  }
+
+  switch (command.type) {
+    case "rename-deck":
+      return [
+        {
+          type: "rename-deck",
+          deckId: deck.id,
+          expectedDeckRevision: command.expectedDeckRevision,
+          title: command.title,
+        },
+      ];
+    case "delete-deck":
+      return [
+        {
+          type: "delete-deck",
+          deckId: deck.id,
+          expectedDeckRevision: command.expectedDeckRevision,
+        },
+      ];
+    case "add-slide": {
+      const definition = createMindMapAuthoredDeckSlideDefinition(
+        document,
+        command.kind,
+        command.targetNodeIds,
+        command.kind === "branch"
+          ? {
+              progressiveReveal: {
+                mode: "by-child",
+                initialVisibleDepth: 0,
+                depthIncrement: 1,
+              },
+            }
+          : undefined,
+      );
+      return definition === null
+        ? null
+        : [
+            {
+              type: "add-slide",
+              deckId: deck.id,
+              expectedDeckRevision: command.expectedDeckRevision,
+              definition,
+            },
+          ];
+    }
+    case "generate-slides": {
+      const template = createMindMapDeckTemplatePlan(
+        document,
+        command.kind === "topic" ? "topic-walkthrough" : "overview-branches",
+      );
+      const patches: MindMapDeckPatch[] = [];
+      let expectedDeckRevision = command.expectedDeckRevision;
+      for (const entry of template.slides) {
+        const definition = createMindMapAuthoredDeckSlideDefinition(
+          document,
+          entry.kind,
+          entry.targetNodeIds,
+          {
+            title: entry.title,
+            visibleDepth: entry.visibleDepth,
+            ancestorContextDepth: entry.ancestorContextDepth,
+            progressiveReveal: entry.progressiveReveal,
+            camera: entry.camera,
+          },
+        );
+        if (definition === null) {
+          return null;
+        }
+        patches.push({
+          type: "add-slide",
+          deckId: deck.id,
+          expectedDeckRevision,
+          definition,
+        });
+        expectedDeckRevision += 1;
+      }
+      return patches;
+    }
+    case "copy-slide": {
+      const slide = getMindMapDeckSlide(deck, command.slideId);
+      return slide === null
+        ? null
+        : [
+            {
+              type: "copy-slide",
+              deckId: deck.id,
+              expectedDeckRevision: command.expectedDeckRevision,
+              sourceSlideId: slide.id,
+              expectedSlideRevision: command.expectedSlideRevision,
+            },
+          ];
+    }
+    case "delete-slide": {
+      const slide = getMindMapDeckSlide(deck, command.slideId);
+      return slide === null
+        ? null
+        : [
+            {
+              type: "delete-slide",
+              deckId: deck.id,
+              expectedDeckRevision: command.expectedDeckRevision,
+              slideId: slide.id,
+              expectedSlideRevision: command.expectedSlideRevision,
+            },
+          ];
+    }
+    case "reorder-slides": {
+      const slide = getMindMapDeckSlide(deck, command.slideId);
+      return slide === null
+        ? null
+        : [
+            {
+              type: "reorder-slides",
+              deckId: deck.id,
+              expectedDeckRevision: command.expectedDeckRevision,
+              slideId: slide.id,
+              toIndex: command.destinationIndex,
+            },
+          ];
+    }
+    case "update-slide": {
+      const slide = getMindMapDeckSlide(deck, command.slideId);
+      if (slide === null) {
+        return null;
+      }
+      const definition = createMindMapAuthoredDeckSlideUpdateDefinition(
+        document,
+        slide,
+        command.patch,
+      );
+      return definition === null
+        ? null
+        : [
+            {
+              type: "update-slide",
+              deckId: deck.id,
+              expectedDeckRevision: command.expectedDeckRevision,
+              slideId: slide.id,
+              expectedSlideRevision: command.expectedSlideRevision,
+              definition,
+            },
+          ];
+    }
+    case "update-deck":
+      return [
+        {
+          type: "update-deck",
+          deckId: deck.id,
+          expectedDeckRevision: command.expectedDeckRevision,
+          definition: { ...command.patch },
+        },
+      ];
+  }
+}
+
+interface MindMapAuthoredDeckSlideDefinitionFields {
+  readonly title?: string;
+  readonly notes?: string;
+  readonly visibleDepth?: number | null;
+  readonly ancestorContextDepth?: number;
+  readonly durationMs?: number | null;
+  readonly progressiveReveal?: MindMapAuthoredDeckSlide["progressiveReveal"];
+  readonly camera?: MindMapAuthoredDeckSlide["camera"];
+}
+
+function createMindMapAuthoredDeckSlideDefinition(
+  document: MindMapDocument,
+  kind: MindMapAuthoredDeckSlide["kind"],
+  targetNodeIds: readonly string[],
+  fields: MindMapAuthoredDeckSlideDefinitionFields = {},
+): MindMapDeckSlideDefinition | null {
+  const common = {
+    ...(fields.title === undefined ? {} : { title: fields.title }),
+    ...(fields.notes === undefined ? {} : { notes: fields.notes }),
+    ...(fields.visibleDepth === undefined
+      ? {}
+      : { visibleDepth: fields.visibleDepth }),
+    ...(fields.ancestorContextDepth === undefined
+      ? {}
+      : { ancestorContextDepth: fields.ancestorContextDepth }),
+    ...(fields.durationMs === undefined ? {} : { durationMs: fields.durationMs }),
+    ...(fields.progressiveReveal === undefined
+      ? {}
+      : { progressiveReveal: { ...fields.progressiveReveal } }),
+    ...(fields.camera === undefined ? {} : { camera: { ...fields.camera } }),
+  };
+  if (kind === "overview") {
+    return { ...common, kind: "overview" };
+  }
+
+  let targets;
+  try {
+    targets = createMindMapDeckTargetsFromNodeIds(document, targetNodeIds);
+  } catch {
+    return null;
+  }
+  if (kind === "selection") {
+    return targets.length === 0 ? null : { ...common, kind, targets };
+  }
+  const target = targets[0];
+  // The current frontend sends the sorted active selection for every add
+  // control. A topic/branch slide has one semantic focus, so retain the first
+  // deterministic target instead of making a valid multi-selection gesture
+  // fail without feedback. Selection slides retain every target above.
+  return target === undefined ? null : { ...common, kind, target };
+}
+
+function createMindMapAuthoredDeckSlideUpdateDefinition(
+  document: MindMapDocument,
+  current: MindMapDeckSlide,
+  patch: Extract<
+    MindMapAuthoredDeckCommand,
+    { readonly type: "update-slide" }
+  >["patch"],
+): MindMapDeckSlideDefinition | null {
+  const nextKind = patch.kind ?? current.kind;
+  const fields: MindMapAuthoredDeckSlideDefinitionFields = {
+    title: patch.title ?? current.title,
+    notes: patch.notes ?? current.notes,
+    visibleDepth:
+      patch.visibleDepth === undefined
+        ? current.visibleDepth
+        : patch.visibleDepth,
+    ancestorContextDepth:
+      patch.ancestorContextDepth ?? current.ancestorContextDepth,
+    durationMs:
+      patch.durationMs === undefined ? current.durationMs : patch.durationMs,
+    progressiveReveal: patch.progressiveReveal ?? current.progressiveReveal,
+    camera: patch.camera ?? current.camera,
+  };
+
+  if (nextKind === "overview") {
+    return createMindMapAuthoredDeckSlideDefinition(document, nextKind, [], fields);
+  }
+  if (patch.targetNodeIds !== undefined || nextKind !== current.kind) {
+    return createMindMapAuthoredDeckSlideDefinition(
+      document,
+      nextKind,
+      patch.targetNodeIds ?? [],
+      fields,
+    );
+  }
+
+  const currentDefinition = createMindMapDeckSlideDefinition(current);
+  switch (currentDefinition.kind) {
+    case "overview":
+      return { ...fields, kind: "overview" };
+    case "topic":
+      return { ...fields, kind: "topic", target: currentDefinition.target };
+    case "branch":
+      return { ...fields, kind: "branch", target: currentDefinition.target };
+    case "selection":
+      return { ...fields, kind: "selection", targets: currentDefinition.targets };
+  }
+}
+
+function resolveMindMapAuthoredDeckCommandSelection(
+  command: MindMapAuthoredDeckCommand,
+  lastPatchResult: MindMapDeckPatchResult | null,
+): { readonly deckId: string | null; readonly slideId: string | null } {
+  if (lastPatchResult === null || command.type === "delete-deck") {
+    return { deckId: null, slideId: null };
+  }
+  const deckId =
+    lastPatchResult.deck?.id ??
+    ("deckId" in command ? command.deckId : null);
+  switch (command.type) {
+    case "add-slide":
+    case "generate-slides":
+    case "copy-slide":
+      return { deckId, slideId: lastPatchResult.slide?.id ?? null };
+    case "delete-slide":
+      return { deckId, slideId: null };
+    case "reorder-slides":
+    case "update-slide":
+      return {
+        deckId,
+        slideId: lastPatchResult.slide?.id ?? command.slideId,
+      };
+    case "create-deck":
+    case "rename-deck":
+    case "update-deck":
+      return { deckId, slideId: null };
+  }
+}
+
+/** One user command records one stable deck-history action. */
+function authoredDeckHistoryActionForCommand(
+  command: MindMapAuthoredDeckCommand,
+): MindMapDeckPatch["type"] {
+  switch (command.type) {
+    case "create-deck":
+      return "add-deck";
+    case "rename-deck":
+      return "rename-deck";
+    case "delete-deck":
+      return "delete-deck";
+    case "add-slide":
+    case "generate-slides":
+      return "add-slide";
+    case "copy-slide":
+      return "copy-slide";
+    case "delete-slide":
+      return "delete-slide";
+    case "reorder-slides":
+      return "reorder-slides";
+    case "update-slide":
+      return "update-slide";
+    case "update-deck":
+      return "update-deck";
+  }
+}
+
+function resolveMindMapAuthoredDeckSelection(
+  store: MindMapDeckStore,
+  documentPath: string,
+  preferredDeckId: string | null,
+  preferredSlideId: string | null,
+): { readonly deckId: string | null; readonly slideId: string | null } {
+  const decks = store.decks.filter((deck) => deck.documentPath === documentPath);
+  const deck =
+    (preferredDeckId === null
+      ? undefined
+      : decks.find((candidate) => candidate.id === preferredDeckId)) ??
+    (store.defaultDeckId === null
+      ? undefined
+      : decks.find((candidate) => candidate.id === store.defaultDeckId)) ??
+    decks[0];
+  if (deck === undefined) {
+    return { deckId: null, slideId: null };
+  }
+  const slide =
+    (preferredSlideId === null
+      ? undefined
+      : deck.slides.find((candidate) => candidate.id === preferredSlideId)) ??
+    deck.slides[0];
+  return {
+    deckId: deck.id,
+    slideId: slide?.id ?? null,
+  };
+}
+
+/**
+ * Creates a read-only slideshow route from the selected saved slide through
+ * the rest of its deck. A progressive reveal phase becomes its own temporary
+ * route step, so the renderer receives a growing visible tree and can animate
+ * exactly the newly inserted children without persisting a collapse change.
+ */
+function createMindMapAuthoredDeckPlaybackRoute(
+  document: MindMapDocument,
+  reconciliation: MindMapDeckReconciliation,
+  selectedSlideId: string,
+): MindMapAuthoredDeckPlayback | null {
+  const selectedIndex = reconciliation.slides.findIndex(
+    (entry) => entry.slide.id === selectedSlideId,
+  );
+  const selected = reconciliation.slides[selectedIndex];
+  if (selected === undefined) {
+    return null;
+  }
+
+  const nodeIndex = indexMindMapNodes(document.root);
+  if (!isMindMapAuthoredDeckSlidePlayable(selected, nodeIndex)) {
+    return null;
+  }
+  const allDocumentNodeIds = [...nodeIndex.keys()];
+  const steps: MindMapSlideshowStep[] = [];
+  const visibleNodeIdsByStep = new Map<string, ReadonlySet<string>>();
+  let initialStepIndex = 0;
+  let initialStepRecorded = false;
+  let truncated = false;
+  route: for (const entry of reconciliation.slides) {
+    if (!isMindMapAuthoredDeckSlidePlayable(entry, nodeIndex)) {
+      continue;
+    }
+    if (!initialStepRecorded && entry.slide.id === selectedSlideId) {
+      initialStepIndex = steps.length;
+      initialStepRecorded = true;
+    }
+    const targetNodeId = entry.targetNodeIds[0] ?? document.root.id;
+    const breadcrumbNodeIds = createMindMapAuthoredDeckBreadcrumbs(
+      targetNodeId,
+      nodeIndex,
+    );
+    const usesFullMapSpotlight =
+      entry.slide.progressiveReveal.mode === "all" &&
+      entry.slide.visibleDepth === null;
+    for (const stage of entry.revealStages) {
+      if (steps.length >= MAX_AUTHORED_DECK_PLAYBACK_STEPS) {
+        truncated = true;
+        break route;
+      }
+      const stepId = `deck:${reconciliation.deck.id}:slide:${entry.slide.id}:stage:${String(
+        stage.index,
+      )}`;
+      const visibleNodeIds = createMindMapAuthoredDeckStageVisibleNodeIds(
+        document.root.id,
+        targetNodeId,
+        stage,
+        entry,
+        nodeIndex,
+      );
+      const mode =
+        entry.slide.kind === "overview"
+          ? "overview"
+          : entry.slide.kind === "topic"
+            ? "topic"
+            : "branch";
+      const stageFocusIds =
+        entry.slide.kind === "overview" && usesFullMapSpotlight
+          ? allDocumentNodeIds
+          : stage.index > 0 && stage.revealedNodeIds.length > 0
+            ? [
+                ...new Set([
+                  ...entry.targetNodeIds,
+                  ...stage.revealedNodeIds,
+                ]),
+              ]
+            : stage.visibleNodeIds;
+      const stageFocusSet = new Set(stageFocusIds);
+      const stageContextIds = [
+        ...new Set([
+          ...entry.ancestorContextNodeIds,
+          ...stage.visibleNodeIds.filter((id) => !stageFocusSet.has(id)),
+        ]),
+      ];
+      const liveVisibleIds = usesFullMapSpotlight
+        ? null
+        : [...new Set([...stage.visibleNodeIds, ...entry.ancestorContextNodeIds])];
+      steps.push({
+        id: stepId,
+        targetNodeId,
+        mode,
+        focusRootNodeId: null,
+        visibleDepthLimit: null,
+        parentNodeId: nodeIndex.get(targetNodeId)?.parent?.id ?? null,
+        breadcrumbNodeIds,
+        focusNodeIds: [...stageFocusIds],
+        contextNodeIds: stageContextIds,
+        visibleNodeIds: liveVisibleIds,
+      });
+      visibleNodeIdsByStep.set(stepId, visibleNodeIds);
+    }
+  }
+  if (steps.length === 0) {
+    return null;
+  }
+  const includedNodeIds = new Set<string>();
+  for (const visibleNodeIds of visibleNodeIdsByStep.values()) {
+    for (const nodeId of visibleNodeIds) {
+      includedNodeIds.add(nodeId);
+    }
+  }
+  const plan: MindMapSlideshowPlan = {
+    path: document.root.source.path,
+    revision: document.sourceRevision,
+    sourcePath: document.root.source.path,
+    sourceRevision: document.sourceRevision,
+    startNodeId: steps[initialStepIndex]?.targetNodeId ?? document.root.id,
+    steps,
+    nodeCount: nodeIndex.size,
+    truncated,
+    omittedNodeCount: truncated
+      ? Math.max(0, nodeIndex.size - includedNodeIds.size)
+      : 0,
+  };
+  return { plan, visibleNodeIdsByStep, initialStepIndex };
+}
+
+function isMindMapAuthoredDeckSlidePlayable(
+  entry: MindMapDeckReconciledSlide,
+  nodeIndex: ReadonlyMap<string, IndexedMindMapNode>,
+): boolean {
+  const targetNodeId = entry.targetNodeIds[0];
+  return (
+    entry.slide.status === "attached" &&
+    targetNodeId !== undefined &&
+    nodeIndex.has(targetNodeId) &&
+    entry.revealStages.length > 0
+  );
+}
+
+function createMindMapAuthoredDeckStageVisibleNodeIds(
+  _rootNodeId: string,
+  targetNodeId: string,
+  stage: MindMapDeckReconciledSlide["revealStages"][number],
+  entry: MindMapDeckReconciledSlide,
+  nodeIndex: ReadonlyMap<string, IndexedMindMapNode>,
+): ReadonlySet<string> {
+  const visible = new Set<string>(stage.visibleNodeIds);
+  visible.add(targetNodeId);
+  for (const nodeId of entry.targetNodeIds) {
+    if (nodeIndex.has(nodeId)) {
+      visible.add(nodeId);
+    }
+  }
+  for (const nodeId of entry.ancestorContextNodeIds) {
+    if (nodeIndex.has(nodeId)) {
+      visible.add(nodeId);
+    }
+  }
+  // Connect disjoint selection targets only up to their lowest common ancestor
+  // (or requested context boundary), never forcing extra root/ancestor nodes
+  // when ancestorContextDepth is smaller.
+  if (visible.size > 1) {
+    const paths = [...visible]
+      .filter((id) => nodeIndex.has(id))
+      .map((id) => {
+        const chain: string[] = [];
+        let cur = nodeIndex.get(id);
+        while (cur !== undefined) {
+          chain.push(cur.node.id);
+          cur = cur.parent === null ? undefined : nodeIndex.get(cur.parent.id);
+        }
+        return chain.reverse();
+      });
+    if (paths.length > 1) {
+      let commonDepth = 0;
+      const minLen = Math.min(...paths.map((p) => p.length));
+      while (
+        commonDepth + 1 < minLen &&
+        paths.every((p) => p[commonDepth + 1] === paths[0]?.[commonDepth + 1])
+      ) {
+        commonDepth += 1;
+      }
+      for (const p of paths) {
+        for (let i = commonDepth; i < p.length; i += 1) {
+          const id = p[i];
+          if (id !== undefined) {
+            visible.add(id);
+          }
+        }
+      }
+    }
+  }
+  return visible;
+}
+
+function createMindMapAuthoredDeckBreadcrumbs(
+  nodeId: string,
+  nodeIndex: ReadonlyMap<string, IndexedMindMapNode>,
+): readonly string[] {
+  const result: string[] = [];
+  let entry = nodeIndex.get(nodeId);
+  while (entry !== undefined) {
+    result.push(entry.node.id);
+    entry =
+      entry.parent === null ? undefined : nodeIndex.get(entry.parent.id);
+  }
+  return result.reverse();
 }

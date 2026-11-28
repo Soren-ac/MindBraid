@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	applyCollapsedNodeIdDelta,
+	areAnnotationStoresEqual,
 	captureDocumentAnnotations,
 	createAnnotationStore,
 	createDocumentPresentationHistoryEntrySnapshots,
@@ -1272,6 +1273,119 @@ describe("annotation persistence", () => {
 				new Set(["collapsed-here"]),
 			),
 		).toEqual(new Set(["from-other-tab", "collapsed-here"]));
+	});
+
+	it("compares annotation stores without allocating serialized strings", () => {
+		const document = parse("# Parent\n## Branch A\n## Branch B");
+		const locatorA = requireLocator(document, "Branch A");
+		const locatorB = requireLocator(document, "Branch B");
+		const base = createAnnotationStore(
+			[record("a1", locatorA)],
+			[
+				{
+					path: NOTE_PATH,
+					layout: {
+						engineId: "bilateral-tree",
+						orientation: "left-to-right",
+						spacing: { level: 100, sibling: 32, subtree: 40 },
+						options: { distribution: "balanced" },
+					},
+					styleId: "colorful",
+					paletteId: "nordic-fjord",
+					fontFamilyId: null,
+					connectorWidthId: null,
+					connectorProfileId: null,
+					nodes: [
+						{
+							target: createPersistentNodeRef(locatorA),
+							status: "attached",
+							presentation: {
+								shape: "diamond",
+							},
+						},
+					],
+					edges: [],
+					decorations: [],
+					collapsed: [
+						{
+							target: createPersistentNodeRef(locatorB),
+							status: "attached",
+						},
+					],
+					viewport: { centerX: 100, centerY: 40, scale: 1.1 },
+				},
+			],
+		);
+		const identicalClone = deserializeAnnotationStore(
+			serializeAnnotationStore(base),
+		)!.store;
+		const withUndefinedField = {
+			...identicalClone,
+			documents: [
+				{
+					...identicalClone.documents[0]!,
+					nodes: [
+						{
+							...identicalClone.documents[0]!.nodes[0]!,
+							presentation: {
+								...identicalClone.documents[0]!.nodes[0]!.presentation,
+								variant: undefined,
+							},
+						},
+					],
+				},
+			],
+		};
+
+		expect(areAnnotationStoresEqual(base, base)).toBe(true);
+		expect(areAnnotationStoresEqual(base, identicalClone)).toBe(true);
+		expect(areAnnotationStoresEqual(base, withUndefinedField)).toBe(true);
+
+		expect(
+			areAnnotationStoresEqual(base, {
+				...identicalClone,
+				annotations: [
+					{
+						...identicalClone.annotations[0]!,
+						text: "changed",
+					},
+				],
+			}),
+		).toBe(false);
+		expect(
+			areAnnotationStoresEqual(base, {
+				...identicalClone,
+				documents: [
+					{
+						...identicalClone.documents[0]!,
+						paletteId: "kyoto-paper",
+					},
+				],
+			}),
+		).toBe(false);
+		expect(
+			areAnnotationStoresEqual(base, {
+				...identicalClone,
+				documents: [
+					{
+						...identicalClone.documents[0]!,
+						viewport: { centerX: 120, centerY: 40, scale: 1.1 },
+					},
+				],
+			}),
+		).toBe(false);
+		expect(
+			areAnnotationStoresEqual(base, {
+				...identicalClone,
+				documents: [
+					...identicalClone.documents,
+					{
+						...identicalClone.documents[0]!,
+						path: "Folder/Second.md",
+					},
+				],
+			}),
+		).toBe(false);
 	});
 });
 

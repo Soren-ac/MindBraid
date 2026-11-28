@@ -625,6 +625,9 @@ describe("BasicMindMapFrontend language control", () => {
 		const layoutPanel = document.body.querySelector<HTMLElement>(
 			'[data-obmind-sidebar-panel="layout"]',
 		);
+		const deckPanel = document.body.querySelector<HTMLElement>(
+			'[data-obmind-sidebar-panel="deck"]',
+		);
 		if (
 			root === null ||
 			sidebar === null ||
@@ -632,7 +635,8 @@ describe("BasicMindMapFrontend language control", () => {
 			close === null ||
 			appearancePanel === null ||
 			topicPanel === null ||
-			layoutPanel === null
+			layoutPanel === null ||
+			deckPanel === null
 		) {
 			throw new Error("Expected the structured settings sidebar.");
 		}
@@ -644,11 +648,13 @@ describe("BasicMindMapFrontend language control", () => {
 			"外观",
 			"主题",
 			"布局",
+			"演示",
 		]);
 		expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
 		expect(appearancePanel.hidden).toBe(false);
 		expect(topicPanel.hidden).toBe(true);
 		expect(layoutPanel.hidden).toBe(true);
+		expect(deckPanel.hidden).toBe(true);
 		expect(topicPanel.querySelector(".obmind-node-asset-grid")).not.toBeNull();
 		expect(layoutPanel.querySelector(".obmind-layout-options")).not.toBeNull();
 		expect(topicPanel.textContent).toContain("清除图标、标记和标签");
@@ -676,6 +682,7 @@ describe("BasicMindMapFrontend language control", () => {
 			"Appearance",
 			"Topic",
 			"Layout",
+			"Present",
 		]);
 
 		close.click();
@@ -746,6 +753,85 @@ describe("BasicMindMapFrontend language control", () => {
 			"Export mind map",
 		);
 		expect(fileName.value).toBe("保留的导出名称");
+		frontend.destroy();
+	});
+
+	it("keeps the regular export dialog focused and restores its opener on close", () => {
+		const frontend = new BasicMindMapFrontend(
+			() => undefined,
+			rendererFactory,
+			() => undefined,
+		);
+		frontend.mount(document.body);
+		frontend.update(
+			createReadyFrame(
+				"colorful",
+				"colorful",
+				"dark",
+				"style-default",
+				"style-default",
+				BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION,
+			),
+		);
+		const sidebarToggle = document.body.querySelector<HTMLButtonElement>(
+			'[aria-label="Toggle settings panel"]',
+		);
+		const exportOpener = document.body.querySelector<HTMLButtonElement>(
+			".obmind-sidebar-export-button",
+		);
+		if (sidebarToggle === null || exportOpener === null) {
+			throw new Error("Expected the export dialog opener.");
+		}
+		sidebarToggle.click();
+		exportOpener.focus();
+		exportOpener.click();
+
+		const dialog = document.body.querySelector<HTMLElement>(
+			".obmind-export-dialog",
+		);
+		const fileName = document.body.querySelector<HTMLInputElement>(
+			'.obmind-export-dialog input[type="text"]',
+		);
+		const confirm = document.body.querySelector<HTMLButtonElement>(
+			".obmind-export-actions button[type=submit]",
+		);
+		const cancel = document.body.querySelector<HTMLButtonElement>(
+			".obmind-export-actions button[type=button]",
+		);
+		const topbar = document.body.querySelector<HTMLElement>(".obmind-topbar");
+		const bodyRow = document.body.querySelector<HTMLElement>(".obmind-body-row");
+		if (
+			dialog === null ||
+			fileName === null ||
+			confirm === null ||
+			cancel === null
+		) {
+			throw new Error("Expected the regular export dialog controls.");
+		}
+		expect(document.activeElement).toBe(fileName);
+		expect(topbar?.inert).toBe(true);
+		expect(topbar?.getAttribute("aria-hidden")).toBe("true");
+		expect(bodyRow?.inert).toBe(true);
+		confirm.focus();
+		confirm.dispatchEvent(
+			new KeyboardEvent("keydown", { bubbles: true, key: "Tab" }),
+		);
+		expect(document.activeElement).toBe(fileName);
+		fileName.focus();
+		fileName.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				bubbles: true,
+				key: "Tab",
+				shiftKey: true,
+			}),
+		);
+		expect(document.activeElement).toBe(cancel);
+
+		cancel.click();
+		expect(topbar?.inert).toBe(false);
+		expect(topbar?.getAttribute("aria-hidden")).toBe("false");
+		expect(bodyRow?.inert).toBe(false);
+		expect(document.activeElement).toBe(exportOpener);
 		frontend.destroy();
 	});
 
@@ -1941,7 +2027,7 @@ describe("BasicMindMapFrontend export workflow", () => {
 
 		await vi.waitFor(() => {
 			expect(save).toHaveBeenCalledTimes(1);
-			expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+			expect(document.body.querySelector(".obmind-export-dialog")).toBeNull();
 		});
 		expect(capture).toHaveBeenCalledTimes(1);
 		expect(serialized).toHaveLength(2);
@@ -2074,7 +2160,7 @@ describe("BasicMindMapFrontend export workflow", () => {
 			dpi: null,
 		});
 		await vi.waitFor(() => {
-			expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+			expect(document.body.querySelector(".obmind-export-dialog")).toBeNull();
 		});
 		frontend.destroy();
 	});

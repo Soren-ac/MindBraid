@@ -14,9 +14,105 @@ import {
 	DomSvgMindMapRenderer,
 	type MindMapRenderInput,
 } from "../src/ui/renderer";
+import { resolveMindMapSlideshowMotionPolicy } from "../src/slideshow/motion-policy";
 
 afterEach(() => {
 	document.body.replaceChildren();
+});
+
+describe("DOM/SVG renderer slideshow transitions", () => {
+	it("animates a newly revealed child and connector from its parent", async () => {
+		const mindMap = parseMarkdown("# Parent\n## Child", "Map.md", "Map");
+		const parent = mindMap.root.children[0];
+		const child = parent?.children[0];
+		if (parent === undefined || child === undefined) {
+			throw new Error("Expected reveal fixture nodes.");
+		}
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+		const renderer = new DomSvgMindMapRenderer({ interaction: () => undefined });
+		renderer.mount(container);
+		const base = {
+			sourceRevision: mindMap.sourceRevision,
+			language: "zh-CN" as const,
+			colorScheme: "dark" as const,
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			interactionMode: "slideshow" as const,
+			slideshowMotion: resolveMindMapSlideshowMotionPolicy({
+				prefersReducedMotion: false,
+				childRevealDurationMs: 180,
+			}),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		};
+		renderer.render({
+			...base,
+			root: { ...parent, children: [] },
+		});
+		renderer.render({ ...base, root: parent });
+
+		const childElement = container.querySelector<HTMLElement>(
+			`[data-obmind-node-id="${child.id}"]`,
+		);
+		const edge = container.querySelector<SVGElement>(
+			`[data-obmind-edge-id]`,
+		);
+		expect(childElement?.classList.contains("obmind-node-layout-animated")).toBe(
+			true,
+		);
+		expect(childElement?.classList.contains("obmind-node-layout-entering")).toBe(
+			true,
+		);
+		expect(edge?.classList.contains("obmind-edge-reveal")).toBe(true);
+
+		await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+		expect(childElement?.classList.contains("obmind-node-layout-entering")).toBe(
+			false,
+		);
+		renderer.destroy();
+	});
+
+	it("skips reveal classes for reduced motion", () => {
+		const mindMap = parseMarkdown("# Parent\n## Child", "Map.md", "Map");
+		const parent = mindMap.root.children[0];
+		if (parent === undefined) {
+			throw new Error("Expected reduced-motion fixture.");
+		}
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+		const renderer = new DomSvgMindMapRenderer({ interaction: () => undefined });
+		renderer.mount(container);
+		renderer.render({
+			root: parent,
+			sourceRevision: mindMap.sourceRevision,
+			language: "zh-CN",
+			colorScheme: "dark",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			interactionMode: "slideshow",
+			slideshowMotion: resolveMindMapSlideshowMotionPolicy({
+				prefersReducedMotion: true,
+			}),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		});
+		expect(container.querySelector(".obmind-node-layout-animated")).toBeNull();
+		expect(container.querySelector(".obmind-edge-reveal")).toBeNull();
+		renderer.destroy();
+	});
 });
 
 describe("DOM/SVG renderer canvas focus", () => {
@@ -551,6 +647,193 @@ describe("DOM/SVG renderer canvas focus", () => {
 
 		renderer.destroy();
 	});
+
+	it("keeps slideshow frames read-only while retaining canvas navigation", () => {
+		const mindMap = parseMarkdown(
+			"# Topic [Plan](Plan.md)\n## Child\n- [ ] Task",
+			"Map.md",
+			"Map",
+		);
+		const topic = mindMap.root.children[0];
+		const child = topic?.children[0];
+		const task = child?.children[0];
+		if (topic === undefined || child === undefined || task === undefined) {
+			throw new Error("Renderer fixture is missing slideshow nodes.");
+		}
+
+		const interactions: MindMapInteractionEvent[] = [];
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+		const renderer = new DomSvgMindMapRenderer({
+			interaction: (event) => interactions.push(event),
+		});
+		renderer.mount(container);
+		renderer.setViewActive(true);
+		renderer.render({
+			root: mindMap.root,
+			sourceRevision: mindMap.sourceRevision,
+			language: "zh-CN",
+			interactionMode: "slideshow",
+			colorScheme: "dark",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		});
+
+		const surface = container.querySelector<HTMLElement>(
+			".obmind-renderer-surface",
+		);
+		const topicButton = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-content`,
+		);
+		const taskCheckbox = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${task.id}"] .obmind-node-task-checkbox`,
+		);
+		const toggleButton = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-toggle`,
+		);
+		const linkButton = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-link`,
+		);
+		if (
+			surface === null ||
+			topicButton === null ||
+			taskCheckbox === null ||
+			toggleButton === null ||
+			linkButton === null
+		) {
+			throw new Error("Renderer fixture is missing slideshow controls.");
+		}
+
+		expect(surface.dataset.obmindInteractionMode).toBe("slideshow");
+		expect(surface.classList.contains("obmind-renderer-slideshow-readonly")).toBe(
+			true,
+		);
+		expect(
+			container.querySelector<HTMLElement>(".obmind-renderer-nodes")?.getAttribute(
+				"aria-readonly",
+			),
+		).toBe("true");
+		expect(taskCheckbox.disabled).toBe(true);
+		expect(renderer.beginNodeEdit(topic.id)).toBe(false);
+		expect(container.querySelector(".obmind-node-editor")).toBeNull();
+
+		const mutations = (): MindMapInteractionEvent[] =>
+			interactions.filter((event) =>
+				[
+					"node-activate",
+					"node-link-activate",
+					"node-toggle",
+					"node-task-toggle",
+					"node-create-request",
+					"node-move-request",
+					"node-edit-commit",
+					"topic-command-request",
+				].includes(event.type),
+			);
+
+		for (const [name, target] of [
+			["topic", topicButton],
+			["task", taskCheckbox],
+			["toggle", toggleButton],
+			["link", linkButton],
+		] as const) {
+			const click = new MouseEvent("click", {
+				bubbles: true,
+				cancelable: true,
+			});
+			target.dispatchEvent(click);
+			if (name !== "task" && name !== "toggle") {
+				expect(click.defaultPrevented, name).toBe(true);
+			}
+		}
+		const doubleClick = new MouseEvent("dblclick", {
+			bubbles: true,
+			cancelable: true,
+		});
+		topicButton.dispatchEvent(doubleClick);
+		expect(doubleClick.defaultPrevented).toBe(true);
+		const contextMenu = new MouseEvent("contextmenu", {
+			bubbles: true,
+			cancelable: true,
+			clientX: 30,
+			clientY: 30,
+		});
+		topicButton.dispatchEvent(contextMenu);
+		expect(contextMenu.defaultPrevented).toBe(true);
+		expect(container.querySelector(".obmind-node-context-menu")).toBeNull();
+		expect(mutations()).toHaveLength(0);
+
+		Object.defineProperties(surface, {
+			setPointerCapture: { configurable: true, value: vi.fn() },
+			releasePointerCapture: { configurable: true, value: vi.fn() },
+			hasPointerCapture: {
+				configurable: true,
+				value: vi.fn(() => false),
+			},
+		});
+		topicButton.dispatchEvent(
+			new PointerEvent("pointerdown", {
+				bubbles: true,
+				button: 0,
+				clientX: 20,
+				clientY: 20,
+				isPrimary: true,
+				pointerId: 91,
+				pointerType: "mouse",
+			}),
+		);
+		surface.dispatchEvent(
+			new PointerEvent("pointermove", {
+				bubbles: true,
+				button: 0,
+				clientX: 180,
+				clientY: 180,
+				isPrimary: true,
+				pointerId: 91,
+				pointerType: "mouse",
+			}),
+		);
+		expect(
+			surface.classList.contains("obmind-renderer-node-dragging"),
+		).toBe(false);
+		expect(mutations()).toHaveLength(0);
+
+		// Blank-canvas panning remains available in slideshow mode.
+		surface.dispatchEvent(
+			new PointerEvent("pointerdown", {
+				bubbles: true,
+				button: 0,
+				clientX: 200,
+				clientY: 200,
+				isPrimary: true,
+				pointerId: 92,
+				pointerType: "mouse",
+			}),
+		);
+		expect(surface.classList.contains("obmind-renderer-panning")).toBe(true);
+		surface.dispatchEvent(
+			new PointerEvent("pointerup", {
+				bubbles: true,
+				button: 0,
+				clientX: 220,
+				clientY: 220,
+				isPrimary: true,
+				pointerId: 92,
+				pointerType: "mouse",
+			}),
+		);
+		expect(surface.classList.contains("obmind-renderer-panning")).toBe(false);
+
+		renderer.destroy();
+	});
 });
 
 describe("DOM/SVG renderer wheel gestures", () => {
@@ -954,6 +1237,260 @@ describe("DOM/SVG renderer node links", () => {
 			nodeElement?.style.getPropertyValue("--obmind-node-link-reserve"),
 		).toBe("");
 
+		renderer.destroy();
+	});
+
+	it("applies slideshow spatial focus classes and frames focusNodesTransient within maxScale", () => {
+		const mindMap = parseMarkdown(
+			"# Branch A\n## Child A1\n# Branch B\n## Child B1",
+			"Map.md",
+			"Map",
+		);
+		const branchA = mindMap.root.children[0]!;
+		const branchB = mindMap.root.children[1]!;
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+
+		const renderer = new DomSvgMindMapRenderer({
+			interaction: () => undefined,
+		});
+		renderer.mount(container);
+		const surface = container.querySelector<HTMLElement>(
+			".obmind-renderer-surface",
+		);
+		if (surface === null) {
+			throw new Error("Expected renderer surface.");
+		}
+		Object.defineProperties(surface, {
+			clientWidth: { configurable: true, value: 1_000 },
+			clientHeight: { configurable: true, value: 600 },
+			getBoundingClientRect: {
+				configurable: true,
+				value: () => new DOMRect(0, 0, 1_000, 600),
+			},
+		});
+		renderer.render({
+			root: mindMap.root,
+			sourceRevision: mindMap.sourceRevision,
+			language: "en",
+			colorScheme: "dark",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+			slideshowFocus: {
+				mode: "spotlight",
+				focusedNodeIds: new Set([branchA.id, branchA.children[0]!.id]),
+				contextNodeIds: new Set([mindMap.root.id]),
+				visibleNodeIds: null,
+			},
+		});
+
+		const branchAElement = container.querySelector<HTMLElement>(
+			`[data-obmind-node-id="${branchA.id}"]`,
+		);
+		const rootElement = container.querySelector<HTMLElement>(
+			`[data-obmind-node-id="${mindMap.root.id}"]`,
+		);
+		const branchBElement = container.querySelector<HTMLElement>(
+			`[data-obmind-node-id="${branchB.id}"]`,
+		);
+		expect(
+			branchAElement?.classList.contains("obmind-node-slideshow-focused"),
+		).toBe(true);
+		expect(
+			rootElement?.classList.contains("obmind-node-slideshow-context"),
+		).toBe(true);
+		expect(
+			branchBElement?.classList.contains("obmind-node-slideshow-dimmed"),
+		).toBe(true);
+
+		const focusedEdge = container.querySelector<SVGPathElement>(
+			`[data-obmind-edge-from="${branchA.id}"]`,
+		);
+		const dimmedEdge = container.querySelector<SVGPathElement>(
+			`[data-obmind-edge-to="${branchB.id}"]`,
+		);
+		expect(
+			focusedEdge?.classList.contains("obmind-edge-slideshow-focused"),
+		).toBe(true);
+		expect(
+			dimmedEdge?.classList.contains("obmind-edge-slideshow-dimmed"),
+		).toBe(true);
+
+		renderer.focusNodesTransient([branchA.id], { maxScale: 1.45 });
+		const viewport = renderer.getViewport();
+		expect(viewport).not.toBeNull();
+		expect(viewport?.scale ?? 0).toBeLessThanOrEqual(1.45);
+		renderer.destroy();
+	});
+
+	it("tracks live marquee preview classes on intersected topics until release or cancel", () => {
+		const mindMap = parseMarkdown(
+			"# Root\n## First Topic\n## Second Topic",
+			"Map.md",
+			"Map",
+		);
+		const first = mindMap.root.children[0];
+		if (first === undefined) {
+			throw new Error("Expected first child topic.");
+		}
+		const interactions: MindMapInteractionEvent[] = [];
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+		const renderer = new DomSvgMindMapRenderer({
+			interaction: (event) => interactions.push(event),
+		});
+		renderer.mount(container);
+		renderer.setViewActive(true);
+		renderer.render({
+			root: mindMap.root,
+			sourceRevision: mindMap.sourceRevision,
+			language: "en",
+			colorScheme: "light",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		});
+
+		const surface = container.querySelector<HTMLElement>(
+			".obmind-renderer-surface",
+		);
+		const firstElement = container.querySelector<HTMLElement>(
+			`[data-obmind-node-id="${first.id}"]`,
+		);
+		if (surface === null || firstElement === null) {
+			throw new Error("Expected renderer surface and topic element.");
+		}
+		Object.defineProperties(surface, {
+			clientWidth: { configurable: true, value: 1_000 },
+			clientHeight: { configurable: true, value: 800 },
+			getBoundingClientRect: {
+				configurable: true,
+				value: () => new DOMRect(0, 0, 1_000, 800),
+			},
+			setPointerCapture: { configurable: true, value: vi.fn() },
+			releasePointerCapture: { configurable: true, value: vi.fn() },
+			hasPointerCapture: { configurable: true, value: vi.fn(() => false) },
+		});
+
+		const firstX = Number.parseFloat(firstElement.style.left || "0");
+		const firstY = Number.parseFloat(firstElement.style.top || "0");
+		const firstW = Number.parseFloat(firstElement.style.width || "120");
+		const firstH = Number.parseFloat(firstElement.style.height || "40");
+		const viewport = renderer.getViewport() ?? {
+			centerX: 0,
+			centerY: 0,
+			scale: 1,
+		};
+		const tx = 500 - viewport.centerX * viewport.scale;
+		const ty = 400 - viewport.centerY * viewport.scale;
+		const leftPx = firstX * viewport.scale + tx - 10;
+		const topPx = firstY * viewport.scale + ty - 10;
+		const rightPx = (firstX + firstW) * viewport.scale + tx + 10;
+		const bottomPx = (firstY + firstH) * viewport.scale + ty + 10;
+
+		surface.dispatchEvent(
+			new PointerEvent("pointerdown", {
+				bubbles: true,
+				button: 0,
+				clientX: leftPx,
+				clientY: topPx,
+				isPrimary: true,
+				pointerId: 77,
+				pointerType: "mouse",
+			}),
+		);
+		surface.dispatchEvent(
+			new PointerEvent("pointermove", {
+				bubbles: true,
+				button: 0,
+				clientX: rightPx,
+				clientY: bottomPx,
+				isPrimary: true,
+				pointerId: 77,
+				pointerType: "mouse",
+			}),
+		);
+		expect(
+			firstElement.classList.contains("obmind-node-marquee-preview"),
+		).toBe(true);
+
+		surface.dispatchEvent(
+			new PointerEvent("pointercancel", {
+				bubbles: true,
+				button: 0,
+				clientX: rightPx,
+				clientY: bottomPx,
+				isPrimary: true,
+				pointerId: 77,
+				pointerType: "mouse",
+			}),
+		);
+		expect(
+			firstElement.classList.contains("obmind-node-marquee-preview"),
+		).toBe(false);
+		expect(
+			interactions.some((event) => event.type === "nodes-select"),
+		).toBe(false);
+
+		surface.dispatchEvent(
+			new PointerEvent("pointerdown", {
+				bubbles: true,
+				button: 0,
+				clientX: leftPx,
+				clientY: topPx,
+				isPrimary: true,
+				pointerId: 78,
+				pointerType: "mouse",
+			}),
+		);
+		surface.dispatchEvent(
+			new PointerEvent("pointermove", {
+				bubbles: true,
+				button: 0,
+				clientX: rightPx,
+				clientY: bottomPx,
+				isPrimary: true,
+				pointerId: 78,
+				pointerType: "mouse",
+			}),
+		);
+		expect(
+			firstElement.classList.contains("obmind-node-marquee-preview"),
+		).toBe(true);
+		surface.dispatchEvent(
+			new PointerEvent("pointerup", {
+				bubbles: true,
+				button: 0,
+				clientX: rightPx,
+				clientY: bottomPx,
+				isPrimary: true,
+				pointerId: 78,
+				pointerType: "mouse",
+			}),
+		);
+		expect(
+			firstElement.classList.contains("obmind-node-marquee-preview"),
+		).toBe(false);
+		const selectEvent = interactions.find(
+			(event): event is Extract<MindMapInteractionEvent, { type: "nodes-select" }> =>
+				event.type === "nodes-select",
+		);
+		expect(selectEvent?.nodeIds).toContain(first.id);
 		renderer.destroy();
 	});
 });

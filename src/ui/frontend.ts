@@ -6,8 +6,22 @@ import type {
 	UnsupportedMindMapViewState,
 } from "../application/controller";
 import type { ObMindAppearanceMode } from "../application/config";
-import type { ObMindLanguage } from "../i18n/i18n";
-import type { MindMapExportCapabilities } from "../export/types";
+import type {
+	ObMindLanguage,
+	ObMindTranslationKey,
+	ObMindTranslationValues,
+} from "../i18n/i18n";
+import type {
+	MindMapExportCapabilities,
+	MindMapExportCaptureProgressCallback,
+	MindMapExportCaptureRequest,
+	MindMapExportScene,
+} from "../export/types";
+import type {
+	MindMapRenderInput,
+	MindMapTopicCommandAvailability,
+} from "./render-contract";
+export type { MindMapTopicCommandAvailability } from "./render-contract";
 import type {
 	MindMapInlineLink,
 	MindMapNodeEditSnapshot,
@@ -40,6 +54,13 @@ import type {
 	MindMapPresentationHistoryAvailability,
 } from "../presentation/presentation-history";
 import type {
+	MindMapSlideshowRouteStrategy,
+	MindMapSlideshowState,
+	MindMapSlideshowVisualFocus,
+} from "../slideshow/slideshow";
+import type { MindMapSlideshowSpeakerState } from "../slideshow/speaker-session";
+import type { MindMapSlideshowViewportTarget } from "../slideshow/slideshow-projection";
+import type {
 	MindMapPresentationLibraryEntryRevision,
 	MindMapPresentationLibraryPaletteDefinition,
 	MindMapPresentationLibraryRevisionConflict,
@@ -52,6 +73,272 @@ import type {
 } from "../topic/interaction/topic-command";
 
 export type MindMapPresentationScope = "view" | "document" | "default";
+
+/**
+ * Display-only, host-projected metadata for a saved authored deck. The core
+ * deck model intentionally persists structural locators rather than node IDs;
+ * this frontend contract carries only the current, reconciled node IDs and
+ * labels needed to render and edit a deck surface.
+ */
+export type MindMapAuthoredDeckSlideKind =
+	| "overview"
+	| "topic"
+	| "branch"
+	| "selection";
+
+export type MindMapAuthoredDeckCameraAlignment =
+	| "center"
+	| "top"
+	| "top-right"
+	| "right"
+	| "bottom-right"
+	| "bottom"
+	| "bottom-left"
+	| "left"
+	| "top-left";
+
+export type MindMapAuthoredDeckAspectRatio =
+	| "auto"
+	| "16:9"
+	| "16:10"
+	| "4:3"
+	| "1:1";
+
+export type MindMapAuthoredDeckChromeTheme =
+	| "auto"
+	| "light"
+	| "dark"
+	| "minimal";
+
+export type MindMapAuthoredDeckTransition = "none" | "fade" | "slide";
+
+export interface MindMapAuthoredDeckProgressiveReveal {
+	readonly mode: "all" | "by-layer" | "by-child";
+	readonly initialVisibleDepth: number;
+	readonly depthIncrement: number;
+}
+
+export interface MindMapAuthoredDeckCamera {
+	readonly padding: number;
+	readonly alignment: MindMapAuthoredDeckCameraAlignment;
+}
+
+/**
+ * Immutable current-document projection of one saved slide. `targetNodeIds`
+ * is runtime-only and must never be persisted by a frontend; the host maps it
+ * to the deck core's metadata-free structural locators at its write boundary.
+ */
+export interface MindMapAuthoredDeckSlide {
+	readonly id: string;
+	readonly revision: number;
+	readonly kind: MindMapAuthoredDeckSlideKind;
+	readonly title: string;
+	readonly notes: string;
+	readonly targetNodeIds: readonly string[];
+	readonly targetLabel: string | null;
+	readonly status: "attached" | "orphaned";
+	readonly visibleDepth: number | null;
+	readonly ancestorContextDepth: number;
+	readonly progressiveReveal: MindMapAuthoredDeckProgressiveReveal;
+	readonly camera: MindMapAuthoredDeckCamera;
+	/** `null` leaves automatic advance disabled. */
+	readonly durationMs: number | null;
+}
+
+/**
+ * Immutable deck projection. Deck-wide display settings remain separate from
+ * the Markdown/presentation appearance axes and are owned by the deck host.
+ */
+export interface MindMapAuthoredDeck {
+	readonly id: string;
+	readonly revision: number;
+	readonly title: string;
+	readonly aspectRatio: MindMapAuthoredDeckAspectRatio;
+	readonly chromeTheme: MindMapAuthoredDeckChromeTheme;
+	readonly transition: MindMapAuthoredDeckTransition;
+	readonly slides: readonly MindMapAuthoredDeckSlide[];
+}
+
+export interface MindMapAuthoredDeckHistoryAvailability {
+	readonly hasUndoEntry: boolean;
+	readonly hasRedoEntry: boolean;
+}
+
+/**
+ * Optional while host adapters are rolling out saved-deck persistence. A
+ * missing frame means the UI must remain present but unavailable; it must not
+ * invent an in-memory deck that could imply a successful save.
+ */
+export interface MindMapAuthoredDeckFrame {
+	/**
+	 * Opaque store revision captured with this immutable projection. The basic
+	 * frontend does not display it; the Obsidian View returns it with every
+	 * explicit deck command so the persistence boundary can reject a stale tab
+	 * without replacing a newer deck store snapshot.
+	 */
+	readonly storeRevision: number;
+	readonly decks: readonly MindMapAuthoredDeck[];
+	readonly selectedDeckId: string | null;
+	readonly selectedSlideId: string | null;
+	readonly history: MindMapAuthoredDeckHistoryAvailability;
+}
+
+/** Formats produced by an explicit saved-deck export request. */
+export type MindMapAuthoredDeckExportFormat =
+	| "pdf"
+	| "png-sequence"
+	| "jpeg-sequence"
+	| "webm";
+
+export type MindMapAuthoredDeckExportStatus =
+	| "idle"
+	| "capturing"
+	| "encoding"
+	| "saving"
+	| "completed"
+	| "cancelled"
+	| "error";
+
+export interface MindMapAuthoredDeckExportCapabilities {
+	readonly formats: readonly MindMapAuthoredDeckExportFormat[];
+	readonly supportsWebm: boolean;
+	readonly maxSlides: number;
+	readonly defaultFramesPerSecond: number;
+}
+
+export interface MindMapAuthoredDeckExportError {
+	readonly key: ObMindTranslationKey;
+	readonly values?: ObMindTranslationValues;
+}
+
+/** Host-owned progress for one immutable saved-deck export operation. */
+export interface MindMapAuthoredDeckExportProgress {
+	readonly status: MindMapAuthoredDeckExportStatus;
+	readonly deckId: string | null;
+	readonly format: MindMapAuthoredDeckExportFormat | null;
+	readonly fileName: string | null;
+	readonly completed: number;
+	readonly total: number;
+	readonly fraction: number | null;
+	readonly error: MindMapAuthoredDeckExportError | null;
+}
+
+/** Optional capability/progress frame for the replaceable frontend. */
+export interface MindMapAuthoredDeckExportFrame {
+	readonly capabilities: MindMapAuthoredDeckExportCapabilities;
+	readonly progress: MindMapAuthoredDeckExportProgress;
+}
+
+export interface MindMapAuthoredDeckSlidePatch {
+	readonly title?: string;
+	readonly notes?: string;
+	readonly kind?: MindMapAuthoredDeckSlideKind;
+	/** Reconciled node IDs only; the host produces locator-backed targets. */
+	readonly targetNodeIds?: readonly string[];
+	readonly visibleDepth?: number | null;
+	readonly ancestorContextDepth?: number;
+	readonly progressiveReveal?: MindMapAuthoredDeckProgressiveReveal;
+	readonly camera?: MindMapAuthoredDeckCamera;
+	readonly durationMs?: number | null;
+}
+
+/**
+ * A viewport-relative pointer position owned by the presentation host.
+ *
+ * The speaker-session core deliberately stores its pointer coordinates in
+ * scene space. The DOM frontend must not infer a scene transform, so the host
+ * projects those values into this normalized canvas coordinate system before
+ * handing them to a presenter surface. Values are inclusive in the `0..1`
+ * range and are safe to use directly for CSS positioning.
+ */
+export interface MindMapSlideshowPresenterCanvasPoint {
+	readonly x: number;
+	readonly y: number;
+}
+
+/**
+ * The currently visible slide information for a presenter surface. It is a
+ * display projection rather than persisted deck data: Quick Presentation can
+ * provide titles with empty notes, while an authored deck can include its
+ * speaker notes without exposing persistence details to the frontend.
+ */
+export interface MindMapSlideshowPresenterPage {
+	readonly id: string;
+	readonly index: number;
+	readonly title: string;
+	readonly notes: string;
+	/** Authored-deck camera framing; Quick Presentation leaves this unset. */
+	readonly camera?: MindMapAuthoredDeckCamera | null;
+	/** Page transition is presentation-only and never changes map appearance. */
+	readonly transition?: MindMapAuthoredDeckTransition;
+}
+
+/** Deck-wide stage treatment projected independently from Style and Palette. */
+export interface MindMapSlideshowPresenterStage {
+	readonly aspectRatio: MindMapAuthoredDeckAspectRatio;
+	readonly chromeTheme: MindMapAuthoredDeckChromeTheme;
+}
+
+export type MindMapSlideshowPresenterPanel =
+	| "none"
+	| "speaker"
+	| "outline"
+	| "help";
+
+/**
+ * Adapter-projected visual controls. Keeping these values separate from the
+ * core speaker state means a future Canvas/WebGL frontend can map its own
+ * scene coordinates without changing the playback state machine.
+ */
+export interface MindMapSlideshowPresenterVisuals {
+	readonly spotlightCenter: MindMapSlideshowPresenterCanvasPoint | null;
+	readonly spotlightRadiusPx: number;
+	readonly laserPointerPosition: MindMapSlideshowPresenterCanvasPoint | null;
+}
+
+/**
+ * Immutable, host-owned presenter input for one tab. The frontend never
+ * advances timers, requests browser fullscreen, or stores panel state on its
+ * own; it renders this projection and returns semantic user intent through
+ * `MindMapFrontendEvent`.
+ */
+export interface MindMapSlideshowPresenterFrame {
+	readonly speaker: MindMapSlideshowSpeakerState;
+	readonly fullscreen: boolean;
+	readonly panel: MindMapSlideshowPresenterPanel;
+	/** Optional for older/Quick hosts; the basic frontend falls back to auto. */
+	readonly stage?: MindMapSlideshowPresenterStage;
+	readonly currentPage: MindMapSlideshowPresenterPage | null;
+	readonly nextPage: MindMapSlideshowPresenterPage | null;
+	readonly pages: readonly MindMapSlideshowPresenterPage[];
+	readonly visuals: MindMapSlideshowPresenterVisuals;
+	/** Ancestor-to-target display titles for the lightweight top breadcrumb pill. */
+	readonly breadcrumbs?: readonly string[];
+	/** Active Quick Presentation strategy (`null` when playing an authored deck). */
+	readonly quickRouteStrategy?: MindMapSlideshowRouteStrategy | null;
+	/** True when the current slide carries non-empty presenter notes. */
+	readonly hasCurrentPageNotes?: boolean;
+}
+
+export type MindMapSlideshowPresenterControlAction =
+	| "first"
+	| "previous"
+	| "next"
+	| "last"
+	| "exit"
+	| "pause"
+	| "resume"
+	| "recenter"
+	| "restart"
+	| "toggle-route-strategy"
+	| "toggle-auto-play"
+	| "toggle-fullscreen"
+	| "toggle-blackout"
+	| "toggle-spotlight"
+	| "toggle-laser-pointer"
+	| "toggle-speaker-panel"
+	| "toggle-outline"
+	| "toggle-help";
 
 /** Resolves a persisted appearance preference against the host scheme. */
 export function resolveMindMapColorScheme(
@@ -209,7 +496,7 @@ export interface MindMapTopicEditingCapabilities {
 		readonly payloadVersion: number;
 		readonly internalBranches: true;
 		readonly writesPlainMarkdownToSystem: true;
-		readonly readsExternalContent: false;
+		readonly readsExternalContent: boolean;
 	};
 	readonly history: {
 		readonly scope: "plugin-session-per-document";
@@ -218,20 +505,6 @@ export interface MindMapTopicEditingCapabilities {
 		readonly staleSourcePolicy: "reject";
 	};
 	readonly stableIdentity: "metadata-free-conservative-locator";
-}
-
-export interface MindMapTopicCommandAvailability {
-	readonly hasInternalClipboard: boolean;
-	readonly hasUndoEntry: boolean;
-	readonly hasRedoEntry: boolean;
-	/**
-	 * Host-derived explanations for unavailable commands. A frontend may add
-	 * stricter document/selection reasons, but it must not claim a disabled
-	 * command is available when the host has rejected it.
-	 */
-	readonly disabledReasons?: Readonly<
-		Partial<Record<MindMapTopicCommand, string>>
-	>;
 }
 
 export interface MindMapTopicCommandAvailabilitySource {
@@ -359,6 +632,8 @@ export interface MindMapFrontendFrame {
 	readonly colorScheme: MindMapColorScheme;
 	readonly presentation: MindMapPresentation;
 	readonly interaction: MindMapInteractionState;
+	/** Renderer interaction policy for the current transient mode. */
+	readonly interactionMode?: "edit" | "slideshow";
 	/**
 	 * Optional during adapter upgrades. A current host supplies this only for a
 	 * large source tree; a frontend must treat an omitted value as unguarded.
@@ -372,6 +647,29 @@ export interface MindMapFrontendFrame {
 	 * command history, which changes Markdown source.
 	 */
 	readonly presentationHistoryAvailability: MindMapPresentationHistoryAvailability;
+	/** Temporary, read-only route playback for the current MindBraid tab. */
+	readonly slideshow?: MindMapSlideshowState;
+	/** Transient spatial spotlight/progressive emphasis for active playback. */
+	readonly slideshowFocus?: MindMapSlideshowVisualFocus;
+	/** Transient camera framing target for the active playback step. */
+	readonly slideshowCameraTarget?: MindMapSlideshowViewportTarget | null;
+	/**
+	 * Optional richer presenter projection for the active route. Older hosts
+	 * can continue to provide Quick Presentation through `slideshow` alone;
+	 * the built-in frontend keeps that compact control surface intact.
+	 */
+	readonly presenter?: MindMapSlideshowPresenterFrame;
+	/** Optional for older/Quick hosts; split-pane Markdown sync status. */
+	readonly splitSyncEnabled?: boolean;
+	/** Optional topic synced with active Markdown editor cursor line. */
+	readonly editorSyncedNodeId?: string | null;
+	/**
+	 * Saved, authored presentation decks for this document. This remains
+	 * optional until the host persistence adapter has supplied a deck frame.
+	 */
+	readonly authoredDecks?: MindMapAuthoredDeckFrame;
+	/** Explicit export state for the selected saved deck, when host-supported. */
+	readonly authoredDeckExport?: MindMapAuthoredDeckExportFrame;
 }
 
 /**
@@ -380,6 +678,167 @@ export interface MindMapFrontendFrame {
  * performed.
  */
 export type MindMapFrontendEvent =
+	| {
+			/** Selects the deck reflected by a subsequent immutable host frame. */
+			readonly type: "select-authored-deck";
+			readonly deckId: string | null;
+	  }
+	| {
+			/** Creates a document-bound saved deck; the host allocates its ID. */
+			readonly type: "create-authored-deck";
+			readonly expectedStoreRevision: number;
+			readonly title: string;
+	  }
+	| {
+			readonly type: "rename-authored-deck";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly expectedDeckRevision: number;
+			readonly title: string;
+	  }
+	| {
+			readonly type: "delete-authored-deck";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly expectedDeckRevision: number;
+	  }
+	| {
+			/** Selects a slide without changing its saved definition. */
+			readonly type: "select-authored-deck-slide";
+			readonly deckId: string;
+			readonly slideId: string | null;
+	  }
+	| {
+			/**
+			 * Adds a locator-backed slide at the host boundary. The frontend carries
+			 * only node IDs from the immutable current document.
+			 */
+			readonly type: "add-authored-deck-slide";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly expectedDeckRevision: number;
+			readonly kind: MindMapAuthoredDeckSlideKind;
+			readonly targetNodeIds: readonly string[];
+	  }
+	| {
+			/** Appends a generated topic- or branch-oriented route to one deck. */
+			readonly type: "generate-authored-deck-slides";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly expectedDeckRevision: number;
+			readonly kind: "topic" | "branch";
+	  }
+	| {
+			readonly type: "duplicate-authored-deck-slide";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly slideId: string;
+			readonly expectedDeckRevision: number;
+			readonly expectedSlideRevision: number;
+	  }
+	| {
+			readonly type: "delete-authored-deck-slide";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly slideId: string;
+			readonly expectedDeckRevision: number;
+			readonly expectedSlideRevision: number;
+	  }
+	| {
+			/** Moves one slide to the zero-based destination index within its deck. */
+			readonly type: "reorder-authored-deck-slide";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly slideId: string;
+			readonly expectedDeckRevision: number;
+			readonly destinationIndex: number;
+	  }
+	| {
+			readonly type: "update-authored-deck-slide";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly slideId: string;
+			readonly expectedDeckRevision: number;
+			readonly expectedSlideRevision: number;
+			readonly patch: MindMapAuthoredDeckSlidePatch;
+	  }
+	| {
+			readonly type: "update-authored-deck-settings";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly expectedDeckRevision: number;
+			readonly patch: {
+				readonly aspectRatio?: MindMapAuthoredDeckAspectRatio;
+				readonly chromeTheme?: MindMapAuthoredDeckChromeTheme;
+				readonly transition?: MindMapAuthoredDeckTransition;
+			};
+	  }
+	| {
+			readonly type: "authored-deck-history";
+			readonly expectedStoreRevision: number;
+			readonly deckId: string;
+			readonly direction: "undo" | "redo";
+	  }
+	| {
+			/** Starts playback from one authored slide rather than Quick Presentation. */
+			readonly type: "play-authored-deck-slide";
+			readonly deckId: string;
+			readonly slideId: string;
+	  }
+	| {
+			/** Requests an immutable saved-deck export at the host boundary. */
+			readonly type: "request-authored-deck-export";
+			readonly deckId: string;
+			readonly format: MindMapAuthoredDeckExportFormat;
+			readonly fileName: string;
+			readonly framesPerSecond: number;
+	  }
+	| {
+			/** Cancels the active saved-deck export without changing source state. */
+			readonly type: "cancel-authored-deck-export";
+			readonly deckId: string;
+	  }
+	| {
+			/** Starts a temporary read-only route for the current document. */
+			readonly type: "start-slideshow";
+		}
+	| {
+		/** Moves, recenters, restarts, or exits the current temporary route. */
+		readonly type: "slideshow-control";
+			readonly action:
+				| "previous"
+				| "next"
+				| "first"
+				| "last"
+				| "exit"
+				| "recenter"
+				| "restart"
+				| "toggle-route-strategy";
+	  }
+	| {
+		/**
+		 * A presenter-only action. The frontend neither changes timers nor calls
+		 * browser fullscreen APIs directly; the host returns the resulting state
+		 * in the next immutable presenter frame.
+		 */
+		readonly type: "slideshow-presenter-control";
+		readonly action: MindMapSlideshowPresenterControlAction;
+	  }
+	| {
+		/** Selects one route page from the presenter outline. */
+		readonly type: "slideshow-presenter-go-to-page";
+		readonly pageIndex: number;
+	  }
+	| {
+		/**
+		 * Reports an explicit pointer position for a visible presenter tool. The
+		 * point is normalized to the rendered canvas; the host converts it to its
+		 * scene coordinate system before updating the speaker session.
+		 */
+		readonly type: "slideshow-presenter-pointer";
+		readonly tool: "spotlight" | "laser-pointer";
+		readonly position: MindMapSlideshowPresenterCanvasPoint | null;
+	  }
 	| {
 			readonly type: "navigate-to-source";
 			readonly source: SourceLocation;
@@ -418,6 +877,19 @@ export type MindMapFrontendEvent =
 	  }
 	| {
 			readonly type: "collapse-all";
+	  }
+	| {
+			readonly type: "fold-to-level";
+			readonly level: number;
+	  }
+	| {
+			readonly type: "set-subtree-collapsed";
+			readonly nodeId: string;
+			readonly collapsed: boolean;
+	  }
+	| {
+			readonly type: "toggle-split-sync";
+			readonly enabled: boolean;
 	  }
 	| {
 			/**
@@ -543,6 +1015,15 @@ export type MindMapFrontendEvent =
 			readonly type: "fit-view";
 	  }
 	| {
+			readonly type: "copy-image";
+	  }
+	| {
+			readonly type: "open-export";
+	  }
+	| {
+			readonly type: "toggle-shortcuts-help";
+	  }
+	| {
 			readonly type: "change-focus-root";
 			readonly nodeId: string | null;
 	  }
@@ -591,6 +1072,19 @@ export type MindMapFrontendCommand =
 			readonly type: "fit-view";
 	  }
 	| {
+			readonly type: "copy-image";
+	  }
+	| {
+			readonly type: "open-export";
+	  }
+	| {
+			readonly type: "toggle-shortcuts-help";
+	  }
+	| {
+			readonly type: "ensure-node-in-viewport";
+			readonly nodeId: string;
+	  }
+	| {
 			/** Grants one host view ownership of transient renderer interactions. */
 			readonly type: "set-view-active";
 			readonly active: boolean;
@@ -621,6 +1115,13 @@ export type MindMapFrontendCommand =
 			readonly viewport: MindMapViewportState;
 	  }
 	| {
+			readonly type: "recenter-slideshow-camera";
+	  }
+	| {
+			readonly type: "update-presenter-timers";
+			readonly speaker: MindMapSlideshowSpeakerState;
+	  }
+	| {
 			/**
 			 * A host rejected an old custom-style/palette draft and has refreshed the
 			 * current capability frame. A frontend must not reapply it automatically;
@@ -643,7 +1144,20 @@ export type MindMapFrontendEventSink = (
 export interface MindMapFrontend {
 	mount(container: HTMLElement): void;
 	update(frame: MindMapFrontendFrame): void;
+	/**
+	 * Captures a caller-supplied, immutable projection without replacing the
+	 * live interaction or viewport. This optional port keeps authored-deck
+	 * export independent from the concrete DOM/SVG renderer.
+	 */
+	captureDetachedExportScene?(
+		input: MindMapRenderInput,
+		request: MindMapExportCaptureRequest,
+		signal?: AbortSignal,
+		onProgress?: MindMapExportCaptureProgressCallback,
+	): Promise<MindMapExportScene>;
 	execute(command: MindMapFrontendCommand): boolean;
+	/** Returns false when entering slideshow would discard a live edit/drag. */
+	canStartSlideshow?(): boolean;
 	destroy(): void;
 }
 

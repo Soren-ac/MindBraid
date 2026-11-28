@@ -15,12 +15,25 @@ import {
 	resolveMindMapConnectorStrokeWidths,
 	type VariableWidthConnectorOutline,
 } from "../layout/connector-geometry";
+import type { MindMapNodeBodyBlock } from "../core/model";
+import {
+	tokenizeMindMapInlineDisplay,
+	type MindMapInlineDisplayToken,
+} from "../core/inline-markdown";
+import { isLocalMindMapImageTarget } from "../core/link-target";
 import {
 	parseMindMapCssColor,
 	type MindMapRgbaColor,
 	type MindMapThemeColorResolver,
 } from "../presentation/color-contrast";
-import type { MindMapTopicCommandAvailability } from "./frontend";
+import type {
+	MindMapRenderInput,
+	MindMapRendererRichContentAdapter,
+} from "./render-contract";
+export type {
+	MindMapRenderInput,
+	MindMapRendererRichContentAdapter,
+} from "./render-contract";
 import {
 	BUILT_IN_MIND_MAP_ASSET_REGISTRY,
 	createMindMapAssetVisualDescriptor,
@@ -46,6 +59,7 @@ import {
 } from "../layout/minimap";
 import {
 	createMindMapViewportSceneBounds,
+	DEFAULT_MIND_MAP_SCENE_CULLING_POLICY,
 	resolveMindMapSceneCulling,
 	type MindMapSceneCullingResult,
 } from "../layout/scene-culling";
@@ -65,14 +79,33 @@ import {
 	BUILT_IN_DOM_SVG_EFFECT_REGISTRY,
 	type DomSvgCssEffect,
 	type DomSvgMindMapEffectRegistry,
-	type DomSvgNodeFillEffect,
-	type DomSvgNodeStrokeEffect,
 } from "./dom-svg-effects";
+import {
+	appendExportEdgePrimitives,
+	appendExportNodePrimitives,
+	cloneMindMapExportScene,
+	collectExportNodeEntries,
+	copyMindMapExportCssSnapshot,
+	createExportColorResolver,
+	createMindMapExportAbortContext,
+	createMindMapExportRenderInput,
+	reportMindMapExportCaptureProgress,
+	resolveHandDrawnNodeContourShape,
+	shouldYieldMindMapExportWork,
+	waitForExportLayout,
+	waitForMindMapExportFonts,
+	type MindMapExportColorResolverSession,
+	type MindMapExportCaptureProgressCallback,
+} from "./renderer-export-capture";
+export type {
+	MindMapExportCaptureProgress,
+	MindMapExportCaptureProgressCallback,
+	MindMapExportCaptureStage,
+} from "./renderer-export-capture";
 import {
 	createHandDrawnNodeContour,
 	sampleCubicBezier,
 	type HandDrawnPoint,
-	type HandDrawnNodeContourShape,
 } from "../presentation/hand-drawn";
 import {
 	createMindMapNodeEditSnapshot,
@@ -105,7 +138,6 @@ import {
 	MIND_MAP_TASK_CHECKMARK_VIEWBOX_SIZE,
 	MIND_MAP_TASK_CONTROL_GAP,
 	MIND_MAP_TASK_CONTROL_SIZE,
-	resolveMindMapTaskCheckmarkStrokeWidth,
 } from "../presentation/task-control";
 import {
 	applyNodeDragAutoPan,
@@ -146,6 +178,7 @@ import {
 	resolveMindMapThemeRoles,
 	resolveMindMapNodeTextColor,
 	type MindMapColorScheme,
+	type MindMapDecoration,
 	type MindMapEdgePresentation,
 	type MindMapEdgeRouting,
 	type MindMapInteractionState,
@@ -160,23 +193,28 @@ import {
 } from "../presentation/presentation";
 import {
 	type MindMapExportCaptureRequest,
-	type MindMapExportEllipsePrimitive,
 	MindMapExportError,
-	type MindMapExportPaint,
-	type MindMapExportPathPrimitive,
 	type MindMapExportPrimitive,
-	type MindMapExportRectPrimitive,
 	type MindMapExportScene,
-	type MindMapExportTextPrimitive,
 	throwIfMindMapExportAborted,
 } from "../export/types";
 import {
-	createMindMapAssetExportPrimitives,
 	createMindMapDecorationExportPrimitives,
 	type MindMapAssetExportColors,
 	type MindMapDecorationExportPrimitiveOptions,
 	type MindMapExportTextStyle,
 } from "../export/presentation-primitives";
+import {
+	beginMindMapSlideshowCameraTransition,
+	createMindMapSlideshowCameraState,
+	sampleMindMapSlideshowCameraState,
+	type MindMapSlideshowCameraState,
+} from "../slideshow/camera";
+import {
+	resolveMindMapSlideshowMotionPolicy,
+	type MindMapSlideshowMotionPolicy,
+} from "../slideshow/motion-policy";
+import type { MindMapSlideshowVisualFocus } from "../slideshow/slideshow";
 
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 3;
@@ -186,7 +224,6 @@ const EDGE_ANTIALIAS_PADDING = 1;
 const MAX_HAND_DRAWN_WIDTH_SCALE = 1.06;
 const MAX_HAND_DRAWN_OFFSET_SCALE = 1.2;
 const MEASUREMENT_EPSILON = 0.5;
-const EXPORT_WORK_BATCH_SIZE = 48;
 const MIND_MAP_MINIMAP_WIDTH = 180;
 const MIND_MAP_MINIMAP_HEIGHT = 120;
 const MIND_MAP_MINIMAP_PADDING = 8;
@@ -208,16 +245,6 @@ const VARIABLE_WIDTH_LINE_PATTERNS: Readonly<
 };
 let rendererInstanceSequence = 0;
 
-export interface MindMapRenderInput {
-	readonly root: MindMapNode;
-	readonly sourceRevision: string;
-	readonly language: ObMindLanguage;
-	readonly colorScheme: MindMapColorScheme;
-	readonly presentation: MindMapPresentation;
-	readonly interaction: MindMapInteractionState;
-	readonly topicCommandAvailability: MindMapTopicCommandAvailability;
-}
-
 export interface MindMapRendererCallbacks {
 	interaction(event: MindMapInteractionEvent): void;
 	renderError?(error: Error): void;
@@ -229,6 +256,29 @@ export interface MindMapRendererCallbacks {
  * view without knowing this renderer's pixel translation.
  */
 export type MindMapRendererViewport = MindMapViewportState;
+
+/** Renderer-neutral placement of fitted content inside the available viewport. */
+export type MindMapRendererViewportAlignment =
+	| "center"
+	| "top"
+	| "top-right"
+	| "right"
+	| "bottom-right"
+	| "bottom"
+	| "bottom-left"
+	| "left"
+	| "top-left";
+
+export interface MindMapRendererViewportTransitionOptions {
+	/** Host-resolved motion policy; omitted transitions are immediate. */
+	readonly motion?: MindMapSlideshowMotionPolicy;
+	/** Viewport-pixel inset used while fitting a presentation page. */
+	readonly padding?: number;
+	/** Alignment within any scene-space left over after fitting. */
+	readonly alignment?: MindMapRendererViewportAlignment;
+	/** Optional scale ceiling for local node-group framing during playback. */
+	readonly maxScale?: number;
+}
 
 /**
  * The view depends on this small interface rather than a particular DOM shape.
@@ -243,11 +293,46 @@ export interface MindMapRenderer {
 		signal?: AbortSignal,
 		onProgress?: MindMapExportCaptureProgressCallback,
 	): Promise<MindMapExportScene>;
+	/**
+	 * Captures an immutable, caller-supplied projection in an isolated measure
+	 * layer. The live tree, viewport, selection, collapse state, and edit state
+	 * are never replaced while authored decks are exported.
+	 */
+	captureDetachedExportScene?(
+		input: MindMapRenderInput,
+		request: MindMapExportCaptureRequest,
+		signal?: AbortSignal,
+		onProgress?: MindMapExportCaptureProgressCallback,
+	): Promise<MindMapExportScene>;
 	fitView(): void;
+	/** Fits the current scene without publishing a persisted viewport event. */
+	fitViewTransient?(options?: MindMapRendererViewportTransitionOptions): void;
 	getViewport(): MindMapRendererViewport | null;
 	setViewport(viewport: MindMapRendererViewport): boolean;
+	/** Animates one transient viewport without publishing persistence events. */
+	transitionViewport?(
+		viewport: MindMapRendererViewport,
+		options?: MindMapRendererViewportTransitionOptions,
+	): boolean;
 	setViewActive(active: boolean): void;
+	/** Whether entering a read-only slideshow would discard a live gesture. */
+	canStartSlideshow?(): boolean;
 	focusNode(nodeId: string): boolean;
+	/** Centers a node without changing focus, selection, or persisted viewport. */
+	focusNodeTransient?(
+		nodeId: string,
+		options?: MindMapRendererViewportTransitionOptions,
+	): boolean;
+	/** Gently pans only if a node falls outside the comfortable central viewport. */
+	ensureNodeInViewportTransient?(
+		nodeId: string,
+		options?: MindMapRendererViewportTransitionOptions,
+	): boolean;
+	/** Smoothly frames a subset of nodes on the intact map without mutating selection/persisted viewport. */
+	focusNodesTransient?(
+		nodeIds: readonly string[],
+		options?: MindMapRendererViewportTransitionOptions,
+	): boolean;
 	beginNodeEdit(nodeId: string, initialText?: string): boolean;
 	handleKeyboardGesture(gesture: MindMapKeyGesture): boolean;
 	destroy(): void;
@@ -257,35 +342,13 @@ export interface MindMapRendererFactory {
 	create(callbacks: MindMapRendererCallbacks): MindMapRenderer;
 }
 
-/**
- * Progress emitted while the renderer turns a rendered mind-map into an
- * immutable, renderer-neutral export scene. Encoding and downloading report
- * their own progress at the export host boundary; this contract deliberately
- * stops before those adapter-specific steps.
- */
-export type MindMapExportCaptureStage =
-	| "preparing"
-	| "measuring"
-	| "layout"
-	| "drawing"
-	| "complete";
-
-export interface MindMapExportCaptureProgress {
-	readonly stage: MindMapExportCaptureStage;
-	readonly completed: number;
-	readonly total: number;
-}
-
-export type MindMapExportCaptureProgressCallback = (
-	progress: MindMapExportCaptureProgress,
-) => void;
-
 export interface DomSvgMindMapRendererOptions {
 	readonly layoutEngines?: LayoutEngineResolver;
 	readonly effects?: DomSvgMindMapEffectRegistry;
 	readonly contentLayoutStrategy?: MindMapNodeContentLayoutStrategy;
 	readonly dragPreviewGeometryResolver?: NodeDragPreviewGeometryResolver;
 	readonly assetRegistry?: MindMapAssetRegistry;
+	readonly richContentAdapter?: MindMapRendererRichContentAdapter;
 }
 
 /**
@@ -308,6 +371,8 @@ export function canReuseRenderedMindMapScene(
 		previous.root === next.root &&
 		previous.sourceRevision === next.sourceRevision &&
 		previous.language === next.language &&
+		(previous.interactionMode ?? "edit") ===
+			(next.interactionMode ?? "edit") &&
 		previous.colorScheme === next.colorScheme &&
 		previous.presentation.revision === next.presentation.revision &&
 		previousLayout.revision === nextLayout.revision &&
@@ -376,16 +441,32 @@ interface ActiveNodeContextMenu {
 
 type NodeContextMenuAction =
 	| "edit"
+	| "toggle-task"
+	| "view-notes"
+	| "focus-branch"
+	| "exit-focus"
+	| "expand-subtree"
+	| "collapse-subtree"
+	| "copy-style"
+	| "paste-style"
+	| "reset-style"
 	| "source"
 	| "create-child"
 	| "create-sibling";
 
 type NodeContextMenuGroup =
 	| "edit"
+	| "view"
 	| "structure"
+	| "style"
 	| "clipboard"
 	| "danger"
 	| "source";
+
+interface ActiveNodeNotePopover {
+	readonly element: HTMLDivElement;
+	readonly nodeId: string;
+}
 
 interface NodeContextMenuItemDescriptor {
 	readonly label: string;
@@ -409,19 +490,9 @@ interface MindMapTreeItemSemantics {
 	readonly expanded: boolean | null;
 }
 
-interface MindMapExportNodeEntry {
-	readonly node: MindMapNode;
-	readonly depth: number;
-}
-
 interface MindMapExportSceneCacheEntry {
 	readonly key: string;
 	readonly scene: MindMapExportScene;
-}
-
-interface MindMapExportColorResolverSession {
-	readonly resolve: ExportColorResolver;
-	dispose(): void;
 }
 
 interface MindMapExportSceneBuildOptions {
@@ -437,10 +508,18 @@ interface MindMapExportSceneBuildOptions {
 	readonly yieldBetweenBatches: boolean;
 }
 
-interface MindMapExportAbortContext {
-	readonly controller: AbortController;
-	readonly signal: AbortSignal;
-	dispose(): void;
+interface CachedNodeElementChildren {
+	readonly contentButton: HTMLButtonElement;
+	readonly media: HTMLElement;
+	readonly label: HTMLElement;
+	readonly assets: HTMLElement;
+	readonly taskCheckbox: HTMLButtonElement;
+	readonly toggleButton: HTMLButtonElement;
+	readonly editorLabel: HTMLElement;
+	readonly links: HTMLElement;
+	readonly noteButton: HTMLButtonElement;
+	readonly strokeOverlay: SVGSVGElement;
+	readonly strokePath: SVGPathElement;
 }
 
 interface HtmlElementFactory {
@@ -469,9 +548,14 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		| NodeDragPreviewGeometryResolver
 		| null;
 	private readonly assetRegistry: MindMapAssetRegistry;
+	private readonly richContentAdapter: MindMapRendererRichContentAdapter | null;
 	private readonly layoutId = `obmind-layout-view:${++rendererInstanceSequence}`;
 	private readonly measuredNodes = new Map<string, NodeSize>();
 	private readonly nodeElements = new Map<string, HTMLElement>();
+	private readonly nodeChildren = new WeakMap<
+		HTMLElement,
+		CachedNodeElementChildren
+	>();
 	private readonly visibleNodes = new Map<string, MindMapNode>();
 	private readonly branchIndexByNodeId = new Map<string, number>();
 	private readonly decorationElements = new Map<string, SVGGElement>();
@@ -506,10 +590,16 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private layoutResult: LayoutResult | null = null;
 	private renderedSceneBounds: LayoutBounds | null = null;
 	private measurementFrame: number | null = null;
+	private viewportTransitionFrame: number | null = null;
+	private viewportTransitionState: MindMapSlideshowCameraState | null = null;
+	private layoutTransitionFrame: number | null = null;
+	private readonly layoutTransitionElements = new Set<HTMLElement>();
+	private readonly renderedEdgeIds = new Set<string>();
 	private animationWindow: Window | null = null;
 	private activePointer: ActivePointer | null = null;
 	private activeMinimapPointer: ActiveMinimapPointer | null = null;
 	private activeSelectionMarquee: ActiveSelectionMarquee | null = null;
+	private readonly marqueePreviewNodeIds = new Set<string>();
 	private activeNodeDrag: ActiveNodeDrag | null = null;
 	private activeNodeDragClientPoint: NodeDragPoint | null = null;
 	private nodeDragAutoPanFrame: number | null = null;
@@ -520,12 +610,24 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private nodeDropTargetId: string | null = null;
 	private suppressNodeActivationUntil = 0;
 	private lastViewportSize: ViewportSize | null = null;
+	private hasObservedResize = false;
+	private previousInteractionSelectedIds = new Set<string>();
+	private previousInteractionFocusedId: string | null = null;
+	private previousInteractionHoveredId: string | null = null;
+	private previousEditorSyncedNodeId: string | null = null;
+	private interactionClassTrackingValid = false;
 	private fitRequested = false;
+	private fitRequestIsTransient = false;
+	private fitRequestTransitionOptions:
+		| MindMapRendererViewportTransitionOptions
+		| null = null;
+	private pendingFocusNodeIds: readonly string[] | null = null;
 	private destroyed = false;
 	private containerAlreadyScoped = false;
 	private measurementRevision: string | null = null;
 	private activeNodeEdit: ActiveNodeEdit | null = null;
 	private activeNodeContextMenu: ActiveNodeContextMenu | null = null;
+	private activeNodeNotePopover: ActiveNodeNotePopover | null = null;
 	private sceneCulling: MindMapSceneCullingResult | null = null;
 	private decorationDescriptors: readonly MindMapDecorationGeometryDescriptor[] =
 		[];
@@ -538,6 +640,15 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private viewActive = false;
 	private isSpaceKeyHeld = false;
 	private spaceGestureOwner: "canvas" | "node" = "canvas";
+
+	/**
+	 * Presentation is a renderer policy, not a source/document state. Keeping
+	 * this check local lets the same renderer continue to support pan/zoom while
+	 * suppressing every authoring gesture during a slideshow.
+	 */
+	private isSlideshowReadOnly(): boolean {
+		return this.renderInput?.interactionMode === "slideshow";
+	}
 
 	constructor(
 		callbacks: MindMapRendererCallbacks,
@@ -556,6 +667,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			options.dragPreviewGeometryResolver ?? null;
 		this.assetRegistry =
 			options.assetRegistry ?? BUILT_IN_MIND_MAP_ASSET_REGISTRY;
+		this.richContentAdapter = options.richContentAdapter ?? null;
 	}
 
 	mount(container: HTMLElement): void {
@@ -733,6 +845,25 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		// requires a language. Persisted views always provide this field.
 		const language = normalizeObMindLanguage(input.language);
 		const previousInput = this.renderInput;
+		const nextInteractionMode = input.interactionMode ?? "edit";
+		// A view may enter presentation while an inline editor or structural
+		// drag is still active. Cancel those transient authoring gestures before
+		// publishing the read-only frame so no late pointer/blur callback can
+		// emit a source mutation after presentation has started.
+		if (nextInteractionMode === "slideshow") {
+			this.isSpaceKeyHeld = false;
+			this.surface?.classList.remove("obmind-renderer-space-pan");
+			if (this.activeNodeEdit !== null) {
+				this.finishNodeEdit(false, false);
+			}
+			if (this.activeNodeDrag !== null) {
+				this.cancelNodeDrag();
+			}
+			this.cancelSelectionMarquee();
+			this.closeNodeContextMenu();
+			this.closeNodeNotePopover();
+			this.cancelMinimapPointer();
+		}
 		if (
 			this.activeNodeContextMenu !== null &&
 			previousInput !== null &&
@@ -741,6 +872,15 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				previousInput.language !== language)
 		) {
 			this.closeNodeContextMenu();
+		}
+		if (
+			this.activeNodeNotePopover !== null &&
+			previousInput !== null &&
+			(previousInput.sourceRevision !== input.sourceRevision ||
+				previousInput.root.source.path !== input.root.source.path ||
+				previousInput.language !== language)
+		) {
+			this.closeNodeNotePopover();
 		}
 		if (
 			this.activeNodeDrag !== null &&
@@ -789,10 +929,34 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			root: input.root,
 			sourceRevision: input.sourceRevision,
 			language,
+			interactionMode: nextInteractionMode,
 			colorScheme: input.colorScheme,
 			presentation: input.presentation,
 			topicCommandAvailability:
-				input.topicCommandAvailability,
+					input.topicCommandAvailability,
+			...(input.editorSyncedNodeId === undefined
+				? {}
+				: { editorSyncedNodeId: input.editorSyncedNodeId }),
+			...(input.slideshowMotion === undefined
+				? {}
+				: { slideshowMotion: input.slideshowMotion }),
+			...(input.slideshowFocus === undefined
+				? {}
+				: {
+						slideshowFocus: {
+							mode: input.slideshowFocus.mode,
+							focusedNodeIds: new Set(
+								input.slideshowFocus.focusedNodeIds,
+							),
+							contextNodeIds: new Set(
+								input.slideshowFocus.contextNodeIds,
+							),
+							visibleNodeIds:
+								input.slideshowFocus.visibleNodeIds === null
+									? null
+									: new Set(input.slideshowFocus.visibleNodeIds),
+						},
+				  }),
 			interaction: {
 				...input.interaction,
 				collapsedNodeIds: new Set(
@@ -805,6 +969,18 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		};
 		this.renderInput = nextInput;
 		this.updateSurfaceAccessibleLabel(nextInput.language);
+		this.surface?.setAttribute(
+			"data-obmind-interaction-mode",
+			nextInteractionMode,
+		);
+		this.surface?.classList.toggle(
+			"obmind-renderer-slideshow-readonly",
+			nextInteractionMode === "slideshow",
+		);
+		this.nodesLayer?.setAttribute(
+			"aria-readonly",
+			nextInteractionMode === "slideshow" ? "true" : "false",
+		);
 
 		if (
 			!measurementRevisionChanged &&
@@ -812,11 +988,15 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.layoutResult !== null &&
 			canReuseRenderedMindMapScene(previousInput, nextInput)
 		) {
-			this.updateNodeInteractionClasses(nextInput.interaction);
+			this.updateNodeInteractionClasses(
+				nextInput.interaction,
+				nextInput.editorSyncedNodeId ?? null,
+			);
 			this.refreshSceneCulling();
 			this.updateDecorationInteractionClasses(
 				nextInput.interaction.selectedDecorationId,
 			);
+			this.updateSlideshowFocusClasses(nextInput.slideshowFocus);
 			return;
 		}
 
@@ -1011,6 +1191,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		) {
 			return;
 		}
+		this.cancelViewportTransition();
 		const rect = minimap.getBoundingClientRect();
 		const width = rect.width > 0 ? rect.width : MIND_MAP_MINIMAP_WIDTH;
 		const height = rect.height > 0 ? rect.height : MIND_MAP_MINIMAP_HEIGHT;
@@ -1019,10 +1200,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			y: ((clientY - rect.top) / height) * MIND_MAP_MINIMAP_HEIGHT,
 		};
 		const scenePoint = mindMapMinimapPointToScene(localPoint, transform);
+		const viewportSize = this.getViewportSize(surface);
 		const scale = this.transform.scale;
 		this.transform = {
-			x: surface.clientWidth / 2 - scenePoint.x * scale,
-			y: surface.clientHeight / 2 - scenePoint.y * scale,
+			x: viewportSize.width / 2 - scenePoint.x * scale,
+			y: viewportSize.height / 2 - scenePoint.y * scale,
 			scale,
 		};
 		this.applyTransform();
@@ -1128,6 +1310,56 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		}
 	}
 
+	async captureDetachedExportScene(
+		input: MindMapRenderInput,
+		request: MindMapExportCaptureRequest,
+		signal?: AbortSignal,
+		onProgress?: MindMapExportCaptureProgressCallback,
+	): Promise<MindMapExportScene> {
+		const abortContext = createMindMapExportAbortContext(signal);
+		this.exportAbortControllers.add(abortContext.controller);
+		try {
+			const captureSignal = abortContext.signal;
+			throwIfMindMapExportAborted(captureSignal);
+			reportMindMapExportCaptureProgress(onProgress, "preparing", 0, 1);
+			const container = this.container;
+			const ownerDocument = container?.ownerDocument;
+			if (this.destroyed || container === null || ownerDocument === undefined) {
+				throw new MindMapExportError(
+					createObMindTranslator(input.language).t(
+						"renderer.export.scene-unavailable",
+					),
+					"scene-unavailable",
+				);
+			}
+			const exportInput = createMindMapExportRenderInput(
+				{
+					...input,
+					interaction: {
+						...input.interaction,
+						collapsedNodeIds: new Set(input.interaction.collapsedNodeIds),
+						selectedNodeIds: new Set(input.interaction.selectedNodeIds),
+					},
+				},
+				request.scope,
+			);
+			const scene = await this.captureMeasuredMindMapExportScene({
+				input: exportInput,
+				container,
+				ownerDocument,
+				scope: request.scope,
+				signal: captureSignal,
+				onProgress,
+			});
+			throwIfMindMapExportAborted(captureSignal);
+			reportMindMapExportCaptureProgress(onProgress, "complete", 1, 1);
+			return cloneMindMapExportScene(scene);
+		} finally {
+			this.exportAbortControllers.delete(abortContext.controller);
+			abortContext.dispose();
+		}
+	}
+
 	private createExportSceneCacheKey(
 		input: MindMapRenderInput,
 		scope: MindMapExportCaptureRequest["scope"],
@@ -1189,7 +1421,12 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			if (element === undefined) {
 				return null;
 			}
-			if (element.classList.contains("obmind-node-has-links")) {
+			if (
+				element.classList.contains("obmind-node-has-links") ||
+				element.querySelector(
+					".obmind-node-text-run-math, .obmind-node-image",
+				) !== null
+			) {
 				return null;
 			}
 			elementsByNodeId.set(positioned.node.id, element);
@@ -1266,6 +1503,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 					entry.node.id,
 					`${this.layoutId.replaceAll(":", "-")}-export-editor-${entry.node.id}`,
 				);
+				element.classList.add("obmind-export-measure-node");
 				this.updateNodeElement(
 					element,
 					entry.node,
@@ -1283,7 +1521,6 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 					branchIndexes,
 					resolveExportContrastColor,
 				);
-				element.classList.add("obmind-export-measure-node");
 				measureLayer.append(element);
 				elementsByNodeId.set(entry.node.id, element);
 				reportMindMapExportCaptureProgress(
@@ -1339,7 +1576,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				1,
 				1,
 			);
-			return this.buildMindMapExportScene({
+			return await this.buildMindMapExportScene({
 				input: exportInput,
 				result,
 				elementsByNodeId,
@@ -1406,6 +1643,19 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 							totalWork,
 						);
 					},
+					adapters: {
+						resolveEdgePresentation,
+						resolveEdgeColor,
+						createFallbackLayoutPath,
+						applyRoutingToEnginePath,
+						resolveMindMapConnectorWidth,
+						createVariableWidthConnectorOutlinesForLineStyle,
+						sampleLayoutPath,
+						createLayoutPathData,
+						createPolylinePathData,
+						calculateTerminalMarkerGeometry,
+						resolveThemeColor,
+					},
 				},
 			);
 			throwIfMindMapExportAborted(options.signal);
@@ -1455,6 +1705,13 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 						colorResolver.resolve,
 						options.signal,
 						options.coordinateScale,
+						{
+							resolveNodePresentation,
+							resolveNodeAppearanceColors,
+							createMindMapAssetExportColorsForAppearance,
+							createClosedPolylinePathData,
+							resolveThemeColor,
+						},
 					);
 				}
 				completedWork += 1;
@@ -1521,34 +1778,51 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	}
 
 	fitView(): void {
-		if (this.destroyed) {
-			return;
-		}
+		this.cancelViewportTransition();
+		this.pendingFocusNodeIds = null;
+		this.requestFitView(false, null);
+	}
 
-		this.fitRequested = true;
-		if (this.renderInput !== null && this.nodesLayer !== null) {
-			this.scheduleMeasurement();
-		}
+	fitViewTransient(
+		options: MindMapRendererViewportTransitionOptions = {},
+	): void {
+		this.pendingFocusNodeIds = null;
+		this.requestFitView(true, options);
 	}
 
 	getViewport(): MindMapRendererViewport | null {
 		const surface = this.surface;
-		if (
-			surface === null ||
-			surface.clientWidth <= 0 ||
-			surface.clientHeight <= 0
-		) {
+		if (surface === null) {
+			return null;
+		}
+		const viewportSize = this.getViewportSize(surface);
+		if (viewportSize.width <= 0 || viewportSize.height <= 0) {
 			return null;
 		}
 
 		return {
 			centerX:
-				(surface.clientWidth / 2 - this.transform.x) /
+				(viewportSize.width / 2 - this.transform.x) /
 				this.transform.scale,
 			centerY:
-				(surface.clientHeight / 2 - this.transform.y) /
+				(viewportSize.height / 2 - this.transform.y) /
 				this.transform.scale,
 			scale: this.transform.scale,
+		};
+	}
+
+	private getViewportSize(surface: HTMLDivElement): ViewportSize {
+		if (
+			this.hasObservedResize &&
+			this.lastViewportSize !== null &&
+			this.lastViewportSize.width > 0 &&
+			this.lastViewportSize.height > 0
+		) {
+			return this.lastViewportSize;
+		}
+		return {
+			width: surface.clientWidth,
+			height: surface.clientHeight,
 		};
 	}
 
@@ -1576,6 +1850,35 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		return true;
 	}
 
+	transitionViewport(
+		viewport: MindMapRendererViewport,
+		options: MindMapRendererViewportTransitionOptions = {},
+	): boolean {
+		const current = this.getViewport();
+		if (current === null || !isValidRendererViewport(viewport)) {
+			return false;
+		}
+		this.cancelViewportTransition();
+		const animationWindow = this.animationWindow;
+		const motion =
+			options.motion ??
+			resolveMindMapSlideshowMotionPolicy({
+				prefersReducedMotion: true,
+			});
+		if (animationWindow === null || motion.cameraTransitionDurationMs === 0) {
+			return this.setViewport(viewport);
+		}
+
+		const now = animationWindow.performance.now();
+		this.viewportTransitionState = beginMindMapSlideshowCameraTransition(
+			createMindMapSlideshowCameraState(current),
+			viewport,
+			{ atMs: now, motion },
+		);
+		this.scheduleViewportTransitionFrame();
+		return true;
+	}
+
 	setViewActive(active: boolean): void {
 		if (this.destroyed) {
 			return;
@@ -1590,6 +1893,16 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.cancelCanvasPointer();
 			this.cancelMinimapPointer();
 		}
+	}
+
+	canStartSlideshow(): boolean {
+		return (
+			!this.destroyed &&
+			this.activeNodeEdit === null &&
+			this.activeNodeDrag === null &&
+			this.activeNodeContextMenu === null &&
+			this.activeSelectionMarquee === null
+		);
 	}
 
 	focusNode(nodeId: string): boolean {
@@ -1607,7 +1920,10 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		) {
 			return false;
 		}
-		this.spaceGestureOwner = "node";
+		this.cancelViewportTransition();
+		this.spaceGestureOwner = this.isSlideshowReadOnly()
+			? "canvas"
+			: "node";
 
 		if (this.activeNodeEdit?.nodeId === nodeId) {
 			this.activeNodeEdit.input.focus({ preventScroll: true });
@@ -1618,6 +1934,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		}
 		const centerX = positioned.x + positioned.width / 2;
 		const centerY = positioned.y + positioned.height / 2;
+		this.pendingFocusNodeIds = null;
 		this.transform = {
 			x: surface.clientWidth / 2 - centerX * this.transform.scale,
 			y: surface.clientHeight / 2 - centerY * this.transform.scale,
@@ -1632,8 +1949,129 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		return true;
 	}
 
+	/**
+	 * Presentation-only centering. Unlike focusNode this intentionally avoids
+	 * DOM focus and viewport callbacks, so a route step cannot contaminate the
+	 * normal per-tab interaction state or persistence queue.
+	 */
+	focusNodeTransient(
+		nodeId: string,
+		options: MindMapRendererViewportTransitionOptions = {},
+	): boolean {
+		const surface = this.surface;
+		const positioned = this.layoutResult?.nodes.find(
+			(candidate) => candidate.node.id === nodeId,
+		);
+		if (
+			surface === null ||
+			positioned === undefined ||
+			surface.clientWidth <= 0 ||
+			surface.clientHeight <= 0
+		) {
+			return false;
+		}
+		// A frame update may have requested a fit because the temporary focus
+		// projection changed. The explicit slideshow target wins over that
+		// pending fit when it is available immediately.
+		this.fitRequested = false;
+		this.fitRequestIsTransient = false;
+		this.fitRequestTransitionOptions = null;
+		const centerX = positioned.x + positioned.width / 2;
+		const centerY = positioned.y + positioned.height / 2;
+		this.pendingFocusNodeIds = null;
+		return this.transitionViewport(
+			{
+				centerX,
+				centerY,
+				scale: this.transform.scale,
+			},
+			options,
+		);
+	}
+
+	ensureNodeInViewportTransient(
+		nodeId: string,
+		options: MindMapRendererViewportTransitionOptions = {},
+	): boolean {
+		const surface = this.surface;
+		const positioned = this.layoutResult?.nodes.find(
+			(candidate) => candidate.node.id === nodeId,
+		);
+		if (
+			surface === null ||
+			positioned === undefined ||
+			surface.clientWidth <= 0 ||
+			surface.clientHeight <= 0
+		) {
+			return false;
+		}
+		const scale = this.transform.scale;
+		const screenLeft = positioned.x * scale + this.transform.x;
+		const screenRight =
+			(positioned.x + positioned.width) * scale + this.transform.x;
+		const screenTop = positioned.y * scale + this.transform.y;
+		const screenBottom =
+			(positioned.y + positioned.height) * scale + this.transform.y;
+		const marginX = Math.min(80, surface.clientWidth * 0.14);
+		const marginY = Math.min(64, surface.clientHeight * 0.14);
+		if (
+			screenLeft >= marginX &&
+			screenRight <= surface.clientWidth - marginX &&
+			screenTop >= marginY &&
+			screenBottom <= surface.clientHeight - marginY
+		) {
+			return false;
+		}
+		return this.focusNodeTransient(nodeId, options);
+	}
+
+	focusNodesTransient(
+		nodeIds: readonly string[],
+		options: MindMapRendererViewportTransitionOptions = {},
+	): boolean {
+		if (this.destroyed || nodeIds.length === 0) {
+			return false;
+		}
+		const surface = this.surface;
+		const result = this.layoutResult;
+		if (
+			surface === null ||
+			result === null ||
+			this.measurementFrame !== null ||
+			this.fitRequested ||
+			surface.clientWidth <= 0 ||
+			surface.clientHeight <= 0
+		) {
+			this.pendingFocusNodeIds = [...nodeIds];
+			this.requestFitView(true, options);
+			return true;
+		}
+
+		const focusBounds = resolveFocusedNodesBounds(result.nodes, nodeIds);
+		if (focusBounds === null) {
+			return false;
+		}
+		this.pendingFocusNodeIds = null;
+		this.fitRequested = false;
+		this.fitRequestIsTransient = false;
+		this.fitRequestTransitionOptions = null;
+		const target = createFitViewportForBounds(
+			focusBounds,
+			surface.clientWidth,
+			surface.clientHeight,
+			options.padding ?? 56,
+			options.alignment ?? "center",
+			clamp(options.maxScale ?? 1.45, MIN_SCALE, MAX_SCALE),
+		);
+		return this.transitionViewport(target, options);
+	}
+
 	beginNodeEdit(nodeId: string, initialText?: string): boolean {
-		if (this.destroyed || this.activeNodeDrag !== null) {
+		if (
+			this.destroyed ||
+			this.isSlideshowReadOnly() ||
+			this.activeNodeDrag !== null
+		) {
 			return false;
 		}
 
@@ -1660,7 +2098,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		) {
 			return false;
 		}
-		this.spaceGestureOwner = "node";
+		this.spaceGestureOwner = this.isSlideshowReadOnly()
+			? "canvas"
+			: "node";
 
 		this.finishNodeEdit(false, false);
 
@@ -1742,6 +2182,12 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		if (this.destroyed || !this.viewActive) {
 			return false;
 		}
+		// Presentation navigation is owned by the slideshow controller. Do not
+		// let normal topic shortcuts (Tab/Enter/Delete/Undo/etc.) reach the
+		// authoring pipeline while the renderer remains pannable/zoomable.
+		if (this.isSlideshowReadOnly()) {
+			return false;
+		}
 
 		if (this.activeNodeEdit !== null) {
 			return this.performNodeEditorKeyIntent(
@@ -1801,6 +2247,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		this.cancelSelectionMarquee();
 		this.cancelMinimapPointer();
 		this.closeNodeContextMenu();
+		this.closeNodeNotePopover();
+		this.cancelViewportTransition();
+		this.cancelNodeLayoutTransition();
 
 		if (this.measurementFrame !== null) {
 			this.animationWindow?.cancelAnimationFrame(this.measurementFrame);
@@ -1901,6 +2350,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		}
 
 		this.nodeElements.clear();
+		this.renderedEdgeIds.clear();
 		this.visibleNodes.clear();
 		this.branchIndexByNodeId.clear();
 		this.decorationElements.clear();
@@ -1908,12 +2358,18 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		this.exportSceneCache.clear();
 		this.activePointer = null;
 		this.activeSelectionMarquee = null;
+		this.marqueePreviewNodeIds.clear();
 		this.activeNodeDrag = null;
 		this.nodeDragGhost = null;
 		this.nodeDropIndicator = null;
 		this.nodeDropTargetId = null;
 		this.suppressNodeActivationUntil = 0;
 		this.lastViewportSize = null;
+		this.hasObservedResize = false;
+		this.previousInteractionSelectedIds.clear();
+		this.previousInteractionFocusedId = null;
+		this.previousInteractionHoveredId = null;
+		this.interactionClassTrackingValid = false;
 		this.layoutResult = null;
 		this.renderedSceneBounds = null;
 		this.sceneCulling = null;
@@ -1925,6 +2381,8 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		this.minimapViewportElement = null;
 		this.renderInput = null;
 		this.fitRequested = false;
+		this.fitRequestIsTransient = false;
+		this.pendingFocusNodeIds = null;
 		this.container = null;
 		this.surface = null;
 		this.scene = null;
@@ -1957,11 +2415,19 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			input.presentation.theme,
 			input.colorScheme,
 		);
+		const previousLayout = this.layoutResult;
 		const result = this.calculateLayout(input);
 		this.layoutResult = result;
 		const culling = this.resolveSceneCulling(result, input);
 		this.sceneCulling = culling;
-		this.reconcileNodes(result.nodes, input, colors, culling);
+		this.reconcileNodes(
+			result.nodes,
+			input,
+			colors,
+			culling,
+			previousLayout,
+		);
+		this.previousEditorSyncedNodeId = input.editorSyncedNodeId ?? null;
 		if (
 			this.activeNodeDrag !== null &&
 			!this.visibleNodes.has(this.activeNodeDrag.sourceNodeId)
@@ -1976,6 +2442,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			culling,
 		);
 		this.renderDecorations(result, input, colors);
+		this.updateSlideshowFocusClasses(input.slideshowFocus);
 		this.renderMinimap();
 		this.scheduleMeasurement();
 	}
@@ -2025,6 +2492,8 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		input: MindMapRenderInput,
 		colors: MindMapThemeColorTokens,
 		culling: MindMapSceneCullingResult,
+		previousLayout: LayoutResult | null = null,
+		skipExistingNodeUpdates = false,
 	): void {
 		const layer = this.nodesLayer;
 		if (layer === null) {
@@ -2032,6 +2501,19 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		}
 
 		const nextIds = new Set<string>();
+		const previousPositions = new Map(
+			(previousLayout?.nodes ?? []).map((positioned) => [
+				positioned.node.id,
+				{ x: positioned.x, y: positioned.y },
+			]),
+		);
+		const parentIds = createMindMapParentIdIndex(input.root);
+		const motion = resolveRendererLayoutMotion(input);
+		const enteringElements: Array<{
+			readonly element: HTMLElement;
+			readonly targetX: number;
+			readonly targetY: number;
+		}> = [];
 		const positionedById = new Map(
 			positionedNodes.map((positioned) => [
 				positioned.node.id,
@@ -2055,11 +2537,14 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			nextIds.add(node.id);
 
 			let element = this.nodeElements.get(node.id);
+			const entering = element === undefined;
 			if (element === undefined) {
 				element = this.createNodeElement(node.id);
 				this.nodeElements.set(node.id, element);
 				layer.append(element);
 				this.resizeObserver?.observe(element);
+			} else if (skipExistingNodeUpdates) {
+				continue;
 			}
 
 			const nodePresentation = this.updateNodeElement(
@@ -2104,10 +2589,40 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			// the scene is zoomed, those layers can be rasterized at a fractional
 			// scale and make text look soft until a hover invalidates the layer.
 			// The scene transform below still handles pan/zoom for the whole map.
-			element.style.left = `${positioned.x}px`;
-			element.style.top = `${positioned.y}px`;
-			element.style.removeProperty("transform");
+			if (motion.animate) {
+				element.classList.add("obmind-node-layout-animated");
+				setCssProperty(
+					element,
+					"--obmind-layout-transition-duration",
+					`${String(motion.durationMs)}ms`,
+				);
+				this.layoutTransitionElements.add(element);
+			} else {
+				clearMindMapNodeLayoutTransition(element);
+				this.layoutTransitionElements.delete(element);
+			}
+
+			if (entering && motion.animate) {
+				const parentId = parentIds.get(node.id) ?? null;
+				const parentStart =
+					(parentId === null ? undefined : previousPositions.get(parentId)) ??
+					(parentId === null ? undefined : positionedById.get(parentId));
+				element.style.left = `${parentStart?.x ?? positioned.x}px`;
+				element.style.top = `${parentStart?.y ?? positioned.y}px`;
+				element.classList.add("obmind-node-layout-entering");
+				enteringElements.push({
+					element,
+					targetX: positioned.x,
+					targetY: positioned.y,
+				});
+			} else {
+				element.style.left = `${positioned.x}px`;
+				element.style.top = `${positioned.y}px`;
+				element.classList.remove("obmind-node-layout-entering");
+			}
 		}
+
+		this.scheduleNodeLayoutTransition(enteringElements);
 
 		for (const [id, element] of this.nodeElements) {
 			if (!nextIds.has(id)) {
@@ -2115,10 +2630,18 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 					this.finishNodeEdit(false, false);
 				}
 				this.resizeObserver?.unobserve(element);
+				this.layoutTransitionElements.delete(element);
 				element.remove();
 				this.nodeElements.delete(id);
 			}
 		}
+
+		this.previousInteractionSelectedIds = new Set(
+			input.interaction.selectedNodeIds,
+		);
+		this.previousInteractionFocusedId = input.interaction.focusedNodeId;
+		this.previousInteractionHoveredId = input.interaction.hoveredNodeId;
+		this.interactionClassTrackingValid = true;
 	}
 
 	private resolveSceneCulling(
@@ -2127,13 +2650,15 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	): MindMapSceneCullingResult {
 		const surface = this.surface;
 		const viewport = this.getViewport();
+		const viewportSize =
+			surface === null ? null : this.getViewportSize(surface);
 		const viewportBounds =
-			surface === null || viewport === null
+			viewportSize === null || viewport === null
 				? null
 				: createMindMapViewportSceneBounds(
 						viewport,
-						surface.clientWidth,
-						surface.clientHeight,
+						viewportSize.width,
+						viewportSize.height,
 					);
 		return resolveMindMapSceneCulling(
 			result,
@@ -2159,6 +2684,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				pinned.add(nodeId);
 			}
 		}
+		if (input.slideshowFocus !== undefined) {
+			for (const nodeId of input.slideshowFocus.focusedNodeIds) {
+				pinned.add(nodeId);
+			}
+		}
 		return pinned;
 	}
 
@@ -2166,6 +2696,16 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		const input = this.renderInput;
 		const result = this.layoutResult;
 		if (input === null || result === null || this.destroyed) {
+			return;
+		}
+		if (
+			this.sceneCulling !== null &&
+			!this.sceneCulling.active &&
+			result.nodes.length <
+				DEFAULT_MIND_MAP_SCENE_CULLING_POLICY.minimumNodeCount &&
+			this.sceneCulling.mountedNodeIds.size === result.nodes.length
+		) {
+			this.renderMinimap();
 			return;
 		}
 		const culling = this.resolveSceneCulling(result, input);
@@ -2180,8 +2720,8 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				input.presentation.theme,
 				input.colorScheme,
 			);
-			this.reconcileNodes(result.nodes, input, colors, culling);
-		this.renderEdges(
+			this.reconcileNodes(result.nodes, input, colors, culling, null, true);
+			this.renderEdges(
 				result,
 				input.presentation.layout.orientation,
 				input.presentation,
@@ -2189,27 +2729,211 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				culling,
 			);
 			this.renderDecorations(result, input, colors);
+			this.updateSlideshowFocusClasses(input.slideshowFocus);
 		}
 		this.renderMinimap();
 	}
 
 	private updateNodeInteractionClasses(
 		interaction: MindMapInteractionState,
+		editorSyncedNodeId: string | null =
+			this.renderInput?.editorSyncedNodeId ?? null,
 	): void {
+		if (!this.interactionClassTrackingValid) {
+			for (const [nodeId, element] of this.nodeElements) {
+				const selected = interaction.selectedNodeIds.has(nodeId);
+				element.classList.toggle("obmind-node-selected", selected);
+				element.setAttribute("aria-selected", String(selected));
+				element.classList.toggle(
+					"obmind-node-focused",
+					interaction.focusedNodeId === nodeId,
+				);
+				element.classList.toggle(
+					"obmind-node-hovered",
+					interaction.hoveredNodeId === nodeId,
+				);
+				element.classList.toggle(
+					"obmind-node-editor-synced",
+					editorSyncedNodeId === nodeId,
+				);
+			}
+		} else {
+			for (const nodeId of this.previousInteractionSelectedIds) {
+				if (!interaction.selectedNodeIds.has(nodeId)) {
+					const element = this.nodeElements.get(nodeId);
+					if (element !== undefined) {
+						element.classList.remove("obmind-node-selected");
+						element.setAttribute("aria-selected", "false");
+					}
+				}
+			}
+			for (const nodeId of interaction.selectedNodeIds) {
+				if (!this.previousInteractionSelectedIds.has(nodeId)) {
+					const element = this.nodeElements.get(nodeId);
+					if (element !== undefined) {
+						element.classList.add("obmind-node-selected");
+						element.setAttribute("aria-selected", "true");
+					}
+				}
+			}
+			if (
+				this.previousInteractionFocusedId !==
+				interaction.focusedNodeId
+			) {
+				if (this.previousInteractionFocusedId !== null) {
+					this.nodeElements
+						.get(this.previousInteractionFocusedId)
+						?.classList.remove("obmind-node-focused");
+				}
+				if (interaction.focusedNodeId !== null) {
+					this.nodeElements
+						.get(interaction.focusedNodeId)
+						?.classList.add("obmind-node-focused");
+				}
+			}
+			if (
+				this.previousInteractionHoveredId !==
+				interaction.hoveredNodeId
+			) {
+				if (this.previousInteractionHoveredId !== null) {
+					this.nodeElements
+						.get(this.previousInteractionHoveredId)
+						?.classList.remove("obmind-node-hovered");
+				}
+				if (interaction.hoveredNodeId !== null) {
+					this.nodeElements
+						.get(interaction.hoveredNodeId)
+						?.classList.add("obmind-node-hovered");
+				}
+			}
+			if (this.previousEditorSyncedNodeId !== editorSyncedNodeId) {
+				if (this.previousEditorSyncedNodeId !== null) {
+					this.nodeElements
+						.get(this.previousEditorSyncedNodeId)
+						?.classList.remove("obmind-node-editor-synced");
+				}
+				if (editorSyncedNodeId !== null) {
+					this.nodeElements
+						.get(editorSyncedNodeId)
+						?.classList.add("obmind-node-editor-synced");
+				}
+			}
+		}
+		this.previousInteractionSelectedIds = new Set(
+			interaction.selectedNodeIds,
+		);
+		this.previousInteractionFocusedId = interaction.focusedNodeId;
+		this.previousInteractionHoveredId = interaction.hoveredNodeId;
+		this.previousEditorSyncedNodeId = editorSyncedNodeId;
+		this.interactionClassTrackingValid = true;
+	}
+
+	private updateSlideshowFocusClasses(
+		focus: MindMapSlideshowVisualFocus | undefined,
+	): void {
+		const surface = this.surface;
+		const spotlightActive =
+			focus !== undefined &&
+			(focus.mode === "spotlight" || focus.mode === "progressive");
+		surface?.classList.toggle("obmind-slideshow-spotlight", spotlightActive);
+
 		for (const [nodeId, element] of this.nodeElements) {
-			const selected = interaction.selectedNodeIds.has(nodeId);
-			element.classList.toggle(
-				"obmind-node-selected",
-				selected,
+			if (!spotlightActive) {
+				element.classList.remove(
+					"obmind-node-slideshow-focused",
+					"obmind-node-slideshow-context",
+					"obmind-node-slideshow-dimmed",
+					"obmind-node-slideshow-hidden",
+				);
+				continue;
+			}
+			const hidden =
+				focus.visibleNodeIds !== null &&
+				!focus.visibleNodeIds.has(nodeId);
+			const focused = !hidden && focus.focusedNodeIds.has(nodeId);
+			const context =
+				!hidden && !focused && focus.contextNodeIds.has(nodeId);
+			const dimmed = !hidden && !focused && !context;
+			element.classList.toggle("obmind-node-slideshow-hidden", hidden);
+			element.classList.toggle("obmind-node-slideshow-focused", focused);
+			element.classList.toggle("obmind-node-slideshow-context", context);
+			element.classList.toggle("obmind-node-slideshow-dimmed", dimmed);
+			if (hidden) {
+				element.setAttribute("aria-hidden", "true");
+			} else {
+				element.removeAttribute("aria-hidden");
+			}
+		}
+
+		const svg = this.svg;
+		if (svg !== null) {
+			for (let index = 0; index < svg.children.length; index += 1) {
+				const child = svg.children[index];
+				if (!(child instanceof SVGElement)) {
+					continue;
+				}
+				const fromId = child.dataset.obmindEdgeFrom;
+				const toId = child.dataset.obmindEdgeTo;
+				if (!spotlightActive || fromId === undefined || toId === undefined) {
+					child.classList.remove(
+						"obmind-edge-slideshow-focused",
+						"obmind-edge-slideshow-context",
+						"obmind-edge-slideshow-dimmed",
+						"obmind-edge-slideshow-hidden",
+					);
+					continue;
+				}
+				const hidden =
+					focus.visibleNodeIds !== null &&
+					(!focus.visibleNodeIds.has(fromId) ||
+						!focus.visibleNodeIds.has(toId));
+				const fromHighlighted =
+					focus.focusedNodeIds.has(fromId) ||
+					focus.contextNodeIds.has(fromId);
+				const toFocused = focus.focusedNodeIds.has(toId);
+				const fromFocused = focus.focusedNodeIds.has(fromId);
+				const edgeFocused = !hidden && fromHighlighted && toFocused;
+				const edgeContext =
+					!hidden &&
+					!edgeFocused &&
+					(focus.contextNodeIds.has(fromId) || fromFocused) &&
+					focus.contextNodeIds.has(toId);
+				const edgeDimmed = !hidden && !edgeFocused && !edgeContext;
+				child.classList.toggle("obmind-edge-slideshow-hidden", hidden);
+				child.classList.toggle("obmind-edge-slideshow-focused", edgeFocused);
+				child.classList.toggle("obmind-edge-slideshow-context", edgeContext);
+				child.classList.toggle("obmind-edge-slideshow-dimmed", edgeDimmed);
+			}
+		}
+
+		const decorations = this.renderInput?.presentation.decorations ?? [];
+		const decorationById = new Map<string, MindMapDecoration>(
+			decorations.map((decoration) => [decoration.id, decoration]),
+		);
+		for (const [decorationId, element] of this.decorationElements) {
+			if (!spotlightActive) {
+				element.classList.remove(
+					"obmind-decoration-slideshow-dimmed",
+					"obmind-decoration-slideshow-hidden",
+				);
+				continue;
+			}
+			const decoration = decorationById.get(decorationId);
+			const targetIds =
+				decoration === undefined
+					? []
+					: getDecorationSlideshowTargetNodeIds(decoration);
+			const hidden =
+				focus.visibleNodeIds !== null &&
+				(targetIds.length === 0 ||
+					!targetIds.every((id) => focus.visibleNodeIds?.has(id)));
+			const touchesFocus = targetIds.some((id) =>
+				focus.focusedNodeIds.has(id),
 			);
-			element.setAttribute("aria-selected", String(selected));
+			element.classList.toggle("obmind-decoration-slideshow-hidden", hidden);
 			element.classList.toggle(
-				"obmind-node-focused",
-				interaction.focusedNodeId === nodeId,
-			);
-			element.classList.toggle(
-				"obmind-node-hovered",
-				interaction.hoveredNodeId === nodeId,
+				"obmind-decoration-slideshow-dimmed",
+				!hidden && !touchesFocus,
 			);
 		}
 	}
@@ -2282,15 +3006,25 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		taskIcon.append(taskCheckmark);
 		taskCheckbox.append(taskIcon);
 
+		const media = createHtmlElement(ownerDocument, "span");
+		media.className = "obmind-node-media";
+		media.setAttribute("aria-hidden", "true");
+		media.hidden = true;
 		const assets = createHtmlElement(ownerDocument, "span");
 		assets.className = "obmind-node-assets";
 		assets.setAttribute("aria-hidden", "true");
 		const label = createHtmlElement(ownerDocument, "span");
 		label.className = "obmind-node-label";
-		contentButton.append(assets, label);
+		contentButton.append(media, assets, label);
 		const links = createHtmlElement(ownerDocument, "span");
 		links.className = "obmind-node-links";
 		links.setAttribute("role", "group");
+		const noteButton = createHtmlElement(ownerDocument, "button");
+		noteButton.type = "button";
+		noteButton.className = "obmind-node-note-trigger";
+		noteButton.dataset.obmindAction = "open-notes";
+		noteButton.hidden = true;
+		noteButton.append(createMindMapNodeNoteIcon(ownerDocument));
 
 		const editorLabel = createHtmlElement(ownerDocument, "span");
 		editorLabel.className =
@@ -2311,6 +3045,19 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			links,
 			editorLabel,
 		);
+		this.nodeChildren.set(element, {
+			contentButton,
+			media,
+			label,
+			assets,
+			taskCheckbox,
+			toggleButton,
+			editorLabel,
+			links,
+			noteButton,
+			strokeOverlay,
+			strokePath,
+		});
 		return element;
 	}
 
@@ -2371,6 +3118,10 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		element.classList.toggle("obmind-node-collapsed", isCollapsed);
 		element.classList.toggle("obmind-node-leaf", node.children.length === 0);
 		element.classList.toggle("obmind-node-selected", isSelected);
+		element.classList.toggle(
+			"obmind-node-marquee-preview",
+			this.marqueePreviewNodeIds.has(node.id),
+		);
 		element.classList.toggle("obmind-node-focused", isFocused);
 		element.classList.toggle("obmind-node-hovered", isHovered);
 		element.classList.toggle(
@@ -2405,28 +3156,62 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.activeNodeEdit?.nodeId === node.id
 				? this.activeNodeEdit
 				: null;
+		const cached = this.nodeChildren.get(element);
 		const contentButton =
 			activeEdit?.contentButton ??
-			element.querySelector<HTMLButtonElement>(
-				".obmind-node-content",
-			);
+			cached?.contentButton ??
+			element.querySelector<HTMLButtonElement>(".obmind-node-content");
+		const media =
+			activeEdit !== null
+				? contentButton?.querySelector<HTMLElement>(
+						".obmind-node-media",
+					) ?? null
+				: cached?.media ??
+					contentButton?.querySelector<HTMLElement>(
+						".obmind-node-media",
+					) ??
+					null;
 		const label =
-			contentButton?.querySelector<HTMLElement>(
-				".obmind-node-label",
-			) ?? null;
-		const assetContainer = contentButton?.querySelector<HTMLElement>(
-			".obmind-node-assets",
-		) ?? null;
-		const taskCheckbox = element.querySelector<HTMLButtonElement>(
-			".obmind-node-task-checkbox",
+			activeEdit !== null
+				? contentButton?.querySelector<HTMLElement>(
+						".obmind-node-label",
+					) ?? null
+				: cached?.label ??
+					contentButton?.querySelector<HTMLElement>(
+						".obmind-node-label",
+					) ??
+					null;
+		const assetContainer =
+			activeEdit !== null
+				? contentButton?.querySelector<HTMLElement>(
+						".obmind-node-assets",
+					) ?? null
+				: cached?.assets ??
+					contentButton?.querySelector<HTMLElement>(
+						".obmind-node-assets",
+					) ??
+					null;
+		const taskCheckbox =
+			cached?.taskCheckbox ??
+			element.querySelector<HTMLButtonElement>(
+				".obmind-node-task-checkbox",
+			);
+		const toggleButton =
+			cached?.toggleButton ??
+			element.querySelector<HTMLButtonElement>(".obmind-node-toggle");
+		const editorLabel =
+			cached?.editorLabel ??
+			element.querySelector<HTMLElement>(
+				".obmind-node-editor-accessible-label",
+			);
+		const links =
+			cached?.links ??
+			element.querySelector<HTMLElement>(".obmind-node-links");
+		const noteButton = cached?.noteButton ?? null;
+		element.classList.toggle(
+			"obmind-node-editor-synced",
+			input.editorSyncedNodeId === node.id,
 		);
-		const toggleButton = element.querySelector<HTMLButtonElement>(
-			".obmind-node-toggle",
-		);
-		const editorLabel = element.querySelector<HTMLElement>(
-			".obmind-node-editor-accessible-label",
-		);
-		const links = element.querySelector<HTMLElement>(".obmind-node-links");
 		applyNodeLinkControlStyles(
 			element,
 			nodePresentation,
@@ -2435,9 +3220,34 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			depth === 0,
 		);
 
+		const isExportMeasureNode = element.classList.contains(
+			"obmind-export-measure-node",
+		);
+		const resolvedImageTargets =
+			media !== null && !isExportMeasureNode
+				? updateNodeMedia(
+						media,
+						node,
+						input.root.source.path,
+						this.richContentAdapter,
+						() => this.scheduleMeasurement(),
+					)
+				: EMPTY_STRING_SET;
+		if (media !== null && isExportMeasureNode) {
+			media.hidden = true;
+			media.replaceChildren();
+		}
+
 		const displayText = nodePresentation.content?.plainText ?? node.text;
 		if (label !== null) {
-			updateNodeLabel(label, displayText, nodePresentation);
+			updateNodeLabel(
+				label,
+				displayText,
+				nodePresentation,
+				node.rawText ?? displayText,
+				isExportMeasureNode ? null : this.richContentAdapter,
+				resolvedImageTargets,
+			);
 		}
 		if (links !== null) {
 			const linkButtons = node.links.flatMap((link, index) => {
@@ -2460,20 +3270,44 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				);
 				return [button];
 			});
-			const actionableLinkCount = linkButtons.length;
-			links.replaceChildren(...linkButtons);
-			links.hidden = actionableLinkCount === 0;
+			const noteCount = isExportMeasureNode
+				? 0
+				: (node.bodyNotes?.length ?? 0);
+			const hasNotes = noteCount > 0 && activeEdit === null;
+			if (noteButton !== null) {
+				noteButton.hidden = !hasNotes;
+				if (hasNotes) {
+					const formattedCount = translator.formatNumber(noteCount);
+					noteButton.title = translator.t("renderer.note.open-title", {
+						count: formattedCount,
+					});
+					noteButton.setAttribute(
+						"aria-label",
+						translator.t("renderer.note.open-aria", {
+							node: displayText,
+							count: formattedCount,
+						}),
+					);
+				}
+			}
+			const trailingButtons: HTMLElement[] =
+				hasNotes && noteButton !== null
+					? [...linkButtons, noteButton]
+					: linkButtons;
+			const trailingControlCount = trailingButtons.length;
+			links.replaceChildren(...trailingButtons);
+			links.hidden = trailingControlCount === 0;
 			element.classList.toggle(
 				"obmind-node-has-links",
-				actionableLinkCount > 0,
+				trailingControlCount > 0,
 			);
 			setCssProperty(
 				element,
 				"--obmind-node-link-reserve",
-				actionableLinkCount > 0
+				trailingControlCount > 0
 					? `${String(
-							actionableLinkCount * MIND_MAP_NODE_LINK_CONTROL_SIZE +
-								Math.max(0, actionableLinkCount - 1) *
+							trailingControlCount * MIND_MAP_NODE_LINK_CONTROL_SIZE +
+								Math.max(0, trailingControlCount - 1) *
 									MIND_MAP_NODE_LINK_CONTROL_GAP +
 								MIND_MAP_NODE_LINK_LABEL_GAP,
 						)}px`
@@ -2504,7 +3338,10 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 					node: displayText,
 				}),
 			);
-			taskCheckbox.disabled = activeEdit !== null || taskState === null;
+			taskCheckbox.disabled =
+				activeEdit !== null ||
+				taskState === null ||
+				this.isSlideshowReadOnly();
 		}
 		if (contentButton !== null) {
 			if (assetContainer !== null) {
@@ -2570,7 +3407,8 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			);
 			const hasChildren = disclosure !== null;
 			toggleButton.hidden = !hasChildren;
-			toggleButton.disabled = !hasChildren;
+			toggleButton.disabled =
+				!hasChildren || this.isSlideshowReadOnly();
 			toggleButton.textContent =
 				disclosure?.state === "collapsed"
 					? translator.formatNumber(
@@ -2642,12 +3480,17 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		nodePresentation: MindMapNodePresentation,
 		presentation: MindMapPresentation,
 	): void {
-		const overlay = element.querySelector<SVGSVGElement>(
-			".obmind-node-stroke-overlay",
-		);
-		const path = overlay?.querySelector<SVGPathElement>(
-			".obmind-node-stroke-path",
-		);
+		const cached = this.nodeChildren.get(element);
+		const overlay =
+			cached?.strokeOverlay ??
+			element.querySelector<SVGSVGElement>(
+				".obmind-node-stroke-overlay",
+			);
+		const path =
+			cached?.strokePath ??
+			overlay?.querySelector<SVGPathElement>(
+				".obmind-node-stroke-path",
+			);
 		const effect = this.effects.resolveNodeStroke(
 			presentation.theme.tokens.effects.nodeStroke,
 			nodeId,
@@ -2751,11 +3594,15 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			result.nodes.map((positioned) => [positioned.node.id, positioned]),
 		);
 		const fragment = createDomFragment(svg.ownerDocument);
+		const nextRenderedEdgeIds = new Set<string>();
+		const motion = resolveRendererLayoutMotion(this.renderInput);
 
 		for (const edge of result.edges) {
 			if (!culling.renderedEdgeIds.has(edge.id)) {
 				continue;
 			}
+			nextRenderedEdgeIds.add(edge.id);
+			const enteringEdge = !this.renderedEdgeIds.has(edge.id);
 			const from = nodesById.get(edge.fromId);
 			const to = nodesById.get(edge.toId);
 			if (from === undefined || to === undefined) {
@@ -2845,6 +3692,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 							lineStyle,
 							stroke.opacity,
 						);
+						applyMindMapEdgeRevealClass(
+							path,
+							enteringEdge && motion.animate,
+							motion.durationMs,
+						);
 						fragment.append(path);
 					});
 				});
@@ -2860,6 +3712,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 					edgePresentation,
 					presentation,
 					colors,
+				);
+				applyMindMapEdgeRevealClass(
+					path,
+					enteringEdge && motion.animate,
+					motion.durationMs,
 				);
 				fragment.append(path);
 			} else {
@@ -2882,6 +3739,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 						colors,
 						stroke.widthScale,
 						stroke.opacity,
+					);
+					applyMindMapEdgeRevealClass(
+						path,
+						enteringEdge && motion.animate,
+						motion.durationMs,
 					);
 					fragment.append(path);
 				});
@@ -2909,6 +3771,8 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				marker.classList.add("obmind-edge-terminal");
 				marker.dataset.obmindEffect = markerEffect.profileId;
 				marker.dataset.obmindEdgeId = edge.id;
+				marker.dataset.obmindEdgeFrom = edge.fromId;
+				marker.dataset.obmindEdgeTo = edge.toId;
 				marker.setAttribute(
 					"cx",
 					String(markerGeometry.center.x),
@@ -2935,11 +3799,20 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				marker.setAttribute("focusable", "false");
 				marker.setAttribute("tabindex", "-1");
 				marker.setAttribute("aria-hidden", "true");
+				applyMindMapEdgeRevealClass(
+					marker,
+					enteringEdge && motion.animate,
+					motion.durationMs,
+				);
 				fragment.append(marker);
 			}
 		}
 
 		svg.replaceChildren(fragment);
+		this.renderedEdgeIds.clear();
+		for (const edgeId of nextRenderedEdgeIds) {
+			this.renderedEdgeIds.add(edgeId);
+		}
 
 		const { bounds } = result;
 		const edgePadding = calculateEdgeRenderPadding(
@@ -3417,13 +4290,14 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.minimapRenderedThemeKey = themeKey;
 		}
 		const viewport = this.getViewport();
+		const viewportSize = this.getViewportSize(surface);
 		const viewportBounds =
 			viewport === null
 				? null
 				: createMindMapViewportSceneBounds(
 						viewport,
-						surface.clientWidth,
-						surface.clientHeight,
+						viewportSize.width,
+						viewportSize.height,
 					);
 		if (viewportBounds !== null) {
 			const viewportRect = mindMapSceneBoundsToMinimap(
@@ -3618,12 +4492,32 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		}
 		this.renderMinimap();
 
-		if (this.fitRequested && this.applyFitTransform()) {
+		if (
+			this.fitRequested &&
+			this.applyFitTransform(!this.fitRequestIsTransient)
+		) {
 			this.fitRequested = false;
+			this.fitRequestIsTransient = false;
 		}
 	}
 
-	private applyFitTransform(): boolean {
+	private requestFitView(
+		transient: boolean,
+		transitionOptions: MindMapRendererViewportTransitionOptions | null,
+	): void {
+		if (this.destroyed) {
+			return;
+		}
+
+		this.fitRequested = true;
+		this.fitRequestIsTransient = transient;
+		this.fitRequestTransitionOptions = transitionOptions;
+		if (this.renderInput !== null && this.nodesLayer !== null) {
+			this.scheduleMeasurement();
+		}
+	}
+
+	private applyFitTransform(notifyViewport: boolean): boolean {
 		const surface = this.surface;
 		const result = this.layoutResult;
 		if (surface === null || result === null) {
@@ -3636,27 +4530,124 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			return false;
 		}
 
-		const bounds = this.renderedSceneBounds ?? result.bounds;
-		const availableWidth = Math.max(1, viewportWidth - FIT_PADDING * 2);
-		const availableHeight = Math.max(1, viewportHeight - FIT_PADDING * 2);
-		const scale = clamp(
-			Math.min(
-				availableWidth / Math.max(1, bounds.width),
-				availableHeight / Math.max(1, bounds.height),
-				1,
-			),
+		const pendingFocusIds = this.pendingFocusNodeIds;
+		const focusedBounds =
+			pendingFocusIds === null
+				? null
+				: resolveFocusedNodesBounds(result.nodes, pendingFocusIds);
+		const bounds =
+			focusedBounds ?? this.renderedSceneBounds ?? result.bounds;
+		const transitionOptions = this.fitRequestTransitionOptions;
+		const requestedPadding =
+			transitionOptions?.padding ??
+			(focusedBounds !== null ? 56 : FIT_PADDING);
+		const scaleCeiling = clamp(
+			transitionOptions?.maxScale ?? (focusedBounds !== null ? 1.45 : 1),
 			MIN_SCALE,
 			MAX_SCALE,
 		);
-
-		this.transform = {
-			x: viewportWidth / 2 - (bounds.x + bounds.width / 2) * scale,
-			y: viewportHeight / 2 - (bounds.y + bounds.height / 2) * scale,
-			scale,
-		};
-		this.applyTransform();
-		this.notifyViewportChanged("fit");
+		const target = createFitViewportForBounds(
+			bounds,
+			viewportWidth,
+			viewportHeight,
+			requestedPadding,
+			transitionOptions?.alignment ?? "center",
+			scaleCeiling,
+		);
+		this.pendingFocusNodeIds = null;
+		this.fitRequestTransitionOptions = null;
+		const applied =
+			!notifyViewport && transitionOptions !== null
+				? this.transitionViewport(target, transitionOptions)
+				: this.setViewport(target);
+		if (!applied) {
+			return false;
+		}
+		if (notifyViewport) {
+			this.notifyViewportChanged("fit");
+		}
 		return true;
+	}
+
+	private scheduleViewportTransitionFrame(): void {
+		const animationWindow = this.animationWindow;
+		if (
+			animationWindow === null ||
+			this.viewportTransitionFrame !== null ||
+			this.viewportTransitionState?.transition === null ||
+			this.destroyed
+		) {
+			return;
+		}
+		this.viewportTransitionFrame = animationWindow.requestAnimationFrame(
+			(timestamp) => {
+				this.viewportTransitionFrame = null;
+				const current = this.viewportTransitionState;
+				if (current === null || this.destroyed) {
+					return;
+				}
+				const sampled = sampleMindMapSlideshowCameraState(
+					current,
+					timestamp,
+				);
+				this.viewportTransitionState = sampled;
+				this.setViewport(sampled.viewport);
+				if (sampled.transition === null) {
+					this.viewportTransitionState = null;
+					return;
+				}
+				this.scheduleViewportTransitionFrame();
+			},
+		);
+	}
+
+	private cancelViewportTransition(): void {
+		if (this.viewportTransitionFrame !== null) {
+			this.animationWindow?.cancelAnimationFrame(this.viewportTransitionFrame);
+			this.viewportTransitionFrame = null;
+		}
+		this.viewportTransitionState = null;
+	}
+
+	private scheduleNodeLayoutTransition(
+		entries: readonly {
+			readonly element: HTMLElement;
+			readonly targetX: number;
+			readonly targetY: number;
+		}[],
+	): void {
+		if (entries.length === 0 || this.animationWindow === null || this.destroyed) {
+			return;
+		}
+		if (this.layoutTransitionFrame !== null) {
+			this.animationWindow.cancelAnimationFrame(this.layoutTransitionFrame);
+			this.layoutTransitionFrame = null;
+		}
+		this.layoutTransitionFrame = this.animationWindow.requestAnimationFrame(() => {
+			this.layoutTransitionFrame = null;
+			if (this.destroyed) {
+				return;
+			}
+			for (const entry of entries) {
+				if (!entry.element.isConnected) {
+					continue;
+				}
+				entry.element.style.left = `${entry.targetX}px`;
+				entry.element.style.top = `${entry.targetY}px`;
+				entry.element.classList.remove("obmind-node-layout-entering");
+			}
+		});
+	}
+
+	private cancelNodeLayoutTransition(): void {
+		if (this.layoutTransitionFrame !== null) {
+			this.animationWindow?.cancelAnimationFrame(this.layoutTransitionFrame);
+			this.layoutTransitionFrame = null;
+		}
+		for (const element of this.layoutTransitionElements) {
+			clearMindMapNodeLayoutTransition(element);
+		}
+		this.layoutTransitionElements.clear();
 	}
 
 	private applyTransform(): void {
@@ -3892,6 +4883,34 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		if (!isElement(target)) {
 			return;
 		}
+		if (this.isSlideshowReadOnly()) {
+			// A presentation frame is intentionally inert with respect to the
+			// document. Keep the click from activating local links, tasks,
+			// disclosure controls, or the browser's native button behavior. A
+			// topic click may still update transient selection for accessibility,
+			// but it never edits or opens the source note.
+			const contentButton = target.closest<HTMLButtonElement>(
+				'button[data-obmind-action="select"]',
+			);
+			if (
+				contentButton !== null &&
+				this.nodesLayer?.contains(contentButton) === true
+			) {
+				const nodeId = contentButton.closest<HTMLElement>(".obmind-node")
+					?.dataset.obmindNodeId;
+				if (nodeId !== undefined && this.visibleNodes.has(nodeId)) {
+					event.preventDefault();
+					event.stopPropagation();
+					this.selectAndFocusNode(nodeId);
+				}
+				return;
+			}
+			if (target.closest(".obmind-node") !== null) {
+				event.preventDefault();
+				event.stopPropagation();
+			}
+			return;
+		}
 		const linkButton = target.closest<HTMLButtonElement>(
 			"button[data-obmind-node-link-index]",
 		);
@@ -3947,6 +4966,19 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			}
 			return;
 		}
+		const noteButton = target.closest<HTMLButtonElement>(
+			'button.obmind-node-note-trigger[data-obmind-action="open-notes"]',
+		);
+		if (noteButton !== null && this.nodesLayer?.contains(noteButton)) {
+			const nodeId = noteButton.closest<HTMLElement>(".obmind-node")
+				?.dataset.obmindNodeId;
+			if (nodeId !== undefined) {
+				event.preventDefault();
+				event.stopPropagation();
+				this.toggleNodeNotePopover(nodeId, noteButton);
+			}
+			return;
+		}
 
 		const button = target.closest<HTMLButtonElement>(
 			"button[data-obmind-action]",
@@ -3999,6 +5031,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	};
 
 	private readonly handleNodeDoubleClick = (event: MouseEvent): void => {
+		if (this.isSlideshowReadOnly()) {
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
 		if (Date.now() < this.suppressNodeActivationUntil) {
 			event.preventDefault();
 			event.stopPropagation();
@@ -4037,6 +5074,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	};
 
 	private readonly handleNodeContextMenu = (event: MouseEvent): void => {
+		if (this.isSlideshowReadOnly()) {
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
 		const target = event.target;
 		if (!isElement(target)) {
 			return;
@@ -4096,12 +5138,76 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			"aria-label",
 			translator.t("renderer.context-menu.aria", { node: node.text }),
 		);
+		const canPaste =
+			this.renderInput?.topicCommandAvailability.hasInternalClipboard ===
+				true ||
+			this.renderInput?.topicCommandAvailability
+				.supportsExternalClipboard === true;
+		const focusRootNodeId =
+			this.renderInput?.interaction.focusRootNodeId ?? null;
+		const isFocusedBranch = focusRootNodeId === node.id;
+		const isCollapsedNode =
+			this.renderInput?.interaction.collapsedNodeIds.has(node.id) ===
+			true;
+		const hasNotes = (node.bodyNotes?.length ?? 0) > 0;
+		const hasCopiedStyle =
+			this.renderInput?.topicCommandAvailability.hasCopiedNodeStyle ===
+			true;
+		const hasAnyNodeStyleOverride = [...nodeIds].some(
+			(id) => this.renderInput?.presentation.nodes.has(id) === true,
+		);
 		const items: readonly NodeContextMenuItemDescriptor[] = [
 			{
 				label: translator.t("renderer.context-menu.edit-topic"),
 				group: "edit",
 				action: "edit",
 			},
+			...(node.kind === "list" && node.taskState !== null
+				? ([
+						{
+							label: translator.t(
+								"renderer.context-menu.toggle-task",
+							),
+							group: "edit",
+							action: "toggle-task",
+						},
+					] as const)
+				: []),
+			...(hasNotes
+				? ([
+						{
+							label: translator.t(
+								"renderer.context-menu.view-notes",
+							),
+							group: "edit",
+							action: "view-notes",
+						},
+					] as const)
+				: []),
+			{
+				label: translator.t(
+					isFocusedBranch
+						? "renderer.context-menu.exit-focus"
+						: "renderer.context-menu.focus-branch",
+				),
+				group: "view",
+				action: isFocusedBranch ? "exit-focus" : "focus-branch",
+			},
+			...(node.children.length > 0
+				? ([
+						{
+							label: translator.t(
+								isCollapsedNode
+									? "renderer.context-menu.expand-subtree"
+									: "renderer.context-menu.collapse-subtree",
+							),
+							group: "view",
+							action: isCollapsedNode
+								? "expand-subtree"
+								: "collapse-subtree",
+						},
+					] as const)
+				: []),
 			{
 				label: translator.t("renderer.context-menu.add-child"),
 				group: "structure",
@@ -4133,6 +5239,23 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 						: undefined,
 			},
 			{
+				label: translator.t("renderer.context-menu.copy-style"),
+				group: "style",
+				action: "copy-style",
+			},
+			{
+				label: translator.t("renderer.context-menu.paste-style"),
+				group: "style",
+				action: "paste-style",
+				disabled: !hasCopiedStyle,
+			},
+			{
+				label: translator.t("renderer.context-menu.reset-style"),
+				group: "style",
+				action: "reset-style",
+				disabled: !hasAnyNodeStyleOverride,
+			},
+			{
 				label: translator.t("renderer.context-menu.copy-branch"),
 				group: "clipboard",
 				command: "copy",
@@ -4152,26 +5275,24 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				label: translator.t("renderer.context-menu.paste-child"),
 				group: "clipboard",
 				command: "paste-child",
-				disabled:
-					!this.renderInput?.topicCommandAvailability
-						.hasInternalClipboard,
-				disabledReason:
-					this.renderInput?.topicCommandAvailability
-						.disabledReasons?.["paste-child"],
+				disabled: !canPaste,
+				disabledReason: !canPaste
+					? this.renderInput?.topicCommandAvailability
+							.disabledReasons?.["paste-child"]
+					: undefined,
 			},
 			{
 				label: translator.t("renderer.context-menu.paste-sibling"),
 				group: "clipboard",
 				command: "paste-sibling",
-				disabled:
-					node.kind === "root" ||
-					!this.renderInput?.topicCommandAvailability
-						.hasInternalClipboard,
+				disabled: node.kind === "root" || !canPaste,
 				disabledReason:
 					node.kind === "root"
 							? translator.t("renderer.context-menu.root-no-sibling")
-							: this.renderInput?.topicCommandAvailability
-									.disabledReasons?.["paste-sibling"],
+							: !canPaste
+								? this.renderInput?.topicCommandAvailability
+										.disabledReasons?.["paste-sibling"]
+								: undefined,
 			},
 			{
 				label: translator.t("renderer.context-menu.delete-branch"),
@@ -4299,6 +5420,12 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	};
 
 	private readonly handleContextMenuClick = (event: MouseEvent): void => {
+		if (this.isSlideshowReadOnly()) {
+			event.preventDefault();
+			event.stopPropagation();
+			this.closeNodeContextMenu();
+			return;
+		}
 		const active = this.activeNodeContextMenu;
 		const target = event.target;
 		if (active === null || !isElement(target)) {
@@ -4319,10 +5446,58 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		const action = button.dataset.obmindContextAction;
 		const command = button.dataset
 			.obmindTopicCommand as MindMapTopicCommand | undefined;
+		let noteAnchor: HTMLElement | undefined;
+		let noteNodeIdToOpen: string | null = null;
 		if (action === "edit") {
 			this.beginNodeEdit(active.primaryNodeId);
 		} else if (action === "source") {
 			this.activateNode(active.primaryNodeId);
+		} else if (
+			action === "toggle-task" &&
+			node?.kind === "list" &&
+			node.taskState !== null &&
+			sourceRevision !== undefined
+		) {
+			this.callbacks.interaction({
+				type: "node-task-toggle",
+				nodeId: node.id,
+				sourceSnapshot: createMindMapNodeEditSnapshot(
+					node,
+					sourceRevision,
+				),
+			});
+		} else if (action === "view-notes") {
+			noteNodeIdToOpen = active.primaryNodeId;
+			noteAnchor = this.nodeElements.get(active.primaryNodeId);
+		} else if (action === "focus-branch" || action === "exit-focus") {
+			this.callbacks.interaction({
+				type: "node-focus-branch",
+				nodeId: action === "focus-branch" ? active.primaryNodeId : null,
+			});
+		} else if (
+			action === "expand-subtree" ||
+			action === "collapse-subtree"
+		) {
+			this.callbacks.interaction({
+				type: "node-subtree-collapse",
+				nodeId: active.primaryNodeId,
+				collapsed: action === "collapse-subtree",
+			});
+		} else if (
+			action === "copy-style" ||
+			action === "paste-style" ||
+			action === "reset-style"
+		) {
+			this.callbacks.interaction({
+				type: "node-style-action",
+				action:
+					action === "copy-style"
+						? "copy"
+						: action === "paste-style"
+							? "paste"
+							: "reset",
+				nodeId: active.primaryNodeId,
+			});
 		} else if (
 			(action === "create-child" || action === "create-sibling") &&
 			node !== undefined &&
@@ -4348,6 +5523,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			});
 		}
 		this.closeNodeContextMenu();
+		if (noteNodeIdToOpen !== null) {
+			this.openNodeNotePopover(noteNodeIdToOpen, noteAnchor);
+		}
 	};
 
 	private readonly handleWindowPointerDown = (event: PointerEvent): void => {
@@ -4357,6 +5535,15 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			(!isElement(event.target) || !menu.contains(event.target))
 		) {
 			this.closeNodeContextMenu();
+		}
+		const popover = this.activeNodeNotePopover?.element;
+		if (
+			popover !== undefined &&
+			(!isElement(event.target) ||
+				(!popover.contains(event.target) &&
+					event.target.closest(".obmind-node-note-trigger") === null))
+		) {
+			this.closeNodeNotePopover();
 		}
 	};
 
@@ -4377,9 +5564,140 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		active.element.remove();
 	}
 
+	private toggleNodeNotePopover(
+		nodeId: string,
+		anchorElement?: HTMLElement,
+	): void {
+		if (this.activeNodeNotePopover?.nodeId === nodeId) {
+			this.closeNodeNotePopover();
+			return;
+		}
+		this.openNodeNotePopover(nodeId, anchorElement);
+	}
+
+	private openNodeNotePopover(
+		nodeId: string,
+		anchorElement?: HTMLElement,
+	): void {
+		const surface = this.surface;
+		const node = this.visibleNodes.get(nodeId);
+		const notes = node?.bodyNotes;
+		if (
+			surface === null ||
+			node === undefined ||
+			notes === undefined ||
+			notes.length === 0 ||
+			this.isSlideshowReadOnly()
+		) {
+			return;
+		}
+		this.closeNodeNotePopover();
+		const translator = createObMindTranslator(
+			this.renderInput?.language ?? DEFAULT_OBMIND_LANGUAGE,
+		);
+		const doc = surface.ownerDocument;
+		const popover = createHtmlElement(doc, "div");
+		popover.className = "obmind-node-note-popover obmind-floating-panel";
+		popover.setAttribute("role", "dialog");
+		popover.setAttribute(
+			"aria-label",
+			translator.t("renderer.note.popover-aria", { node: node.text }),
+		);
+
+		const header = createHtmlElement(doc, "div");
+		header.className = "obmind-node-note-popover-header";
+		const title = createHtmlElement(doc, "div");
+		title.className = "obmind-node-note-popover-title";
+		title.textContent = node.text;
+		const actions = createHtmlElement(doc, "div");
+		actions.className = "obmind-node-note-popover-actions";
+		const jumpButton = createHtmlElement(doc, "button");
+		jumpButton.type = "button";
+		jumpButton.className = "obmind-node-note-popover-action";
+		jumpButton.textContent = translator.t("renderer.note.open-source");
+		jumpButton.addEventListener("click", (event) => {
+			event.stopPropagation();
+			this.closeNodeNotePopover();
+			this.activateNode(nodeId);
+		});
+		const closeButton = createHtmlElement(doc, "button");
+		closeButton.type = "button";
+		closeButton.className = "obmind-node-note-popover-close";
+		closeButton.textContent = "×";
+		const closeLabel = translator.t("renderer.note.close");
+		closeButton.title = closeLabel;
+		closeButton.setAttribute("aria-label", closeLabel);
+		closeButton.addEventListener("click", (event) => {
+			event.stopPropagation();
+			this.closeNodeNotePopover();
+		});
+		actions.append(jumpButton, closeButton);
+		header.append(title, actions);
+
+		const body = createHtmlElement(doc, "div");
+		body.className = "obmind-node-note-popover-body";
+		for (const block of notes) {
+			body.append(
+				createNodeNoteBlockElement(doc, block, this.richContentAdapter),
+			);
+		}
+
+		popover.append(header, body);
+		popover.addEventListener("pointerdown", this.handleNotePopoverPointerDown);
+		surface.append(popover);
+
+		const surfaceRect = surface.getBoundingClientRect();
+		const targetElement = anchorElement ?? this.nodeElements.get(nodeId);
+		const targetRect = targetElement?.getBoundingClientRect();
+		const rawLeft =
+			targetRect !== undefined
+				? targetRect.left - surfaceRect.left
+				: surface.clientWidth / 2 - popover.offsetWidth / 2;
+		const rawTop =
+			targetRect !== undefined
+				? targetRect.bottom - surfaceRect.top + 8
+				: 48;
+		const left = Math.max(
+			8,
+			Math.min(rawLeft, surface.clientWidth - popover.offsetWidth - 8),
+		);
+		const top = Math.max(
+			8,
+			Math.min(rawTop, surface.clientHeight - popover.offsetHeight - 8),
+		);
+		popover.style.left = `${left}px`;
+		popover.style.top = `${top}px`;
+		this.activeNodeNotePopover = { element: popover, nodeId };
+	}
+
+	private readonly handleNotePopoverPointerDown = (
+		event: PointerEvent,
+	): void => {
+		event.stopPropagation();
+	};
+
+	private closeNodeNotePopover(): void {
+		const active = this.activeNodeNotePopover;
+		this.activeNodeNotePopover = null;
+		if (active === null) {
+			return;
+		}
+		active.element.removeEventListener(
+			"pointerdown",
+			this.handleNotePopoverPointerDown,
+		);
+		active.element.remove();
+	}
+
 	private readonly handleNodeKeyDown = (event: KeyboardEvent): void => {
 		if (!this.viewActive) {
 			event.preventDefault();
+			return;
+		}
+		if (this.isSlideshowReadOnly()) {
+			// Presentation keyboard navigation is handled by the frontend's
+			// slideshow control listener. The renderer must not turn a key into
+			// an edit, create, reorder, task, source, or disclosure action.
 			return;
 		}
 		this.spaceGestureOwner = "node";
@@ -4427,6 +5745,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		nodeId: string,
 		gesture: MindMapKeyGesture,
 	): boolean {
+		if (this.isSlideshowReadOnly()) {
+			return false;
+		}
 		const node = this.visibleNodes.get(nodeId);
 		if (node === undefined) {
 			return false;
@@ -4553,6 +5874,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private requestTopicCommand(
 		command: MindMapTopicCommand,
 	): boolean {
+		if (this.isSlideshowReadOnly()) {
+			return false;
+		}
 		const input = this.renderInput;
 		if (input === null) {
 			return false;
@@ -4584,7 +5908,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		nodeId: string,
 		mode: "replace" | "add" | "toggle" | "range" = "replace",
 	): void {
-		this.spaceGestureOwner = "node";
+		this.spaceGestureOwner = this.isSlideshowReadOnly()
+			? "canvas"
+			: "node";
 		this.callbacks.interaction({
 			type: "node-select",
 			nodeId,
@@ -4597,7 +5923,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	}
 
 	private activateNode(nodeId: string): void {
-		if (this.destroyed || !this.visibleNodes.has(nodeId)) {
+		if (
+			this.destroyed ||
+			this.isSlideshowReadOnly() ||
+			!this.visibleNodes.has(nodeId)
+		) {
 			return;
 		}
 		this.callbacks.interaction({
@@ -4773,6 +6103,16 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.surface?.focus({ preventScroll: true });
 			return;
 		}
+		if (
+			this.activeNodeNotePopover !== null &&
+			event.key === "Escape"
+		) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			this.closeNodeNotePopover();
+			this.surface?.focus({ preventScroll: true });
+			return;
+		}
 		if (this.activeNodeDrag !== null && event.key === "Escape") {
 			event.preventDefault();
 			event.stopImmediatePropagation();
@@ -4798,6 +6138,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			event.key === " " &&
 			!event.repeat &&
 			!event.isComposing &&
+			!this.isSlideshowReadOnly() &&
 			this.surface !== null &&
 			this.activePointer === null &&
 			this.activeSelectionMarquee === null &&
@@ -5013,7 +6354,10 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 
 		const target = event.target;
 		if (isElement(target)) {
-			if (target.closest(".obmind-node") !== null) {
+			if (
+				target.closest(".obmind-node") !== null &&
+				!this.isSlideshowReadOnly()
+			) {
 				this.spaceGestureOwner = "node";
 			}
 			if (target.closest("[data-obmind-task-toggle]") !== null) {
@@ -5040,6 +6384,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				node !== undefined &&
 				node.kind !== "root" &&
 				sourceRevision !== undefined &&
+				!this.isSlideshowReadOnly() &&
 				!event.shiftKey
 			) {
 				// An active inline editor owns the current explicit source
@@ -5066,7 +6411,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				return;
 			}
 			if (target.closest(".obmind-node") !== null) {
-				return;
+				// A slideshow still permits a Space-held canvas drag that starts
+				// on a topic, but never starts a structural node drag.
+				if (!this.isSlideshowReadOnly() || !this.isSpaceKeyHeld) {
+					return;
+				}
 			}
 		}
 
@@ -5075,7 +6424,10 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			shiftKey: event.shiftKey,
 			spaceKey: this.isSpaceKeyHeld,
 		});
-		if (canvasIntent === "begin-marquee") {
+		if (
+			canvasIntent === "begin-marquee" &&
+			!this.isSlideshowReadOnly()
+		) {
 			this.beginSelectionMarquee(event);
 			return;
 		}
@@ -5095,6 +6447,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		}
 
 		this.claimCanvasKeyboardContext();
+		this.cancelViewportTransition();
 		this.callbacks.interaction({
 			type: "canvas-clear-selection",
 		});
@@ -5299,7 +6652,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 
 	private beginNodeDrag(drag: ActiveNodeDrag): boolean {
 		const surface = this.surface;
-		if (surface === null) {
+		if (surface === null || this.isSlideshowReadOnly()) {
 			return false;
 		}
 		surface.setPointerCapture(drag.id);
@@ -5388,14 +6741,17 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		marquee.element.style.top = `${top}px`;
 		marquee.element.style.width = `${width}px`;
 		marquee.element.style.height = `${height}px`;
+		this.syncMarqueePreview(
+			width >= 2 || height >= 2 ? this.collectMarqueeNodeIds(marquee) : [],
+		);
 	}
 
-	private completeSelectionMarquee(): void {
-		const marquee = this.activeSelectionMarquee;
+	private collectMarqueeNodeIds(
+		marquee: ActiveSelectionMarquee,
+	): readonly string[] {
 		const layoutNodes = this.layoutResult?.nodes;
-		if (marquee === null || layoutNodes === undefined) {
-			this.cancelSelectionMarquee();
-			return;
+		if (layoutNodes === undefined) {
+			return [];
 		}
 		const start = this.clientPointToScene(
 			marquee.startClient.x,
@@ -5405,24 +6761,53 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			marquee.currentClient.x,
 			marquee.currentClient.y,
 		);
-		const selectedIds =
-			start === null || end === null
-				? []
-				: collectMindMapNodesInRectangle(
-						layoutNodes.map((positioned) => ({
-							id: positioned.node.id,
-							x: positioned.x,
-							y: positioned.y,
-							width: positioned.width,
-							height: positioned.height,
-						})),
-						{
-							left: start.x,
-							top: start.y,
-							right: end.x,
-							bottom: end.y,
-						},
-					);
+		if (start === null || end === null) {
+			return [];
+		}
+		return collectMindMapNodesInRectangle(
+			layoutNodes.map((positioned) => ({
+				id: positioned.node.id,
+				x: positioned.x,
+				y: positioned.y,
+				width: positioned.width,
+				height: positioned.height,
+			})),
+			{
+				left: start.x,
+				top: start.y,
+				right: end.x,
+				bottom: end.y,
+			},
+		);
+	}
+
+	private syncMarqueePreview(nextNodeIds: readonly string[]): void {
+		const nextSet = new Set(nextNodeIds);
+		for (const nodeId of this.marqueePreviewNodeIds) {
+			if (!nextSet.has(nodeId)) {
+				this.nodeElements
+					.get(nodeId)
+					?.classList.remove("obmind-node-marquee-preview");
+				this.marqueePreviewNodeIds.delete(nodeId);
+			}
+		}
+		for (const nodeId of nextSet) {
+			if (!this.marqueePreviewNodeIds.has(nodeId)) {
+				this.marqueePreviewNodeIds.add(nodeId);
+				this.nodeElements
+					.get(nodeId)
+					?.classList.add("obmind-node-marquee-preview");
+			}
+		}
+	}
+
+	private completeSelectionMarquee(): void {
+		const marquee = this.activeSelectionMarquee;
+		if (marquee === null || this.layoutResult?.nodes === undefined) {
+			this.cancelSelectionMarquee();
+			return;
+		}
+		const selectedIds = this.collectMarqueeNodeIds(marquee);
 		this.callbacks.interaction({
 			type: "nodes-select",
 			nodeIds: selectedIds,
@@ -5442,6 +6827,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	): void {
 		const marquee = this.activeSelectionMarquee;
 		this.activeSelectionMarquee = null;
+		this.syncMarqueePreview([]);
 		marquee?.element.remove();
 		this.surface?.classList.remove("obmind-renderer-selecting");
 		if (
@@ -5574,6 +6960,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			);
 		const payload =
 			drag.started &&
+			!this.isSlideshowReadOnly() &&
 			sourceIsCurrent &&
 			input !== null &&
 			drag.dropTarget !== null &&
@@ -5835,6 +7222,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		}
 
 		event.preventDefault();
+		this.cancelViewportTransition();
 
 		// Browsers report a trackpad pinch-to-zoom gesture as a wheel event
 		// with `ctrlKey` forced true, independent of any physical modifier key;
@@ -5911,6 +7299,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private readonly handleResize = (): void => {
 		const surface = this.surface;
 		if (surface !== null) {
+			this.cancelViewportTransition();
 			const nextSize = {
 				width: surface.clientWidth,
 				height: surface.clientHeight,
@@ -5930,6 +7319,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				this.applyTransform();
 			}
 			this.lastViewportSize = nextSize;
+			this.hasObservedResize = true;
 		}
 		this.scheduleMeasurement();
 	};
@@ -6445,1436 +7835,6 @@ function collectNodeIds(root: MindMapNode): Set<string> {
 	}
 
 	return ids;
-}
-
-function collectExportNodeEntries(
-	root: MindMapNode,
-	collapsedNodeIds: ReadonlySet<string>,
-): readonly MindMapExportNodeEntry[] {
-	const entries: MindMapExportNodeEntry[] = [];
-	const pending: MindMapExportNodeEntry[] = [{ node: root, depth: 0 }];
-	while (pending.length > 0) {
-		const entry = pending.pop();
-		if (entry === undefined) {
-			continue;
-		}
-		entries.push(entry);
-		if (collapsedNodeIds.has(entry.node.id)) {
-			continue;
-		}
-		for (
-			let index = entry.node.children.length - 1;
-			index >= 0;
-			index -= 1
-		) {
-			const child = entry.node.children[index];
-			if (child !== undefined) {
-				pending.push({ node: child, depth: entry.depth + 1 });
-			}
-		}
-	}
-	return entries;
-}
-
-/**
- * Export deliberately receives an interaction-free view of the current
- * document. The presentation data contracts are immutable; clone their
- * collection boundaries so a later render cannot reuse a mutable Map/array
- * owned by an integration adapter while this capture awaits fonts or layout.
- */
-function createMindMapExportRenderInput(
-	input: MindMapRenderInput,
-	scope: MindMapExportCaptureRequest["scope"],
-): MindMapRenderInput {
-	const collapsedNodeIds =
-		scope === "full-map"
-			? new Set<string>()
-			: new Set(input.interaction.collapsedNodeIds);
-	return {
-		root: input.root,
-		sourceRevision: input.sourceRevision,
-		language: input.language,
-		colorScheme: input.colorScheme,
-		presentation: {
-			...input.presentation,
-			nodes: new Map(input.presentation.nodes),
-			edges: new Map(input.presentation.edges),
-			decorations: [...input.presentation.decorations],
-		},
-		interaction: {
-			collapsedNodeIds,
-			selectedNodeIds: new Set(),
-			primarySelectedNodeId: null,
-			selectionAnchorNodeId: null,
-			focusedNodeId: null,
-			hoveredNodeId: null,
-			focusRootNodeId: input.interaction.focusRootNodeId,
-			visibleDepthLimit: input.interaction.visibleDepthLimit,
-			selectedDecorationId: null,
-			minimapVisible: false,
-			viewport: null,
-		},
-		topicCommandAvailability: {
-			...input.topicCommandAvailability,
-		},
-	};
-}
-
-/**
- * Keep a measurement layer visually isolated from subsequent tab renders.
- * The renderer writes theme/effect variables inline on its container; copying
- * the resolved custom-property values at click time prevents a palette/theme
- * change during an awaited font load from leaking into the export snapshot.
- */
-function copyMindMapExportCssSnapshot(
-	source: HTMLElement,
-	target: HTMLElement,
-): void {
-	for (let index = 0; index < source.attributes.length; index += 1) {
-		const attribute = source.attributes.item(index);
-		if (attribute === null) {
-			continue;
-		}
-		if (attribute.name.startsWith("data-obmind-")) {
-			target.setAttribute(attribute.name, attribute.value);
-		}
-	}
-	for (let index = 0; index < source.style.length; index += 1) {
-		const property = source.style.item(index);
-		if (!property.startsWith("--")) {
-			continue;
-		}
-		setCssProperty(
-			target,
-			property,
-			source.style.getPropertyValue(property),
-		);
-	}
-
-	const ownerWindow = source.ownerDocument.defaultView;
-	if (ownerWindow === null) {
-		return;
-	}
-	const computed = ownerWindow.getComputedStyle(source);
-	for (let index = 0; index < computed.length; index += 1) {
-		const property = computed.item(index);
-		if (!property.startsWith("--")) {
-			continue;
-		}
-		const value = computed.getPropertyValue(property).trim();
-		if (value.length > 0) {
-			setCssProperty(target, property, value);
-		}
-	}
-}
-
-function reportMindMapExportCaptureProgress(
-	callback: MindMapExportCaptureProgressCallback | undefined,
-	stage: MindMapExportCaptureStage,
-	completed: number,
-	total: number,
-): void {
-	if (callback === undefined) {
-		return;
-	}
-	const normalizedTotal = Math.max(0, Math.floor(total));
-	const normalizedCompleted = Math.min(
-		normalizedTotal,
-		Math.max(0, Math.floor(completed)),
-	);
-	if (!shouldReportMindMapExportProgress(normalizedCompleted, normalizedTotal)) {
-		return;
-	}
-	try {
-		callback({
-			stage,
-			completed: normalizedCompleted,
-			total: normalizedTotal,
-		});
-	} catch {
-		// Progress is informational. A frontend repaint failure must not turn a
-		// user-authorized, otherwise valid export into an error.
-	}
-}
-
-function shouldReportMindMapExportProgress(
-	completed: number,
-	total: number,
-): boolean {
-	if (total <= EXPORT_WORK_BATCH_SIZE) {
-		return true;
-	}
-	const interval = Math.max(1, Math.ceil(total / 24));
-	return completed === 0 || completed === total || completed % interval === 0;
-}
-
-function shouldYieldMindMapExportWork(
-	completed: number,
-	total: number,
-): boolean {
-	return (
-		completed > 0 &&
-		completed < total &&
-		completed % EXPORT_WORK_BATCH_SIZE === 0
-	);
-}
-
-/**
- * Cache entries never escape directly. Consumers receive a fresh structural
- * copy so an encoder or future UI adapter cannot mutate the renderer's
- * per-tab export snapshot before a second export starts.
- */
-function cloneMindMapExportScene(
-	scene: MindMapExportScene,
-): MindMapExportScene {
-	return {
-		...scene,
-		bounds: { ...scene.bounds },
-		canvasTexture:
-			scene.canvasTexture === null ? null : { ...scene.canvasTexture },
-		primitives: scene.primitives.map(cloneMindMapExportPrimitive),
-		nodeShapes: [...scene.nodeShapes],
-	};
-}
-
-function cloneMindMapExportPrimitive(
-	primitive: MindMapExportPrimitive,
-): MindMapExportPrimitive {
-	switch (primitive.kind) {
-		case "rect":
-		case "ellipse":
-		case "circle":
-			return {
-				...primitive,
-				fill: cloneMindMapExportPaint(primitive.fill),
-			};
-		case "path":
-			return {
-				...primitive,
-				fill: cloneMindMapExportPaint(primitive.fill),
-				dashArray:
-					primitive.dashArray === undefined
-						? undefined
-						: [...primitive.dashArray],
-			};
-		case "text":
-			return { ...primitive };
-	}
-}
-
-function cloneMindMapExportPaint(
-	paint: MindMapExportPaint,
-): MindMapExportPaint {
-	switch (paint.kind) {
-		case "none":
-			return { kind: "none" };
-		case "color":
-			return { kind: "color", value: paint.value };
-		case "hatch":
-		case "speckle":
-			return { ...paint };
-	}
-}
-
-function createMindMapExportAbortContext(
-	upstream: AbortSignal | undefined,
-): MindMapExportAbortContext {
-	const controller = new AbortController();
-	const forwardAbort = (): void => {
-		controller.abort();
-	};
-	if (upstream?.aborted === true) {
-		forwardAbort();
-	} else {
-		upstream?.addEventListener("abort", forwardAbort, { once: true });
-	}
-	return {
-		controller,
-		signal: controller.signal,
-		dispose(): void {
-			upstream?.removeEventListener("abort", forwardAbort);
-		},
-	};
-}
-
-async function waitForMindMapExportFonts(
-	ownerDocument: Document,
-	signal: AbortSignal | undefined,
-	language: ObMindLanguage,
-): Promise<void> {
-	const ready = ownerDocument.fonts?.ready;
-	if (ready === undefined) {
-		return;
-	}
-	await waitForMindMapExportPromise(ready, signal, language);
-}
-
-function waitForMindMapExportPromise<T>(
-	promise: PromiseLike<T>,
-	signal: AbortSignal | undefined,
-	language: ObMindLanguage,
-): Promise<T> {
-	throwIfMindMapExportAborted(signal);
-	return new Promise<T>((resolve, reject) => {
-		const cleanup = (): void => {
-			signal?.removeEventListener("abort", handleAbort);
-		};
-		const handleAbort = (): void => {
-			cleanup();
-			reject(
-				new MindMapExportError(
-					createObMindTranslator(language).t("renderer.export.cancelled"),
-					"aborted",
-				),
-			);
-		};
-		void promise.then(
-			(value) => {
-				cleanup();
-				resolve(value);
-			},
-			(error: unknown) => {
-				cleanup();
-				reject(
-					error instanceof Error
-						? error
-						: new Error(
-								createObMindTranslator(language).t(
-									"renderer.export.preparation-failed",
-								),
-							),
-				);
-			},
-		);
-		signal?.addEventListener("abort", handleAbort, { once: true });
-		if (signal?.aborted === true) {
-			handleAbort();
-		}
-	});
-}
-
-async function waitForExportLayout(
-	ownerDocument: Document,
-	signal: AbortSignal | undefined,
-	language: ObMindLanguage,
-): Promise<void> {
-	throwIfMindMapExportAborted(signal);
-	const ownerWindow = ownerDocument.defaultView;
-	if (ownerWindow === null) {
-		return;
-	}
-	await new Promise<void>((resolve, reject) => {
-		let frame = 0;
-		const cleanup = (): void => {
-			if (frame !== 0) {
-				ownerWindow.cancelAnimationFrame(frame);
-			}
-			signal?.removeEventListener("abort", handleAbort);
-		};
-		const handleAbort = (): void => {
-			cleanup();
-			reject(
-				new MindMapExportError(
-					createObMindTranslator(language).t("renderer.export.cancelled"),
-					"aborted",
-				),
-			);
-		};
-		frame = ownerWindow.requestAnimationFrame(() => {
-			frame = 0;
-			cleanup();
-			resolve();
-		});
-		signal?.addEventListener("abort", handleAbort, { once: true });
-		if (signal?.aborted === true) {
-			handleAbort();
-		}
-	});
-}
-
-type ExportColorResolver = (color: string) => string;
-
-function createExportColorResolver(
-	ownerDocument: Document,
-	container: HTMLElement,
-): MindMapExportColorResolverSession {
-	const ownerWindow = ownerDocument.defaultView;
-	const probe = createHtmlElement(ownerDocument, "span");
-	probe.className = "obmind-export-color-probe";
-	container.append(probe);
-	const cache = new Map<string, string>();
-	return {
-		resolve(color: string): string {
-			const candidate = color.trim();
-			const cached = cache.get(candidate);
-			if (cached !== undefined) {
-				return cached;
-			}
-			if (
-				candidate.length === 0 ||
-				candidate.toLowerCase().includes("url(") ||
-				candidate.includes(";") ||
-				candidate.includes("{") ||
-				candidate.includes("}")
-			) {
-				cache.set(candidate, "transparent");
-				return "transparent";
-			}
-			setCssProperty(probe, "color", null);
-			setCssProperty(probe, "color", candidate);
-			const resolved =
-				ownerWindow?.getComputedStyle(probe).color.trim() ?? "";
-			const result =
-				resolved.length > 0 && !resolved.toLowerCase().includes("url(")
-					? resolved
-					: "transparent";
-			cache.set(candidate, result);
-			return result;
-		},
-		dispose(): void {
-			probe.remove();
-			cache.clear();
-		},
-	};
-}
-
-async function appendExportEdgePrimitives(
-	primitives: MindMapExportPrimitive[],
-	result: LayoutResult,
-	input: MindMapRenderInput,
-	colors: MindMapThemeColorTokens,
-	branchIndexes: ReadonlyMap<string, number>,
-	effects: DomSvgMindMapEffectRegistry,
-	resolveColor: ExportColorResolver,
-	signal: AbortSignal | undefined,
-	options: {
-		readonly ownerDocument: Document;
-		readonly yieldBetweenBatches: boolean;
-		readonly onProcessed: () => void;
-	},
-): Promise<void> {
-	const nodesById = new Map(
-		result.nodes.map((positioned) => [positioned.node.id, positioned]),
-	);
-	for (let index = 0; index < result.edges.length; index += 1) {
-		throwIfMindMapExportAborted(signal);
-		const edge = result.edges[index];
-		if (edge === undefined) {
-			continue;
-		}
-		const from = nodesById.get(edge.fromId);
-		const to = nodesById.get(edge.toId);
-		if (from === undefined || to === undefined) {
-			options.onProcessed();
-			continue;
-		}
-		const edgePresentation = resolveEdgePresentation(
-			edge,
-			input.presentation,
-			branchIndexes.get(edge.toId),
-		);
-		const routing =
-			edgePresentation?.routing ??
-			input.presentation.theme.tokens.edge.routing;
-		const geometry =
-			edge.path === undefined
-				? createFallbackLayoutPath(
-						from,
-						to,
-						input.presentation.layout.orientation,
-						routing,
-					)
-				: input.presentation.layout.engineId ===
-					  BILATERAL_TREE_LAYOUT_ENGINE_ID
-					? applyRoutingToEnginePath(edge.path, routing)
-					: edge.path;
-		const color = resolveColor(
-			resolveThemeColor(
-				resolveEdgeColor(edgePresentation, input.presentation, colors),
-			),
-		);
-		const width = resolveMindMapConnectorWidth(
-			input.presentation,
-			edgePresentation,
-		);
-		const connectorProfile = resolveMindMapConnectorStrokeProfile(
-			input.presentation.formatting.connectorProfile,
-			input.presentation.theme.tokens.edge.connectorProfile,
-		);
-		const lineStyle =
-			edgePresentation?.lineStyle ??
-			input.presentation.theme.tokens.edge.lineStyle;
-		const dashArray =
-			lineStyle === "dashed"
-				? [6, 4]
-				: lineStyle === "dotted"
-					? [2, 3]
-					: undefined;
-		const handDrawn = effects.createEdgeStrokes(
-			input.presentation.theme.tokens.effects.edgeStroke,
-			sampleLayoutPath(geometry),
-			edge.id,
-		);
-		if (connectorProfile.kind === "taper-to-child") {
-			const widths = resolveMindMapConnectorStrokeWidths(
-				width,
-				connectorProfile,
-			);
-			const strokes =
-				handDrawn ??
-				[
-					{
-						points: geometry,
-						opacity: 1,
-						widthScale: 1,
-					},
-				];
-			for (let passIndex = 0; passIndex < strokes.length; passIndex += 1) {
-				const stroke = strokes[passIndex];
-				if (stroke === undefined) {
-					continue;
-				}
-				const outlines = createVariableWidthConnectorOutlinesForLineStyle(
-					stroke.points,
-					connectorProfile,
-					widths.startWidth * stroke.widthScale,
-					widths.endWidth * stroke.widthScale,
-					lineStyle,
-				);
-				for (
-					let segmentIndex = 0;
-					segmentIndex < outlines.length;
-					segmentIndex += 1
-				) {
-					const outline = outlines[segmentIndex];
-					if (outline === undefined) {
-						continue;
-					}
-					primitives.push({
-						kind: "path",
-						id: `${edge.id}:connector:${String(passIndex)}:${String(segmentIndex)}`,
-						data: createLayoutPathData(outline.closedPath),
-						fill: { kind: "color", value: color },
-						stroke: "transparent",
-						strokeWidth: 0,
-						opacity: stroke.opacity,
-					});
-				}
-			}
-		} else if (handDrawn === null) {
-			primitives.push({
-				kind: "path",
-				id: edge.id,
-				data: createLayoutPathData(geometry),
-				fill: { kind: "none" },
-				stroke: color,
-				strokeWidth: width,
-				dashArray,
-				lineCap: "round",
-				lineJoin: "round",
-			});
-		} else {
-			for (const stroke of handDrawn) {
-				primitives.push({
-					kind: "path",
-					id: edge.id,
-					data: createPolylinePathData(stroke.points),
-					fill: { kind: "none" },
-					stroke: color,
-					strokeWidth: width * stroke.widthScale,
-					dashArray,
-					lineCap: "round",
-					lineJoin: "round",
-					opacity: stroke.opacity,
-				});
-			}
-		}
-
-		const markerSpec =
-			input.presentation.theme.tokens.effects.terminalMarker;
-		const markerEffect = effects.resolveTerminalMarker(
-			markerSpec?.effect ?? null,
-		);
-		const shouldRenderMarker =
-			markerSpec !== null &&
-			markerEffect !== null &&
-			(markerSpec.placement === "all-targets" ||
-				to.node.children.length === 0);
-		if (shouldRenderMarker) {
-			const marker = calculateTerminalMarkerGeometry(
-				geometry,
-				markerSpec.size,
-			);
-			primitives.push({
-				kind: "circle",
-				id: `${edge.id}:terminal`,
-				centerX: marker.center.x,
-				centerY: marker.center.y,
-				radius: marker.radius,
-				fill: { kind: "color", value: color },
-				stroke: "transparent",
-				strokeWidth: 0,
-				opacity: markerEffect.opacity,
-			});
-		}
-		options.onProcessed();
-		if (
-			options.yieldBetweenBatches &&
-			shouldYieldMindMapExportWork(index + 1, result.edges.length)
-		) {
-			await waitForExportLayout(
-				options.ownerDocument,
-				signal,
-				input.language,
-			);
-		}
-	}
-}
-
-interface MindMapExportNodeAssetContext {
-	readonly input: MindMapRenderInput;
-	readonly colors: MindMapThemeColorTokens;
-	readonly branchIndexes: ReadonlyMap<string, number>;
-	readonly assetRegistry: MindMapAssetRegistry;
-	readonly effects: DomSvgMindMapEffectRegistry;
-}
-
-function appendExportNodePrimitives(
-	primitives: MindMapExportPrimitive[],
-	element: HTMLElement,
-	positioned: PositionedNode,
-	shapes: Set<MindMapExportScene["nodeShapes"][number]>,
-	assetContext: MindMapExportNodeAssetContext,
-	resolveColor: ExportColorResolver,
-	signal: AbortSignal | undefined,
-	coordinateScale: number,
-): void {
-	throwIfMindMapExportAborted(signal);
-	const content = element.querySelector<HTMLElement>(".obmind-node-content");
-	const ownerWindow = element.ownerDocument.defaultView;
-	if (content === null || ownerWindow === null) {
-		return;
-	}
-	const style = ownerWindow.getComputedStyle(content);
-	const shape = resolveExportNodeShape(element.dataset.obmindNodeShape);
-	shapes.add(shape);
-	const width = content.offsetWidth || positioned.width;
-	const height = content.offsetHeight || positioned.height;
-	const x = positioned.x;
-	const y = positioned.y;
-	const stroke = resolveColor(
-		style.getPropertyValue("--obmind-node-stroke").trim() ||
-			style.borderTopColor ||
-			style.color,
-	);
-	const strokeWidth = parseCssPixelValue(style.borderTopWidth, 0);
-	const strokeEffect = assetContext.effects.resolveNodeStroke(
-		assetContext.input.presentation.theme.tokens.effects.nodeStroke,
-		positioned.node.id,
-	);
-	const effectStroke = resolveExportNodeEffectStroke(
-		element,
-		stroke,
-		strokeEffect,
-		ownerWindow,
-		resolveColor,
-	);
-	const fillEffect = assetContext.effects.resolveNodeFill(
-		assetContext.input.presentation.theme.tokens.effects.nodeFill,
-	);
-	const fill = createExportNodeFill(
-		fillEffect,
-		style,
-		effectStroke,
-		resolveColor,
-	);
-	const baseStroke =
-		strokeEffect?.exportEffect.baseStroke === "replace"
-			? "transparent"
-			: stroke;
-	const baseStrokeWidth =
-		strokeEffect?.exportEffect.baseStroke === "replace" ? 0 : strokeWidth;
-
-	if (shape === "underline") {
-		const bottomWidth = parseCssPixelValue(style.borderBottomWidth, strokeWidth);
-		primitives.push({
-			kind: "path",
-			id: `${positioned.node.id}:shape`,
-			data: `M ${String(x)} ${String(y + height)} L ${String(x + width)} ${String(y + height)}`,
-			fill: { kind: "none" },
-			stroke: resolveColor(style.borderBottomColor || stroke),
-			strokeWidth: bottomWidth,
-			lineCap: "round",
-		});
-	} else if (shape !== "none") {
-		primitives.push(
-			createExportNodeShapePrimitive(
-				positioned.node.id,
-				shape,
-				x,
-				y,
-				width,
-				height,
-				fill,
-				baseStroke,
-				baseStrokeWidth,
-				style,
-			),
-		);
-		appendExportNodeStrokeEffect(
-			primitives,
-			positioned.node.id,
-			shape,
-			x,
-			y,
-			width,
-			height,
-			effectStroke,
-			strokeWidth,
-			style,
-			strokeEffect,
-		);
-	}
-
-	appendExportTaskPrimitive(
-		primitives,
-		element,
-		positioned,
-		content,
-		resolveColor,
-		coordinateScale,
-	);
-	appendExportNodeAssetPrimitives(
-		primitives,
-		element,
-		positioned,
-		content,
-		assetContext,
-		resolveColor,
-		coordinateScale,
-		signal,
-	);
-	primitives.push(
-		...captureExportTextPrimitives(
-			element,
-			positioned,
-			content,
-			resolveColor,
-			signal,
-			coordinateScale,
-		),
-	);
-}
-
-function resolveExportNodeEffectStroke(
-	element: HTMLElement,
-	fallbackStroke: string,
-	effect: DomSvgNodeStrokeEffect | null,
-	ownerWindow: Window,
-	resolveColor: ExportColorResolver,
-): string {
-	if (effect?.contour === null || effect?.contour === undefined) {
-		return fallbackStroke;
-	}
-	const path = element.querySelector<SVGPathElement>(
-		".obmind-node-stroke-path",
-	);
-	if (path === null) {
-		return fallbackStroke;
-	}
-	const resolved = resolveColor(ownerWindow.getComputedStyle(path).stroke);
-	return resolved === "transparent" ? fallbackStroke : resolved;
-}
-
-function resolveExportNodeShape(
-	value: string | undefined,
-): MindMapExportScene["nodeShapes"][number] {
-	switch (value) {
-		case "rectangle":
-		case "pill":
-		case "ellipse":
-		case "diamond":
-		case "underline":
-		case "none":
-		case "rounded-rectangle":
-			return value;
-		default:
-			return "rounded-rectangle";
-	}
-}
-
-function resolveHandDrawnNodeContourShape(
-	shape: MindMapNodePresentation["shape"],
-): HandDrawnNodeContourShape | null {
-	switch (shape) {
-		case "rectangle":
-		case "rounded-rectangle":
-		case "pill":
-		case "ellipse":
-			return shape;
-		case "none":
-		case "underline":
-		case "diamond":
-			// A rough hand-drawn contour is not implemented for diamond nodes
-			// yet; they render with a plain (non-sketched) outline for every
-			// style, including pencil-sketch.
-			return null;
-		case undefined:
-			return "rounded-rectangle";
-	}
-}
-
-function createExportNodeFill(
-	effect: DomSvgNodeFillEffect | null,
-	style: CSSStyleDeclaration,
-	stroke: string,
-	resolveColor: ExportColorResolver,
-): MindMapExportPaint {
-	const background = resolveColor(style.backgroundColor);
-	return (
-		effect?.createExportPaint({ background, stroke }) ?? {
-			kind: "color",
-			value: background,
-		}
-	);
-}
-
-function createExportNodeShapePrimitive(
-	id: string,
-	shape: MindMapExportScene["nodeShapes"][number],
-	x: number,
-	y: number,
-	width: number,
-	height: number,
-	fill: MindMapExportPaint,
-	stroke: string,
-	strokeWidth: number,
-	style: CSSStyleDeclaration,
-): MindMapExportRectPrimitive | MindMapExportEllipsePrimitive | MindMapExportPathPrimitive {
-	if (shape === "ellipse") {
-		return {
-			kind: "ellipse",
-			id: `${id}:shape`,
-			centerX: x + width / 2,
-			centerY: y + height / 2,
-			radiusX: width / 2,
-			radiusY: height / 2,
-			fill,
-			stroke,
-			strokeWidth,
-		};
-	}
-	if (shape === "diamond") {
-		const centerX = x + width / 2;
-		const centerY = y + height / 2;
-		return {
-			kind: "path",
-			id: `${id}:shape`,
-			data: `M ${String(centerX)} ${String(y)} L ${String(x + width)} ${String(centerY)} L ${String(centerX)} ${String(y + height)} L ${String(x)} ${String(centerY)} Z`,
-			fill,
-			stroke,
-			strokeWidth,
-			lineJoin: "round",
-		};
-	}
-	const radius =
-		shape === "rectangle"
-			? 0
-			: shape === "pill"
-				? Math.min(width, height) / 2
-				: parseCssPixelValue(style.borderTopLeftRadius, 8);
-	return {
-		kind: "rect",
-		id: `${id}:shape`,
-		x,
-		y,
-		width,
-		height,
-		radiusX: radius,
-		radiusY: radius,
-		fill,
-		stroke,
-		strokeWidth,
-	};
-}
-
-function appendExportNodeStrokeEffect(
-	primitives: MindMapExportPrimitive[],
-	id: string,
-	shape: MindMapExportScene["nodeShapes"][number],
-	x: number,
-	y: number,
-	width: number,
-	height: number,
-	stroke: string,
-	strokeWidth: number,
-	style: CSSStyleDeclaration,
-	effect: DomSvgNodeStrokeEffect | null,
-): void {
-	if (effect === null) {
-		return;
-	}
-	const { exportEffect } = effect;
-	const effectStrokeWidth = Math.max(
-		exportEffect.minimumWidth,
-		strokeWidth * exportEffect.widthScale,
-	);
-	const contourShape = resolveHandDrawnNodeContourShape(shape);
-	if (effect.contour !== null && contourShape !== null) {
-		const contourInset = Math.max(
-			exportEffect.inset,
-			effect.contour.roughness + effectStrokeWidth / 2 + 0.25,
-		);
-		const contour = createHandDrawnNodeContour({
-			shape: contourShape,
-			width,
-			height,
-			radius:
-				shape === "pill"
-					? Math.min(width, height) / 2
-					: parseCssPixelValue(style.borderTopLeftRadius, 8),
-			inset: contourInset,
-			stableKey: id,
-			roughness: effect.contour.roughness,
-			sampleSpacing: effect.contour.sampleSpacing,
-			maximumPointCount: effect.contour.maximumPointCount,
-		}).map((point) => ({ x: x + point.x, y: y + point.y }));
-		primitives.push({
-			kind: "path",
-			id: `${id}:contour`,
-			data: createClosedPolylinePathData(contour),
-			fill: { kind: "none" },
-			stroke,
-			strokeWidth: effectStrokeWidth,
-			dashArray: effect.contour.dashArray ?? undefined,
-			lineCap: "round",
-			lineJoin: "round",
-			opacity: exportEffect.opacity,
-		});
-		return;
-	}
-	const inset = exportEffect.inset;
-	const offsetX = exportEffect.offsetX;
-	const offsetY = exportEffect.offsetY;
-	const rotation = exportEffect.rotationDegrees;
-	const innerWidth = Math.max(1, width - inset * 2);
-	const innerHeight = Math.max(1, height - inset * 2);
-	const primitive = createExportNodeShapePrimitive(
-		`${id}:double`,
-		shape,
-		x + inset + offsetX,
-		y + inset + offsetY,
-		innerWidth,
-		innerHeight,
-		{ kind: "none" },
-		stroke,
-		effectStrokeWidth,
-		style,
-	);
-	primitives.push({
-		...primitive,
-		opacity: exportEffect.opacity,
-		transform:
-			Math.abs(rotation) > 0.001
-				? `rotate(${String(rotation)} ${String(x + width / 2)} ${String(y + height / 2)})`
-				: undefined,
-	});
-}
-
-function appendExportTaskPrimitive(
-	primitives: MindMapExportPrimitive[],
-	element: HTMLElement,
-	positioned: PositionedNode,
-	content: HTMLElement,
-	resolveColor: ExportColorResolver,
-	coordinateScale: number,
-): void {
-	const task = element.querySelector<HTMLButtonElement>(
-		".obmind-node-task-checkbox",
-	);
-	if (task === null || task.hidden) {
-		return;
-	}
-	const ownerWindow = element.ownerDocument.defaultView;
-	if (ownerWindow === null) {
-		return;
-	}
-	const style = ownerWindow.getComputedStyle(task);
-	const contentRect = content.getBoundingClientRect();
-	const taskRect = task.getBoundingClientRect();
-	const scale = normalizeMindMapExportCoordinateScale(coordinateScale);
-	const width =
-		task.offsetWidth ||
-		taskRect.width / scale ||
-		MIND_MAP_TASK_CONTROL_SIZE;
-	const height =
-		task.offsetHeight ||
-		taskRect.height / scale ||
-		MIND_MAP_TASK_CONTROL_SIZE;
-	const x = positioned.x + (taskRect.left - contentRect.left) / scale;
-	const y = positioned.y + (taskRect.top - contentRect.top) / scale;
-	primitives.push({
-		kind: "rect",
-		id: `${positioned.node.id}:task`,
-		x,
-		y,
-		width,
-		height,
-		radiusX: parseCssPixelValue(style.borderTopLeftRadius, 3),
-		radiusY: parseCssPixelValue(style.borderTopLeftRadius, 3),
-		fill: { kind: "color", value: resolveColor(style.backgroundColor) },
-		stroke: resolveColor(style.borderTopColor || style.color),
-		strokeWidth: parseCssPixelValue(style.borderTopWidth, 1),
-	});
-	if (task.getAttribute("aria-checked") === "true") {
-		primitives.push({
-			kind: "path",
-			id: `${positioned.node.id}:task-check`,
-			data: createMindMapTaskCheckmarkPathData({
-				x,
-				y,
-				width,
-				height,
-			}),
-			fill: { kind: "none" },
-			stroke: resolveColor(style.color),
-			strokeWidth: resolveMindMapTaskCheckmarkStrokeWidth(width, height),
-			lineCap: "round",
-			lineJoin: "round",
-		});
-	}
-}
-
-function appendExportNodeAssetPrimitives(
-	primitives: MindMapExportPrimitive[],
-	element: HTMLElement,
-	positioned: PositionedNode,
-	content: HTMLElement,
-	context: MindMapExportNodeAssetContext,
-	resolveColor: ExportColorResolver,
-	coordinateScale: number,
-	signal: AbortSignal | undefined,
-): void {
-	const container = element.querySelector<HTMLElement>(".obmind-node-assets");
-	const ownerWindow = element.ownerDocument.defaultView;
-	if (container === null || container.hidden || ownerWindow === null) {
-		return;
-	}
-	const contrastResolver: MindMapThemeColorResolver = (color) =>
-		parseMindMapCssColor(resolveColor(resolveThemeColor(color)));
-	const nodePresentation = resolveNodePresentation(
-		positioned.node,
-		positioned.depth,
-		context.input.presentation,
-		context.input.colorScheme,
-		context.branchIndexes.get(positioned.node.id),
-		contrastResolver,
-	);
-	const appearance = resolveNodeAppearanceColors(
-		nodePresentation,
-		context.input.presentation,
-		context.colors,
-		positioned.depth === 0,
-	);
-	const colors = createMindMapAssetExportColorsForAppearance(
-		context.colors,
-		appearance,
-		resolveColor,
-	);
-	const contentRect = content.getBoundingClientRect();
-	const contentStyle = ownerWindow.getComputedStyle(content);
-	const scale = normalizeMindMapExportCoordinateScale(coordinateScale);
-	const fallbackX =
-		positioned.x + parseCssPixelValue(contentStyle.paddingLeft, 8);
-	const fallbackY =
-		positioned.y +
-		Math.max(0, (positioned.height - MIND_MAP_NODE_ASSET_SIZE) / 2);
-	const assetElements = Array.from(
-		container.querySelectorAll<SVGSVGElement>(".obmind-node-asset"),
-	);
-	for (let index = 0; index < assetElements.length; index += 1) {
-		throwIfMindMapExportAborted(signal);
-		const assetElement = assetElements[index];
-		const assetId = assetElement?.dataset.obmindAssetId;
-		if (assetElement === undefined || assetId === undefined) {
-			continue;
-		}
-		let asset: MindMapAssetVisualDescriptor;
-		try {
-			asset = createMindMapAssetVisualDescriptor(
-				context.assetRegistry.resolve(assetId),
-			);
-		} catch {
-			continue;
-		}
-		const rect = assetElement.getBoundingClientRect();
-		const width =
-			rect.width > 0
-				? rect.width / scale
-				: MIND_MAP_NODE_ASSET_SIZE;
-		const height =
-			rect.height > 0
-				? rect.height / scale
-				: MIND_MAP_NODE_ASSET_SIZE;
-		const x =
-			rect.width > 0
-				? positioned.x + (rect.left - contentRect.left) / scale
-				: fallbackX +
-					index * (MIND_MAP_NODE_ASSET_SIZE + MIND_MAP_NODE_ASSET_GAP);
-		const y =
-			rect.height > 0
-				? positioned.y + (rect.top - contentRect.top) / scale
-				: fallbackY;
-		primitives.push(
-			...createMindMapAssetExportPrimitives({
-				asset,
-				bounds: { x, y, width, height },
-				colors,
-				fit: "contain",
-				idPrefix: `${positioned.node.id}:asset:${String(index)}`,
-			}),
-		);
-	}
-}
-
-interface MutableExportTextRun {
-	primitive: MindMapExportTextPrimitive;
-	endX: number;
-	top: number;
-	styleSignature: string;
-}
-
-interface MindMapExportTextLineFragment {
-	readonly text: string;
-	readonly rect: DOMRect;
-}
-
-function captureExportTextPrimitives(
-	element: HTMLElement,
-	positioned: PositionedNode,
-	content: HTMLElement,
-	resolveColor: ExportColorResolver,
-	signal: AbortSignal | undefined,
-	coordinateScale: number,
-): readonly MindMapExportTextPrimitive[] {
-	const label = element.querySelector<HTMLElement>(".obmind-node-label");
-	const ownerDocument = element.ownerDocument;
-	const ownerWindow = ownerDocument.defaultView;
-	if (label === null || ownerWindow === null) {
-		return [];
-	}
-	const contentRect = content.getBoundingClientRect();
-	const runs: MutableExportTextRun[] = [];
-	let hasUsableTextGeometry = false;
-	const walker = ownerDocument.createTreeWalker(
-		label,
-		4,
-	);
-	let textNode = walker.nextNode();
-	while (textNode !== null) {
-		throwIfMindMapExportAborted(signal);
-		const parent = textNode.parentElement ?? label;
-		const style = ownerWindow.getComputedStyle(parent);
-		for (const fragment of collectMindMapExportTextLineFragments(
-			ownerDocument,
-			textNode,
-			signal,
-		)) {
-			if (fragment.rect.width > 0) {
-				hasUsableTextGeometry = true;
-			}
-			if (fragment.rect.width > 0 || fragment.text.trim().length > 0) {
-				appendExportTextRun(
-					runs,
-					fragment.text,
-					fragment.rect,
-					contentRect,
-					positioned,
-					style,
-					resolveColor,
-					coordinateScale,
-				);
-			}
-		}
-		textNode = walker.nextNode();
-	}
-
-	if (runs.length > 0 && hasUsableTextGeometry) {
-		return runs.map(({ primitive }) => primitive);
-	}
-	const style = ownerWindow.getComputedStyle(label);
-	const fontSize = parseCssPixelValue(style.fontSize, 13);
-	const lineHeight = parseCssPixelValue(style.lineHeight, fontSize * 1.2);
-	return [
-		{
-			kind: "text",
-			id: `${positioned.node.id}:text`,
-			x:
-				positioned.x +
-				parseCssPixelValue(
-					ownerWindow.getComputedStyle(content).paddingLeft,
-					8,
-				),
-			y:
-				positioned.y +
-				parseCssPixelValue(
-					ownerWindow.getComputedStyle(content).paddingTop,
-					4,
-				) +
-				(lineHeight - fontSize) / 2 +
-				fontSize * 0.8,
-			text: label.textContent ?? positioned.node.text,
-			fill: resolveColor(style.color),
-			fontFamily: style.fontFamily,
-			fontSize,
-			fontWeight: style.fontWeight,
-			fontStyle: style.fontStyle === "italic" ? "italic" : "normal",
-			textDecoration: style.textDecorationLine.includes("line-through")
-				? "line-through"
-				: undefined,
-		},
-	];
-}
-
-/**
- * Resolve text one rendered line/run at a time. The former character-range
- * approach made long topics allocate a Range for every code point. Here a
- * binary search finds each visual line boundary, reducing DOM range work from
- * O(characters) to roughly O(lines × log(characters per line)).
- */
-function collectMindMapExportTextLineFragments(
-	ownerDocument: Document,
-	textNode: Node,
-	signal: AbortSignal | undefined,
-): readonly MindMapExportTextLineFragment[] {
-	const text = textNode.textContent ?? "";
-	const fragments: MindMapExportTextLineFragment[] = [];
-	let logicalLineStart = 0;
-	for (let offset = 0; offset <= text.length; offset += 1) {
-		const isLineEnd =
-			offset === text.length ||
-			text[offset] === "\n" ||
-			text[offset] === "\r";
-		if (!isLineEnd) {
-			continue;
-		}
-		if (logicalLineStart < offset) {
-			appendMindMapExportVisualLineFragments(
-				fragments,
-				ownerDocument,
-				textNode,
-				text,
-				logicalLineStart,
-				offset,
-				signal,
-			);
-		}
-		if (text[offset] === "\r" && text[offset + 1] === "\n") {
-			offset += 1;
-		}
-		logicalLineStart = offset + 1;
-	}
-	return fragments;
-}
-
-function appendMindMapExportVisualLineFragments(
-	fragments: MindMapExportTextLineFragment[],
-	ownerDocument: Document,
-	textNode: Node,
-	text: string,
-	start: number,
-	end: number,
-	signal: AbortSignal | undefined,
-): void {
-	let lineStart = start;
-	while (lineStart < end) {
-		throwIfMindMapExportAborted(signal);
-		const lineEnd = findMindMapExportVisualLineEnd(
-			ownerDocument,
-			textNode,
-			text,
-			lineStart,
-			end,
-		);
-		if (lineEnd <= lineStart) {
-			break;
-		}
-		const rect = getMindMapExportTextRangeRect(
-			ownerDocument,
-			textNode,
-			lineStart,
-			lineEnd,
-		);
-		if (rect !== null) {
-			fragments.push({
-				text: text.slice(lineStart, lineEnd),
-				rect,
-			});
-		}
-		lineStart = lineEnd;
-	}
-}
-
-function findMindMapExportVisualLineEnd(
-	ownerDocument: Document,
-	textNode: Node,
-	text: string,
-	start: number,
-	end: number,
-): number {
-	const boundaries = collectMindMapExportTextBoundaries(text, start, end);
-	if (boundaries.length <= 1) {
-		return end;
-	}
-	let lower = 1;
-	let upper = boundaries.length - 1;
-	let best = 1;
-	while (lower <= upper) {
-		const middle = Math.floor((lower + upper) / 2);
-		const boundary = boundaries[middle];
-		if (boundary === undefined) {
-			break;
-		}
-		const rectangles = getMindMapExportTextRangeRects(
-			ownerDocument,
-			textNode,
-			start,
-			boundary,
-		);
-		if (rectangles.length <= 1) {
-			best = middle;
-			lower = middle + 1;
-		} else {
-			upper = middle - 1;
-		}
-	}
-	return boundaries[best] ?? end;
-}
-
-function collectMindMapExportTextBoundaries(
-	text: string,
-	start: number,
-	end: number,
-): readonly number[] {
-	const boundaries: number[] = [start];
-	let offset = start;
-	while (offset < end) {
-		const codePoint = text.codePointAt(offset);
-		offset += codePoint !== undefined && codePoint > 0xffff ? 2 : 1;
-		boundaries.push(Math.min(offset, end));
-	}
-	return boundaries;
-}
-
-function getMindMapExportTextRangeRect(
-	ownerDocument: Document,
-	textNode: Node,
-	start: number,
-	end: number,
-): DOMRect | null {
-	return getMindMapExportTextRangeRects(
-		ownerDocument,
-		textNode,
-		start,
-		end,
-	)[0] ?? null;
-}
-
-function getMindMapExportTextRangeRects(
-	ownerDocument: Document,
-	textNode: Node,
-	start: number,
-	end: number,
-): readonly DOMRect[] {
-	const range = ownerDocument.createRange();
-	try {
-		range.setStart(textNode, start);
-		range.setEnd(textNode, end);
-		const rectangles = range.getClientRects();
-		const values: DOMRect[] = [];
-		for (let index = 0; index < rectangles.length; index += 1) {
-			const rectangle = rectangles.item(index);
-			if (rectangle !== null) {
-				values.push(rectangle);
-			}
-		}
-		return values;
-	} finally {
-		range.detach();
-	}
-}
-
-function appendExportTextRun(
-	runs: MutableExportTextRun[],
-	text: string,
-	rect: DOMRect,
-	contentRect: DOMRect,
-	positioned: PositionedNode,
-	style: CSSStyleDeclaration,
-	resolveColor: ExportColorResolver,
-	coordinateScale: number,
-): void {
-	const fontSize = parseCssPixelValue(style.fontSize, 13);
-	const scale = normalizeMindMapExportCoordinateScale(coordinateScale);
-	const x = positioned.x + (rect.left - contentRect.left) / scale;
-	const top = positioned.y + (rect.top - contentRect.top) / scale;
-	const y = top + Math.max(rect.height / scale, fontSize) * 0.8;
-	const styleSignature = [
-		style.color,
-		style.fontFamily,
-		style.fontSize,
-		style.fontWeight,
-		style.fontStyle,
-		style.textDecorationLine,
-	].join("|");
-	const previous = runs.at(-1);
-	if (
-		previous !== undefined &&
-		previous.styleSignature === styleSignature &&
-		Math.abs(previous.top - top) <= 1 &&
-		Math.abs(previous.endX - x) <= Math.max(2, fontSize * 0.2)
-	) {
-		previous.primitive = {
-			...previous.primitive,
-			text: previous.primitive.text + text,
-		};
-		previous.endX = x + rect.width / scale;
-		return;
-	}
-	runs.push({
-		primitive: {
-			kind: "text",
-			x,
-			y,
-			text,
-			fill: resolveColor(style.color),
-			fontFamily: style.fontFamily,
-			fontSize,
-			fontWeight: style.fontWeight,
-			fontStyle: style.fontStyle === "italic" ? "italic" : "normal",
-			textDecoration: style.textDecorationLine.includes("line-through")
-				? "line-through"
-				: undefined,
-		},
-		endX: x + rect.width / scale,
-		top,
-		styleSignature,
-	});
-}
-
-function normalizeMindMapExportCoordinateScale(value: number): number {
-	return Number.isFinite(value) && value > 0 ? value : 1;
-}
-
-function parseCssPixelValue(
-	value: string | undefined,
-	fallback: number,
-): number {
-	if (value === undefined) {
-		return fallback;
-	}
-	const parsed = Number.parseFloat(value);
-	return Number.isFinite(parsed) ? parsed : fallback;
 }
 
 /**
@@ -9043,60 +9003,420 @@ function resizeNodeEditor(editor: HTMLTextAreaElement): void {
 	}
 }
 
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set<string>();
+const MAX_NODE_EMBEDDED_IMAGES = 2;
+
+const OBSIDIAN_CALLOUT_BLOCK_RE =
+	/^\[!([a-zA-Z0-9_-]+)\][+-]?(?:[ \t]+([^\n]*))?(?:\n([\s\S]*))?$/;
+
+function createNodeNoteBlockElement(
+	ownerDocument: Document,
+	block: MindMapNodeBodyBlock,
+	richContentAdapter: MindMapRendererRichContentAdapter | null,
+): HTMLElement {
+	if (block.kind === "code") {
+		const pre = createHtmlElement(ownerDocument, "pre");
+		pre.className = "obmind-node-note-block obmind-node-note-block-code";
+		if (block.language !== undefined && block.language.length > 0) {
+			pre.dataset.obmindCodeLang = block.language;
+		}
+		const code = createHtmlElement(ownerDocument, "code");
+		code.textContent = block.text;
+		pre.append(code);
+		return pre;
+	}
+	if (block.kind === "blockquote") {
+		const quote = createHtmlElement(ownerDocument, "blockquote");
+		quote.className = "obmind-node-note-block obmind-node-note-block-quote";
+		const calloutMatch = OBSIDIAN_CALLOUT_BLOCK_RE.exec(block.text.trim());
+		if (calloutMatch !== null) {
+			const kind = (calloutMatch[1] ?? "note").toLowerCase();
+			const inlineTitleOrText = (calloutMatch[2] ?? "").trim();
+			const trailingBody = (calloutMatch[3] ?? "").trim();
+			quote.classList.add("obmind-node-note-block-callout");
+			quote.dataset.obmindCalloutKind = kind;
+
+			const header = createHtmlElement(ownerDocument, "div");
+			header.className = "obmind-node-note-callout-header";
+			const badge = createHtmlElement(ownerDocument, "span");
+			badge.className = "obmind-node-note-callout-badge";
+			badge.textContent = kind.toUpperCase();
+			header.append(badge);
+
+			if (trailingBody.length > 0) {
+				if (inlineTitleOrText.length > 0) {
+					const titleSpan = createHtmlElement(ownerDocument, "span");
+					titleSpan.className = "obmind-node-note-callout-title";
+					appendRichNoteInlineLines(
+						titleSpan,
+						ownerDocument,
+						inlineTitleOrText,
+						richContentAdapter,
+					);
+					header.append(titleSpan);
+				}
+				quote.append(header);
+				const bodyEl = createHtmlElement(ownerDocument, "div");
+				bodyEl.className = "obmind-node-note-callout-body";
+				appendRichNoteInlineLines(
+					bodyEl,
+					ownerDocument,
+					trailingBody,
+					richContentAdapter,
+				);
+				quote.append(bodyEl);
+			} else {
+				quote.append(header);
+				if (inlineTitleOrText.length > 0) {
+					const bodyEl = createHtmlElement(ownerDocument, "div");
+					bodyEl.className = "obmind-node-note-callout-body";
+					appendRichNoteInlineLines(
+						bodyEl,
+						ownerDocument,
+						inlineTitleOrText,
+						richContentAdapter,
+					);
+					quote.append(bodyEl);
+				}
+			}
+			return quote;
+		}
+		appendRichNoteInlineLines(
+			quote,
+			ownerDocument,
+			block.text,
+			richContentAdapter,
+		);
+		return quote;
+	}
+	const paragraph = createHtmlElement(ownerDocument, "p");
+	paragraph.className =
+		"obmind-node-note-block obmind-node-note-block-paragraph";
+	appendRichNoteInlineLines(
+		paragraph,
+		ownerDocument,
+		block.text,
+		richContentAdapter,
+	);
+	return paragraph;
+}
+
+function appendRichNoteInlineLines(
+	target: HTMLElement,
+	ownerDocument: Document,
+	source: string,
+	richContentAdapter: MindMapRendererRichContentAdapter | null,
+): void {
+	const lines = source.split("\n");
+	const fragment = createDomFragment(ownerDocument);
+	for (let index = 0; index < lines.length; index += 1) {
+		if (index > 0) {
+			fragment.append(ownerDocument.createTextNode("\n"));
+		}
+		const line = lines[index] ?? "";
+		if (line.length === 0) {
+			continue;
+		}
+		appendMindMapInlineDisplayTokens(
+			fragment,
+			ownerDocument,
+			tokenizeMindMapInlineDisplay(line),
+			richContentAdapter,
+		);
+	}
+	target.append(fragment);
+}
+
+function createMindMapNodeNoteIcon(ownerDocument: Document): SVGSVGElement {
+	const icon = createSvgElement(ownerDocument, "svg");
+	icon.classList.add("obmind-node-note-icon");
+	icon.setAttribute("viewBox", "0 0 16 16");
+	icon.setAttribute("width", "12");
+	icon.setAttribute("height", "12");
+	icon.setAttribute("aria-hidden", "true");
+	icon.setAttribute("focusable", "false");
+	const docPath = createSvgElement(ownerDocument, "path");
+	docPath.setAttribute(
+		"d",
+		"M4 2.5h5.5L12.5 5.5v8a1 1 0 0 1-1 1h-7.5a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z",
+	);
+	const foldPath = createSvgElement(ownerDocument, "path");
+	foldPath.setAttribute("d", "M9.5 2.5v3h3");
+	const linePath = createSvgElement(ownerDocument, "path");
+	linePath.setAttribute("d", "M5.5 8.5h5M5.5 11h3.5");
+	icon.append(docPath, foldPath, linePath);
+	return icon;
+}
+
+function updateNodeMedia(
+	media: HTMLElement,
+	node: MindMapNode,
+	sourcePath: string,
+	richContentAdapter: MindMapRendererRichContentAdapter | null,
+	onMediaSettled: () => void,
+): ReadonlySet<string> {
+	if (richContentAdapter?.resolveLocalImageUrl === undefined) {
+		if (!media.hidden || media.childElementCount > 0) {
+			media.hidden = true;
+			media.dataset.obmindMediaSignature = "";
+			media.replaceChildren();
+		}
+		return EMPTY_STRING_SET;
+	}
+
+	const entries: Array<{
+		readonly target: string;
+		readonly url: string;
+		readonly alt: string;
+	}> = [];
+	const resolvedTargets = new Set<string>();
+	for (const link of node.links) {
+		if (!link.embedded || !isLocalMindMapImageTarget(link.target)) {
+			continue;
+		}
+		const url = richContentAdapter.resolveLocalImageUrl(
+			sourcePath,
+			link.target,
+		);
+		if (url === null || url.length === 0) {
+			continue;
+		}
+		resolvedTargets.add(link.target);
+		if (entries.length < MAX_NODE_EMBEDDED_IMAGES) {
+			entries.push({
+				target: link.target,
+				url,
+				alt: link.label.length > 0 ? link.label : link.target,
+			});
+		}
+	}
+
+	if (entries.length === 0) {
+		if (!media.hidden || media.childElementCount > 0) {
+			media.hidden = true;
+			media.dataset.obmindMediaSignature = "";
+			media.replaceChildren();
+		}
+		return EMPTY_STRING_SET;
+	}
+
+	const signature = entries.map((entry) => `${entry.target}:${entry.url}`).join("\0");
+	if (media.dataset.obmindMediaSignature === signature && !media.hidden) {
+		return resolvedTargets;
+	}
+
+	const fragment = createDomFragment(media.ownerDocument);
+	for (const entry of entries) {
+		const img = createHtmlElement(media.ownerDocument, "img");
+		img.className = "obmind-node-image";
+		img.decoding = "async";
+		img.alt = entry.alt;
+		img.src = entry.url;
+		img.addEventListener("load", onMediaSettled, { once: true });
+		img.addEventListener(
+			"error",
+			() => {
+				img.remove();
+				if (media.childElementCount === 0) {
+					media.hidden = true;
+					media.dataset.obmindMediaSignature = "";
+				}
+				onMediaSettled();
+			},
+			{ once: true },
+		);
+		fragment.append(img);
+	}
+	media.hidden = false;
+	media.dataset.obmindMediaSignature = signature;
+	media.replaceChildren(fragment);
+	return resolvedTargets;
+}
+
 function updateNodeLabel(
 	label: HTMLElement,
 	fallbackText: string,
 	presentation: MindMapNodePresentation,
+	rawText: string = fallbackText,
+	richContentAdapter: MindMapRendererRichContentAdapter | null = null,
+	resolvedImageTargets: ReadonlySet<string> = EMPTY_STRING_SET,
 ): void {
 	const content = presentation.content;
-	if (content === undefined || content.runs.length === 0) {
+	if (content !== undefined && content.runs.length > 0) {
+		const signature = JSON.stringify(content);
+		if (
+			label.dataset.obmindContentKind === "rich" &&
+			label.dataset.obmindContentSignature === signature
+		) {
+			return;
+		}
+
+		const fragment = createDomFragment(label.ownerDocument);
+		for (const run of content.runs) {
+			const span = createHtmlElement(label.ownerDocument, "span");
+			span.className = "obmind-node-text-run";
+			span.classList.toggle(
+				"obmind-node-text-run-bold",
+				run.bold === true,
+			);
+			span.classList.toggle(
+				"obmind-node-text-run-italic",
+				run.italic === true,
+			);
+			span.classList.toggle(
+				"obmind-node-text-run-code",
+				run.code === true,
+			);
+			span.classList.toggle(
+				"obmind-node-text-run-strike",
+				run.strike === true,
+			);
+			if (run.color !== undefined) {
+				span.style.color = resolveThemeColor(run.color);
+			}
+			span.textContent = run.text;
+			fragment.append(span);
+		}
+		label.hidden = false;
+		label.dataset.obmindContentKind = "rich";
+		label.dataset.obmindContentSignature = signature;
+		label.replaceChildren(fragment);
+		return;
+	}
+
+	const tokens = tokenizeMindMapInlineDisplay(rawText);
+	const displayTokens =
+		resolvedImageTargets.size > 0
+			? tokens.filter(
+					(token) =>
+						!(
+							token.kind === "link" &&
+							token.embedded &&
+							resolvedImageTargets.has(token.target)
+						),
+				)
+			: tokens;
+
+	if (displayTokens.length === 0 && resolvedImageTargets.size > 0) {
+		label.hidden = true;
+		label.dataset.obmindContentKind = "plain";
+		label.dataset.obmindContentSignature = "";
+		label.replaceChildren();
+		return;
+	}
+	label.hidden = false;
+
+	if (
+		displayTokens.length === 0 ||
+		(displayTokens.length === 1 &&
+			displayTokens[0]?.kind === "text" &&
+			displayTokens[0].text === fallbackText)
+	) {
 		if (
 			label.dataset.obmindContentKind !== "plain" ||
 			label.textContent !== fallbackText
 		) {
 			label.dataset.obmindContentKind = "plain";
+			label.dataset.obmindContentSignature = "";
 			label.replaceChildren(fallbackText);
 		}
 		return;
 	}
 
-	const signature = JSON.stringify(content);
+	const inlineSignature = `${rawText}\0${[...resolvedImageTargets].join("\0")}\0${richContentAdapter?.renderInlineMath !== undefined ? "1" : "0"}`;
 	if (
-		label.dataset.obmindContentKind === "rich" &&
-		label.dataset.obmindContentSignature === signature
+		label.dataset.obmindContentKind === "inline-rich" &&
+		label.dataset.obmindContentSignature === inlineSignature
 	) {
 		return;
 	}
 
 	const fragment = createDomFragment(label.ownerDocument);
-	for (const run of content.runs) {
-		const span = createHtmlElement(label.ownerDocument, "span");
-		span.className = "obmind-node-text-run";
-		span.classList.toggle(
-			"obmind-node-text-run-bold",
-			run.bold === true,
-		);
-		span.classList.toggle(
-			"obmind-node-text-run-italic",
-			run.italic === true,
-		);
-		span.classList.toggle(
-			"obmind-node-text-run-code",
-			run.code === true,
-		);
-		span.classList.toggle(
-			"obmind-node-text-run-strike",
-			run.strike === true,
-		);
-		if (run.color !== undefined) {
-			span.style.color = resolveThemeColor(run.color);
-		}
-		span.textContent = run.text;
-		fragment.append(span);
-	}
-	label.dataset.obmindContentKind = "rich";
-	label.dataset.obmindContentSignature = signature;
+	appendMindMapInlineDisplayTokens(
+		fragment,
+		label.ownerDocument,
+		displayTokens,
+		richContentAdapter,
+	);
+	label.dataset.obmindContentKind = "inline-rich";
+	label.dataset.obmindContentSignature = inlineSignature;
 	label.replaceChildren(fragment);
+}
+
+function appendMindMapInlineDisplayTokens(
+	fragment: DocumentFragment,
+	ownerDocument: Document,
+	displayTokens: readonly MindMapInlineDisplayToken[],
+	richContentAdapter: MindMapRendererRichContentAdapter | null,
+): void {
+	for (const token of displayTokens) {
+		switch (token.kind) {
+			case "text":
+				fragment.append(ownerDocument.createTextNode(token.text));
+				break;
+			case "bold": {
+				const span = createHtmlElement(ownerDocument, "span");
+				span.className = "obmind-node-text-run obmind-node-text-run-bold";
+				span.textContent = token.text;
+				fragment.append(span);
+				break;
+			}
+			case "italic": {
+				const span = createHtmlElement(ownerDocument, "span");
+				span.className = "obmind-node-text-run obmind-node-text-run-italic";
+				span.textContent = token.text;
+				fragment.append(span);
+				break;
+			}
+			case "strike": {
+				const span = createHtmlElement(ownerDocument, "span");
+				span.className = "obmind-node-text-run obmind-node-text-run-strike";
+				span.textContent = token.text;
+				fragment.append(span);
+				break;
+			}
+			case "code": {
+				const code = createHtmlElement(ownerDocument, "code");
+				code.className = "obmind-node-text-run obmind-node-text-run-code";
+				code.textContent = token.text;
+				fragment.append(code);
+				break;
+			}
+			case "highlight": {
+				const mark = createHtmlElement(ownerDocument, "mark");
+				mark.className =
+					"obmind-node-text-run obmind-node-text-run-highlight";
+				mark.textContent = token.text;
+				fragment.append(mark);
+				break;
+			}
+			case "tag": {
+				const tag = createHtmlElement(ownerDocument, "span");
+				tag.className = "obmind-node-text-run obmind-node-text-run-tag";
+				tag.textContent = token.tag;
+				fragment.append(tag);
+				break;
+			}
+			case "math": {
+				const math = createHtmlElement(ownerDocument, "span");
+				math.className = "obmind-node-text-run obmind-node-text-run-math";
+				const rendered =
+					richContentAdapter?.renderInlineMath?.(token.latex, math) ===
+					true;
+				if (!rendered) {
+					const fallback = createHtmlElement(ownerDocument, "code");
+					fallback.className = "obmind-node-math-fallback";
+					fallback.textContent = token.latex;
+					math.append(fallback);
+				}
+				fragment.append(math);
+				break;
+			}
+			case "link":
+				fragment.append(ownerDocument.createTextNode(token.label));
+				break;
+		}
+	}
 }
 
 function createEdgeSvgPath(
@@ -9108,6 +9428,8 @@ function createEdgeSvgPath(
 	const path = createSvgElement(ownerDocument, "path");
 	path.classList.add("obmind-edge");
 	path.dataset.obmindEdgeId = edge.id;
+	path.dataset.obmindEdgeFrom = edge.fromId;
+	path.dataset.obmindEdgeTo = edge.toId;
 	setOptionalDataAttribute(
 		path,
 		"obmindEdgeVariant",
@@ -9486,6 +9808,73 @@ function normalizeWheelAxisDelta(
 	return delta;
 }
 
+function createMindMapParentIdIndex(
+	root: MindMapNode,
+): ReadonlyMap<string, string | null> {
+	const parentIds = new Map<string, string | null>();
+	const pending: Array<{
+		readonly node: MindMapNode;
+		readonly parentId: string | null;
+	}> = [{ node: root, parentId: null }];
+	while (pending.length > 0) {
+		const current = pending.pop();
+		if (current === undefined || parentIds.has(current.node.id)) {
+			continue;
+		}
+		parentIds.set(current.node.id, current.parentId);
+		for (let index = current.node.children.length - 1; index >= 0; index -= 1) {
+			const child = current.node.children[index];
+			if (child !== undefined) {
+				pending.push({ node: child, parentId: current.node.id });
+			}
+		}
+	}
+	return parentIds;
+}
+
+function resolveRendererLayoutMotion(
+	input: MindMapRenderInput | null,
+): { readonly animate: boolean; readonly durationMs: number } {
+	if (input?.interactionMode !== "slideshow") {
+		return { animate: false, durationMs: 0 };
+	}
+	const motion =
+		input.slideshowMotion ??
+		resolveMindMapSlideshowMotionPolicy({ prefersReducedMotion: true });
+	const durationMs = Math.max(
+		motion.childRevealDurationMs,
+		Math.min(motion.cameraTransitionDurationMs, 450),
+	);
+	return {
+		animate: !motion.prefersReducedMotion && durationMs > 0,
+		durationMs,
+	};
+}
+
+function clearMindMapNodeLayoutTransition(element: HTMLElement): void {
+	element.classList.remove(
+		"obmind-node-layout-animated",
+		"obmind-node-layout-entering",
+	);
+	element.style.removeProperty("--obmind-layout-transition-duration");
+}
+
+function applyMindMapEdgeRevealClass(
+	element: SVGElement,
+	animate: boolean,
+	durationMs: number,
+): void {
+	if (!animate) {
+		return;
+	}
+	element.classList.add("obmind-edge-reveal");
+	setCssProperty(
+		element,
+		"--obmind-edge-reveal-duration",
+		`${String(durationMs)}ms`,
+	);
+}
+
 function isElement(target: EventTarget | null): target is Element {
 	return (
 		target !== null &&
@@ -9549,13 +9938,146 @@ function createMindMapNodeLinkIcon(ownerDocument: Document): SVGSVGElement {
 	return icon;
 }
 
+function resolveFocusedNodesBounds(
+	positionedNodes: readonly PositionedNode[],
+	nodeIds: readonly string[],
+): LayoutBounds | null {
+	if (nodeIds.length === 0) {
+		return null;
+	}
+	const targetSet = new Set(nodeIds);
+	let minX = Number.POSITIVE_INFINITY;
+	let minY = Number.POSITIVE_INFINITY;
+	let maxX = Number.NEGATIVE_INFINITY;
+	let maxY = Number.NEGATIVE_INFINITY;
+	let found = false;
+	for (const node of positionedNodes) {
+		if (!targetSet.has(node.node.id)) {
+			continue;
+		}
+		found = true;
+		minX = Math.min(minX, node.x);
+		minY = Math.min(minY, node.y);
+		maxX = Math.max(maxX, node.x + node.width);
+		maxY = Math.max(maxY, node.y + node.height);
+	}
+	if (!found) {
+		return null;
+	}
+	const margin = 10;
+	return {
+		x: minX - margin,
+		y: minY - margin,
+		width: Math.max(1, maxX - minX + margin * 2),
+		height: Math.max(1, maxY - minY + margin * 2),
+	};
+}
+
+function createFitViewportForBounds(
+	bounds: LayoutBounds,
+	viewportWidth: number,
+	viewportHeight: number,
+	requestedPadding: number,
+	alignment: MindMapRendererViewportAlignment,
+	scaleCeiling: number,
+): MindMapRendererViewport {
+	const padding = Math.max(
+		0,
+		Math.min(
+			Number.isFinite(requestedPadding) ? requestedPadding : FIT_PADDING,
+			Math.max(0, (Math.min(viewportWidth, viewportHeight) - 1) / 2),
+		),
+	);
+	const availableWidth = Math.max(1, viewportWidth - padding * 2);
+	const availableHeight = Math.max(1, viewportHeight - padding * 2);
+	const scale = clamp(
+		Math.min(
+			availableWidth / Math.max(1, bounds.width),
+			availableHeight / Math.max(1, bounds.height),
+			scaleCeiling,
+		),
+		MIN_SCALE,
+		scaleCeiling,
+	);
+	return {
+		centerX: resolveMindMapFitAxisCenter(
+			bounds.x,
+			bounds.width,
+			viewportWidth,
+			padding,
+			scale,
+			alignment.includes("left")
+				? "start"
+				: alignment.includes("right")
+					? "end"
+					: "center",
+		),
+		centerY: resolveMindMapFitAxisCenter(
+			bounds.y,
+			bounds.height,
+			viewportHeight,
+			padding,
+			scale,
+			alignment.startsWith("top")
+				? "start"
+				: alignment.startsWith("bottom")
+					? "end"
+					: "center",
+		),
+		scale,
+	};
+}
+
+function getDecorationSlideshowTargetNodeIds(
+	decoration: MindMapDecoration,
+): readonly string[] {
+	switch (decoration.kind) {
+		case "marker":
+			return [decoration.nodeId];
+		case "boundary":
+		case "summary":
+			return decoration.nodeIds;
+		case "relationship":
+			return [decoration.fromNodeId, decoration.toNodeId];
+	}
+}
+
 function createDomFragment(ownerDocument: Document): DocumentFragment {
 	const factory: FragmentFactory = ownerDocument;
 	return factory.createDocumentFragment();
 }
 
+function resolveMindMapFitAxisCenter(
+	boundsStart: number,
+	boundsSize: number,
+	viewportSize: number,
+	padding: number,
+	scale: number,
+	alignment: "start" | "center" | "end",
+): number {
+	const boundsCenter = boundsStart + boundsSize / 2;
+	if (alignment === "center") {
+		return boundsCenter;
+	}
+	const availableHalfExtent = Math.max(0, viewportSize / 2 - padding) / scale;
+	return alignment === "start"
+		? boundsStart + availableHalfExtent
+		: boundsStart + boundsSize - availableHalfExtent;
+}
+
 function clamp(value: number, minimum: number, maximum: number): number {
 	return Math.min(maximum, Math.max(minimum, value));
+}
+
+function isValidRendererViewport(
+	viewport: MindMapRendererViewport,
+): boolean {
+	return (
+		Number.isFinite(viewport.centerX) &&
+		Number.isFinite(viewport.centerY) &&
+		Number.isFinite(viewport.scale) &&
+		viewport.scale > 0
+	);
 }
 
 function finiteEffectOption(

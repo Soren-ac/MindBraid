@@ -175,6 +175,12 @@ describe("renderer scene invalidation", () => {
 		expect(
 			canReuseRenderedMindMapScene(previous, {
 				...previous,
+				interactionMode: "slideshow",
+			}),
+		).toBe(false);
+		expect(
+			canReuseRenderedMindMapScene(previous, {
+				...previous,
 				presentation: {
 					...previous.presentation,
 					revision: previous.presentation.revision + 1,

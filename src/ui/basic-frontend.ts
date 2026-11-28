@@ -1,3 +1,7 @@
+import {
+	updatePalettePresetGrid,
+	updateStylePresetGrid,
+} from "./basic-style-preview";
 import { OBMIND_ICON_ID } from "./branding";
 import {
 	applyPresentationLibraryDraftConflict,
@@ -35,6 +39,7 @@ import {
 	advanceMindMapExportProgress,
 	MIND_MAP_EXPORT_FORMATS,
 	MindMapExportError,
+	type MindMapExportCaptureProgressCallback,
 	throwIfMindMapExportAborted,
 	type MindMapExportCaptureRequest,
 	type MindMapExportDiagnostic,
@@ -48,18 +53,47 @@ import {
 	type MindMapExportScene,
 	type MindMapExportScope,
 } from "../export/types";
+import type { MindMapRenderInput } from "./renderer";
 import type {
 	MindMapFrontend,
 	MindMapFrontendCommand,
 	MindMapFrontendEvent,
 	MindMapFrontendEventSink,
 	MindMapFrontendFrame,
+	MindMapAuthoredDeck,
+	MindMapAuthoredDeckAspectRatio,
+	MindMapAuthoredDeckCameraAlignment,
+	MindMapAuthoredDeckChromeTheme,
+	MindMapAuthoredDeckExportCapabilities,
+	MindMapAuthoredDeckExportFormat,
+	MindMapAuthoredDeckExportFrame,
+	MindMapAuthoredDeckExportProgress,
+	MindMapAuthoredDeckSlide,
+	MindMapAuthoredDeckSlideKind,
+	MindMapAuthoredDeckSlidePatch,
+	MindMapAuthoredDeckTransition,
+	MindMapSlideshowPresenterCanvasPoint,
+	MindMapSlideshowPresenterControlAction,
+	MindMapSlideshowPresenterFrame,
+	MindMapSlideshowPresenterPage,
 	MindMapAssetCapability,
 	MindMapLayoutOptionCapability,
-	MindMapPaletteCapability,
 	MindMapPresentationLibraryCommand,
-	MindMapStyleCapability,
 } from "./frontend";
+import {
+	getMindMapSlideshowCurrentStep,
+	getMindMapSlideshowProgress,
+	isMindMapSlideshowActive,
+	type MindMapSlideshowStep,
+} from "../slideshow/slideshow";
+import {
+	isMindMapSlideshowSpeakerActive,
+	type MindMapSlideshowSpeakerState,
+} from "../slideshow/speaker-session";
+import {
+	resolveMindMapSlideshowMotionPolicy,
+	type MindMapSlideshowMotionPolicy,
+} from "../slideshow/motion-policy";
 import type { MindMapNode } from "../core/model";
 import { createVisibleMindMapNavigation } from "../topic/interaction/node-navigation";
 import {
@@ -71,6 +105,7 @@ import { applyMindMapSelection } from "../topic/interaction/node-selection";
 import { projectMindMapFocus } from "../topic/interaction/node-focus";
 import {
 	createMindMapNodeFormattingPatch,
+	extractMindMapNodeStyleClipboard,
 	type MindMapNodeFormattingCommand,
 } from "../presentation/node-presentation-edit";
 import {
@@ -92,10 +127,8 @@ import type {
 	MindMapPresentationLibraryRevisionConflict,
 } from "../presentation/presentation-library";
 import {
-	isSafeHostColorToken,
 	isSafeLiteralColor,
 	literalColor,
-	type MindMapColorScheme,
 	type MindMapDecoration,
 	type MindMapInteractionEvent,
 	type MindMapLayoutOrientation,
@@ -103,22 +136,7 @@ import {
 	type MindMapNodePresentation,
 	type MindMapThemeColor,
 } from "../presentation/presentation";
-import {
-	createMindMapStylePreviewScene,
-	createMindMapStylePreviewEdgePathData,
-	createMindMapStylePreviewTaperedEdgePathData,
-	type MindMapStylePreviewEdge,
-	type MindMapStylePreviewEffects,
-	type MindMapStylePreviewNode,
-} from "../presentation/style-preview-scene";
-import {
-	createMindMapRenderEffectResolver,
-	type MindMapRenderEffectResolver,
-} from "../presentation/render-effects";
-import {
-	createHandDrawnNodeContour,
-	type HandDrawnNodeContourShape,
-} from "../presentation/hand-drawn";
+import { createMindMapRenderEffectResolver } from "../presentation/render-effects";
 import type { MindMapPresentationPatch } from "../presentation/presentation-patch";
 import {
 	createMindMapPresentationHistoryAction,
@@ -155,12 +173,13 @@ import {
 
 let basicFrontendControlSequence = 0;
 
-type SidebarTabId = "appearance" | "topic" | "layout";
+type SidebarTabId = "appearance" | "topic" | "layout" | "deck";
 
 const SIDEBAR_TAB_ORDER: readonly SidebarTabId[] = [
 	"appearance",
 	"topic",
 	"layout",
+	"deck",
 ];
 
 function getAppearanceOptions(
@@ -175,10 +194,15 @@ function getAppearanceOptions(
 
 interface BasicFrontendElements {
 	readonly root: HTMLElement;
+	readonly topbar: HTMLElement;
 	readonly fileName: HTMLElement;
 	readonly fitButton: HTMLButtonElement;
 	readonly expandButton: HTMLButtonElement;
 	readonly collapseButton: HTMLButtonElement;
+	readonly copyImageButton: HTMLButtonElement;
+	readonly splitSyncButton: HTMLButtonElement;
+	readonly shortcutsHelpButton: HTMLButtonElement;
+	readonly slideshowButton: HTMLButtonElement;
 	readonly undoButton: HTMLButtonElement;
 	readonly redoButton: HTMLButtonElement;
 	readonly searchInput: HTMLInputElement;
@@ -211,6 +235,8 @@ interface BasicFrontendElements {
 		fill: HTMLInputElement;
 		stroke: HTMLInputElement;
 		textColor: HTMLInputElement;
+		copyStyle: HTMLButtonElement;
+		pasteStyle: HTMLButtonElement;
 		reset: HTMLButtonElement;
 	}>;
 	readonly nodeAssetsSection: HTMLElement;
@@ -230,6 +256,7 @@ interface BasicFrontendElements {
 	readonly navigationSection: HTMLElement;
 	readonly focusSelectedButton: HTMLButtonElement;
 	readonly clearFocusButton: HTMLButtonElement;
+	readonly foldLevelButtons: ReadonlyArray<HTMLButtonElement>;
 	readonly focusBreadcrumbs: HTMLElement;
 	readonly visibleDepthSelect: HTMLSelectElement;
 	readonly minimapToggle: HTMLInputElement;
@@ -243,6 +270,23 @@ interface BasicFrontendElements {
 	readonly sidebarTabList: HTMLElement;
 	readonly sidebarTabs: Readonly<Record<SidebarTabId, HTMLButtonElement>>;
 	readonly sidebarPanels: Readonly<Record<SidebarTabId, HTMLElement>>;
+	readonly deckUnavailable: HTMLElement;
+	readonly deckSelector: HTMLSelectElement;
+	readonly deckTitleInput: HTMLInputElement;
+	readonly deckCreateButton: HTMLButtonElement;
+	readonly deckDeleteButton: HTMLButtonElement;
+	readonly deckUndoButton: HTMLButtonElement;
+	readonly deckRedoButton: HTMLButtonElement;
+	readonly deckAutoTopicsButton: HTMLButtonElement;
+	readonly deckAutoBranchesButton: HTMLButtonElement;
+	readonly deckAddOverviewButton: HTMLButtonElement;
+	readonly deckAddTopicButton: HTMLButtonElement;
+	readonly deckAddBranchButton: HTMLButtonElement;
+	readonly deckAddSelectionButton: HTMLButtonElement;
+	readonly deckExportButton: HTMLButtonElement;
+	readonly deckSlideList: HTMLElement;
+	readonly deckEditor: HTMLElement;
+	readonly deckSettings: HTMLElement;
 	readonly exportButton: HTMLButtonElement;
 	readonly sidebar: HTMLElement;
 	readonly status: HTMLElement;
@@ -250,6 +294,46 @@ interface BasicFrontendElements {
 	readonly largeMapMessage: HTMLElement;
 	readonly largeMapShowAllButton: HTMLButtonElement;
 	readonly rendererContainer: HTMLElement;
+	readonly presentationDock: HTMLElement;
+	readonly slideshowBreadcrumb: HTMLElement;
+	readonly slideshowControls: HTMLElement;
+	readonly slideshowFirstButton: HTMLButtonElement;
+	readonly slideshowPreviousButton: HTMLButtonElement;
+	readonly slideshowNextButton: HTMLButtonElement;
+	readonly slideshowLastButton: HTMLButtonElement;
+	readonly slideshowRouteStrategyButton: HTMLButtonElement;
+	readonly slideshowRecenterButton: HTMLButtonElement;
+	readonly slideshowRestartButton: HTMLButtonElement;
+	readonly slideshowExitButton: HTMLButtonElement;
+	readonly slideshowProgress: HTMLElement;
+	readonly slideshowStatus: HTMLElement;
+	/** Rich presenter chrome; it remains hidden for legacy Quick Presentation. */
+	readonly presenterControls: HTMLElement;
+	readonly presenterPauseButton: HTMLButtonElement;
+	readonly presenterAutoPlayButton: HTMLButtonElement;
+	readonly presenterFullscreenButton: HTMLButtonElement;
+	readonly presenterBlackoutButton: HTMLButtonElement;
+	readonly presenterSpotlightButton: HTMLButtonElement;
+	readonly presenterLaserPointerButton: HTMLButtonElement;
+	readonly presenterSpeakerButton: HTMLButtonElement;
+	readonly presenterOutlineButton: HTMLButtonElement;
+	readonly presenterHelpButton: HTMLButtonElement;
+	readonly presenterOverlay: HTMLElement;
+	readonly presenterStageOverlay: HTMLElement;
+	readonly presenterSpeakerPanel: HTMLElement;
+	readonly presenterCurrentTitle: HTMLElement;
+	readonly presenterCurrentNotes: HTMLElement;
+	readonly presenterNextTitle: HTMLElement;
+	readonly presenterNextNotes: HTMLElement;
+	readonly presenterElapsed: HTMLElement;
+	readonly presenterPageElapsed: HTMLElement;
+	readonly presenterAutoPlayRemaining: HTMLElement;
+	readonly presenterOutlinePanel: HTMLElement;
+	readonly presenterOutlineList: HTMLElement;
+	readonly presenterHelpPanel: HTMLElement;
+	readonly presenterBlackout: HTMLElement;
+	readonly presenterSpotlight: HTMLElement;
+	readonly presenterLaserPointer: HTMLElement;
 }
 
 interface HtmlElementFactory {
@@ -328,6 +412,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 	private elements: BasicFrontendElements | null = null;
 	private renderer: MindMapRenderer | null = null;
 	private currentFrame: MindMapFrontendFrame | null = null;
+	private viewActive = false;
 	/**
 	 * The frontend owns only product chrome localization. It is intentionally
 	 * independent of the renderer so switching languages cannot reset viewport,
@@ -339,6 +424,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 	private searchIndex: MindMapDocumentSearchIndex | null = null;
 	private searchResultsOpen = false;
 	private exportModal: BasicMindMapExportModal | null = null;
+	private authoredDeckExportModal: BasicMindMapDeckExportModal | null = null;
 	private exportSession: MindMapExportSession | null = null;
 	private exportAbortController: AbortController | null = null;
 	private exportPreviewAbortController: AbortController | null = null;
@@ -358,7 +444,46 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		readonly entryKind: MindMapPresentationLibraryEntryKind;
 		readonly entryId: string;
 	} | null = null;
+	/** Native drag state is ephemeral and never becomes deck or Markdown data. */
+	private activeDeckSlideDrag: {
+		readonly deckId: string;
+		readonly slideId: string;
+		readonly expectedStoreRevision: number;
+		readonly expectedDeckRevision: number;
+	} | null = null;
+	/**
+	 * Prevents unrelated hover/viewport frames from replacing focused Deck
+	 * inputs. A semantic Deck, selection, locale, or read-only change advances
+	 * this signature and intentionally rebuilds the controlled editor.
+	 */
+	private authoredDeckControlsSignature: string | null = null;
+	private presentationChromeSignature: string | null = null;
+	private nodeAssetsControlsSignature: string | null = null;
+	private navigationControlsSignature: string | null = null;
+	private documentActionsEnabled = false;
+	private lastCapabilitiesRef: MindMapFrontendFrame["capabilities"] | null = null;
+	private capabilitiesVersion = 0;
+	/**
+	 * Presenter pointers are visual-only but can move at high frequency. Coalesce
+	 * semantic updates to one dispatch per animation frame so a laser does not
+	 * turn into a full frontend re-render for every raw pointer event.
+	 */
+	private presenterPointerFrame: number | null = null;
+	private presenterStageResizeObserver: ResizeObserver | null = null;
+	private readonly pendingPresenterPointerUpdates = new Map<
+		"spotlight" | "laser-pointer",
+		MindMapSlideshowPresenterCanvasPoint | null
+	>();
 	private activeSidebarTab: SidebarTabId = "appearance";
+	private copiedNodeStyle: MindMapNodePresentation | null = null;
+	private copyImageInFlight = false;
+	private shortcutsPanel: HTMLDivElement | null = null;
+	private cachedFocusProjection: {
+		readonly root: MindMapNode;
+		readonly focusRootNodeId: string | null;
+		readonly visibleDepthLimit: number | null;
+		readonly result: ReturnType<typeof projectMindMapFocus>;
+	} | null = null;
 
 	public constructor(
 		eventSink: MindMapFrontendEventSink,
@@ -381,12 +506,54 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		return this.translator.t(key, values);
 	}
 
+	private resolveFocusProjection(
+		root: MindMapNode,
+		focusRootNodeId: string | null,
+		visibleDepthLimit: number | null,
+	): ReturnType<typeof projectMindMapFocus> {
+		const cached = this.cachedFocusProjection;
+		if (
+			cached !== null &&
+			cached.root === root &&
+			cached.focusRootNodeId === focusRootNodeId &&
+			cached.visibleDepthLimit === visibleDepthLimit
+		) {
+			return cached.result;
+		}
+		const result = projectMindMapFocus(
+			root,
+			focusRootNodeId,
+			visibleDepthLimit,
+		);
+		this.cachedFocusProjection = {
+			root,
+			focusRootNodeId,
+			visibleDepthLimit,
+			result,
+		};
+		return result;
+	}
+
 	private getErrorMessage(error: unknown): string {
 		return localizeObMindError(
 			error,
 			this.translator,
 			"frontend.error.unknown",
 		);
+	}
+
+	private resolveSlideshowMotionPolicy(
+		transition?: MindMapAuthoredDeckTransition,
+	): MindMapSlideshowMotionPolicy {
+		const ownerWindow = this.container?.ownerDocument.defaultView ?? null;
+		const prefersReducedMotion =
+			ownerWindow !== null && typeof ownerWindow.matchMedia === "function"
+				? ownerWindow.matchMedia("(prefers-reduced-motion: reduce)").matches
+				: false;
+		return resolveMindMapSlideshowMotionPolicy({
+			prefersReducedMotion:
+				prefersReducedMotion || transition === "none",
+		});
 	}
 
 	private setLanguage(language: ObMindLanguage): void {
@@ -401,6 +568,10 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		refreshLocalizedElements(elements.root, this.translator);
 		this.updateLanguageSelect(language);
 		this.exportModal?.setLanguage(language);
+		this.authoredDeckExportModal?.setLanguage(language);
+		if (this.shortcutsPanel !== null) {
+			this.openShortcutsHelp();
+		}
 	}
 
 	public mount(container: HTMLElement): void {
@@ -460,7 +631,11 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			"div",
 			"obmind-pill obmind-pill-search",
 		);
-		const search = createToolbarSearch(searchPill, this.translator);
+		const search = createToolbarSearch(
+			searchPill,
+			this.translator,
+			this.renderIcon,
+		);
 
 		const historyPill = createElement(
 			ownerDocument,
@@ -526,6 +701,52 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		setLocalizedButtonLabel(
 			collapseButton,
 			"frontend.toolbar.collapse",
+			this.translator,
+		);
+		const copyImageButton = createToolbarButton(
+			viewPill,
+			"image",
+			this.t("frontend.toolbar.copyImage"),
+			this.renderIcon,
+		);
+		setLocalizedButtonLabel(
+			copyImageButton,
+			"frontend.toolbar.copyImage",
+			this.translator,
+		);
+		const splitSyncButton = createToolbarButton(
+			viewPill,
+			"arrow-left-right",
+			this.t("frontend.toolbar.splitSync"),
+			this.renderIcon,
+		);
+		setLocalizedButtonLabel(
+			splitSyncButton,
+			"frontend.toolbar.splitSync",
+			this.translator,
+		);
+		splitSyncButton.setAttribute("aria-pressed", "false");
+		const shortcutsHelpButton = createToolbarButton(
+			viewPill,
+			"keyboard",
+			this.t("frontend.toolbar.shortcuts"),
+			this.renderIcon,
+		);
+		setLocalizedButtonLabel(
+			shortcutsHelpButton,
+			"frontend.toolbar.shortcuts",
+			this.translator,
+		);
+		const slideshowButton = createToolbarButton(
+			viewPill,
+			"play",
+			this.t("frontend.slideshow.start"),
+			this.renderIcon,
+		);
+		slideshowButton.classList.add("obmind-slideshow-start-button");
+		setLocalizedButtonLabel(
+			slideshowButton,
+			"frontend.slideshow.start",
 			this.translator,
 		);
 
@@ -597,7 +818,534 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			this.translator,
 		);
 		largeMapNotice.append(largeMapMessage, largeMapShowAllButton);
-		body.append(rendererContainer, status, largeMapNotice);
+
+		const slideshowBreadcrumb = createElement(
+			ownerDocument,
+			"nav",
+			"obmind-slideshow-breadcrumb",
+		);
+		slideshowBreadcrumb.hidden = true;
+		setLocalizedAttribute(
+			slideshowBreadcrumb,
+			"aria-label",
+			"frontend.slideshow.breadcrumb.aria",
+			this.translator,
+		);
+
+		const presentationDock = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presentation-dock",
+		);
+		presentationDock.hidden = true;
+
+		const slideshowControls = createElement(
+			ownerDocument,
+			"div",
+			"obmind-slideshow-controls",
+		);
+		slideshowControls.hidden = true;
+		slideshowControls.setAttribute("role", "toolbar");
+		setLocalizedAttribute(
+			slideshowControls,
+			"aria-label",
+			"frontend.slideshow.controls.aria",
+			this.translator,
+		);
+		const slideshowFirstButton = createToolbarButton(
+			slideshowControls,
+			"skip-back",
+			this.t("frontend.slideshow.first"),
+			this.renderIcon,
+		);
+		slideshowFirstButton.classList.add(
+			"obmind-slideshow-button",
+			"obmind-slideshow-first-button",
+		);
+		setLocalizedButtonLabel(
+			slideshowFirstButton,
+			"frontend.slideshow.first",
+			this.translator,
+		);
+		const slideshowPreviousButton = createToolbarButton(
+			slideshowControls,
+			"chevron-left",
+			this.t("frontend.slideshow.previous"),
+			this.renderIcon,
+		);
+		slideshowPreviousButton.classList.add(
+			"obmind-slideshow-button",
+			"obmind-slideshow-previous-button",
+		);
+		setLocalizedButtonLabel(
+			slideshowPreviousButton,
+			"frontend.slideshow.previous",
+			this.translator,
+		);
+		const slideshowProgress = createElement(
+			ownerDocument,
+			"span",
+			"obmind-slideshow-progress",
+		);
+		slideshowProgress.setAttribute("aria-live", "polite");
+		const slideshowStatus = createElement(
+			ownerDocument,
+			"span",
+			"obmind-slideshow-status",
+		);
+		slideshowStatus.setAttribute("role", "status");
+		slideshowStatus.hidden = true;
+		const slideshowNextButton = createToolbarButton(
+			slideshowControls,
+			"chevron-right",
+			this.t("frontend.slideshow.next"),
+			this.renderIcon,
+		);
+		slideshowNextButton.classList.add(
+			"obmind-slideshow-button",
+			"obmind-slideshow-next-button",
+		);
+		setLocalizedButtonLabel(
+			slideshowNextButton,
+			"frontend.slideshow.next",
+			this.translator,
+		);
+		const slideshowLastButton = createToolbarButton(
+			slideshowControls,
+			"skip-forward",
+			this.t("frontend.slideshow.last"),
+			this.renderIcon,
+		);
+		slideshowLastButton.classList.add(
+			"obmind-slideshow-button",
+			"obmind-slideshow-last-button",
+		);
+		setLocalizedButtonLabel(
+			slideshowLastButton,
+			"frontend.slideshow.last",
+			this.translator,
+		);
+		const slideshowRouteStrategyButton = createToolbarButton(
+			slideshowControls,
+			"git-branch",
+			this.t("frontend.slideshow.routeStrategy.branchTour"),
+			this.renderIcon,
+		);
+		slideshowRouteStrategyButton.classList.add(
+			"obmind-slideshow-button",
+			"obmind-slideshow-strategy-button",
+		);
+		slideshowRouteStrategyButton.hidden = true;
+		setLocalizedButtonLabel(
+			slideshowRouteStrategyButton,
+			"frontend.slideshow.routeStrategy.branchTour",
+			this.translator,
+		);
+		const slideshowRecenterButton = createToolbarButton(
+			slideshowControls,
+			"locate-fixed",
+			this.t("frontend.slideshow.recenter"),
+			this.renderIcon,
+		);
+		slideshowRecenterButton.classList.add(
+			"obmind-slideshow-button",
+			"obmind-slideshow-recenter-button",
+		);
+		setLocalizedButtonLabel(
+			slideshowRecenterButton,
+			"frontend.slideshow.recenter",
+			this.translator,
+		);
+		const slideshowRestartButton = createToolbarButton(
+			slideshowControls,
+			"rotate-ccw",
+			this.t("frontend.slideshow.restart"),
+			this.renderIcon,
+		);
+		slideshowRestartButton.classList.add(
+			"obmind-slideshow-button",
+			"obmind-slideshow-restart-button",
+		);
+		slideshowRestartButton.hidden = true;
+		setLocalizedButtonLabel(
+			slideshowRestartButton,
+			"frontend.slideshow.restart",
+			this.translator,
+		);
+		const slideshowExitButton = createToolbarButton(
+			slideshowControls,
+			"x",
+			this.t("frontend.slideshow.exit"),
+			this.renderIcon,
+		);
+		slideshowExitButton.classList.add(
+			"obmind-slideshow-button",
+			"obmind-slideshow-exit-button",
+		);
+		setLocalizedButtonLabel(
+			slideshowExitButton,
+			"frontend.slideshow.exit",
+			this.translator,
+		);
+		slideshowControls.append(
+			slideshowFirstButton,
+			slideshowPreviousButton,
+			slideshowProgress,
+			slideshowNextButton,
+			slideshowLastButton,
+			slideshowRouteStrategyButton,
+			slideshowRecenterButton,
+			slideshowStatus,
+			slideshowRestartButton,
+			slideshowExitButton,
+		);
+
+		// ── Presenter controls and overlays ─────────────────────────────────
+		// This richer surface is deliberately driven entirely by the immutable
+		// `presenter` frame. It remains absent for a host that only supports the
+		// compact Quick Presentation route.
+		const presenterControls = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presenter-controls",
+		);
+		presenterControls.hidden = true;
+		presenterControls.setAttribute("role", "toolbar");
+		setLocalizedAttribute(
+			presenterControls,
+			"aria-label",
+			"frontend.presenter.controls.aria",
+			this.translator,
+		);
+		const presenterPauseButton = createPresenterControlButton(
+			presenterControls,
+			"pause",
+			"pause",
+			"frontend.presenter.pause",
+			this.renderIcon,
+			this.translator,
+		);
+		const presenterAutoPlayButton = createPresenterControlButton(
+			presenterControls,
+			"toggle-auto-play",
+			"timer",
+			"frontend.presenter.autoPlay",
+			this.renderIcon,
+			this.translator,
+		);
+		const presenterFullscreenButton = createPresenterControlButton(
+			presenterControls,
+			"toggle-fullscreen",
+			"maximize",
+			"frontend.presenter.fullscreen.enter",
+			this.renderIcon,
+			this.translator,
+		);
+		const presenterBlackoutButton = createPresenterControlButton(
+			presenterControls,
+			"toggle-blackout",
+			"eye-off",
+			"frontend.presenter.blackout",
+			this.renderIcon,
+			this.translator,
+		);
+		const presenterSpotlightButton = createPresenterControlButton(
+			presenterControls,
+			"toggle-spotlight",
+			"crosshair",
+			"frontend.presenter.spotlight",
+			this.renderIcon,
+			this.translator,
+		);
+		const presenterLaserPointerButton = createPresenterControlButton(
+			presenterControls,
+			"toggle-laser-pointer",
+			"pointer",
+			"frontend.presenter.laserPointer",
+			this.renderIcon,
+			this.translator,
+		);
+		const presenterSpeakerButton = createPresenterControlButton(
+			presenterControls,
+			"toggle-speaker-panel",
+			"panel-right",
+			"frontend.presenter.speaker",
+			this.renderIcon,
+			this.translator,
+		);
+		const presenterOutlineButton = createPresenterControlButton(
+			presenterControls,
+			"toggle-outline",
+			"list",
+			"frontend.presenter.outline",
+			this.renderIcon,
+			this.translator,
+		);
+		const presenterHelpButton = createPresenterControlButton(
+			presenterControls,
+			"toggle-help",
+			"help-circle",
+			"frontend.presenter.help",
+			this.renderIcon,
+			this.translator,
+		);
+
+		const presenterOverlay = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presenter-overlay",
+		);
+		presenterOverlay.hidden = true;
+		const presenterStageOverlay = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presenter-stage-overlay",
+		);
+		const presenterBlackout = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presenter-blackout",
+		);
+		presenterBlackout.hidden = true;
+		presenterBlackout.setAttribute("aria-hidden", "true");
+		const presenterSpotlight = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presenter-spotlight",
+		);
+		presenterSpotlight.hidden = true;
+		presenterSpotlight.setAttribute("aria-hidden", "true");
+		const presenterLaserPointer = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presenter-laser-pointer",
+		);
+		presenterLaserPointer.hidden = true;
+		presenterLaserPointer.setAttribute("aria-hidden", "true");
+
+		const presenterSpeakerPanel = createElement(
+			ownerDocument,
+			"aside",
+			"obmind-presenter-panel obmind-presenter-speaker-panel",
+		);
+		presenterSpeakerPanel.hidden = true;
+		presenterSpeakerPanel.setAttribute("role", "complementary");
+		setLocalizedAttribute(
+			presenterSpeakerPanel,
+			"aria-label",
+			"frontend.presenter.speaker.aria",
+			this.translator,
+		);
+		const presenterSpeakerHeading = createElement(
+			ownerDocument,
+			"h2",
+			"obmind-presenter-panel-heading",
+		);
+		setLocalizedText(
+			presenterSpeakerHeading,
+			"frontend.presenter.speaker",
+			this.translator,
+		);
+		const presenterTimerGrid = createElement(
+			ownerDocument,
+			"dl",
+			"obmind-presenter-timer-grid",
+		);
+		const presenterElapsed = createPresenterMetric(
+			presenterTimerGrid,
+			"frontend.presenter.elapsed",
+			this.translator,
+		);
+		const presenterPageElapsed = createPresenterMetric(
+			presenterTimerGrid,
+			"frontend.presenter.pageElapsed",
+			this.translator,
+		);
+		const presenterAutoPlayRemaining = createPresenterMetric(
+			presenterTimerGrid,
+			"frontend.presenter.autoPlayRemaining",
+			this.translator,
+		);
+		const presenterCurrentSection = createElement(
+			ownerDocument,
+			"section",
+			"obmind-presenter-page-section",
+		);
+		const presenterCurrentCaption = createElement(
+			ownerDocument,
+			"h3",
+			"obmind-presenter-page-caption",
+		);
+		setLocalizedText(
+			presenterCurrentCaption,
+			"frontend.presenter.current",
+			this.translator,
+		);
+		const presenterCurrentTitle = createElement(
+			ownerDocument,
+			"p",
+			"obmind-presenter-page-title",
+		);
+		const presenterCurrentNotes = createElement(
+			ownerDocument,
+			"p",
+			"obmind-presenter-page-notes",
+		);
+		presenterCurrentSection.append(
+			presenterCurrentCaption,
+			presenterCurrentTitle,
+			presenterCurrentNotes,
+		);
+		const presenterNextSection = createElement(
+			ownerDocument,
+			"section",
+			"obmind-presenter-page-section",
+		);
+		const presenterNextCaption = createElement(
+			ownerDocument,
+			"h3",
+			"obmind-presenter-page-caption",
+		);
+		setLocalizedText(
+			presenterNextCaption,
+			"frontend.presenter.next",
+			this.translator,
+		);
+		const presenterNextTitle = createElement(
+			ownerDocument,
+			"p",
+			"obmind-presenter-page-title",
+		);
+		const presenterNextNotes = createElement(
+			ownerDocument,
+			"p",
+			"obmind-presenter-page-notes",
+		);
+		presenterNextSection.append(
+			presenterNextCaption,
+			presenterNextTitle,
+			presenterNextNotes,
+		);
+		presenterSpeakerPanel.append(
+			presenterSpeakerHeading,
+			presenterTimerGrid,
+			presenterCurrentSection,
+			presenterNextSection,
+		);
+
+		const presenterOutlinePanel = createElement(
+			ownerDocument,
+			"aside",
+			"obmind-presenter-panel obmind-presenter-outline-panel",
+		);
+		presenterOutlinePanel.hidden = true;
+		presenterOutlinePanel.setAttribute("role", "navigation");
+		setLocalizedAttribute(
+			presenterOutlinePanel,
+			"aria-label",
+			"frontend.presenter.outline.aria",
+			this.translator,
+		);
+		const presenterOutlineHeading = createElement(
+			ownerDocument,
+			"h2",
+			"obmind-presenter-panel-heading",
+		);
+		setLocalizedText(
+			presenterOutlineHeading,
+			"frontend.presenter.outline",
+			this.translator,
+		);
+		const presenterOutlineList = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presenter-outline-list",
+		);
+		presenterOutlineList.setAttribute("role", "list");
+		presenterOutlinePanel.append(presenterOutlineHeading, presenterOutlineList);
+
+		const presenterHelpPanel = createElement(
+			ownerDocument,
+			"aside",
+			"obmind-presenter-panel obmind-presenter-help-panel",
+		);
+		presenterHelpPanel.hidden = true;
+		// This panel is a non-modal, optional reference surface. Keeping it out
+		// of the dialog role prevents hidden presentation help from being
+		// mistaken for an active export/modal session by host integrations and
+		// assistive technology.
+		presenterHelpPanel.setAttribute("role", "region");
+		setLocalizedAttribute(
+			presenterHelpPanel,
+			"aria-label",
+			"frontend.presenter.help.aria",
+			this.translator,
+		);
+		const presenterHelpHeading = createElement(
+			ownerDocument,
+			"h2",
+			"obmind-presenter-panel-heading",
+		);
+		setLocalizedText(
+			presenterHelpHeading,
+			"frontend.presenter.help",
+			this.translator,
+		);
+		const presenterHelpList = createElement(
+			ownerDocument,
+			"dl",
+			"obmind-presenter-help-list",
+		);
+		for (const [shortcutKey, descriptionKey] of [
+			["← / →", "frontend.presenter.help.navigate"],
+			["C / 0", "frontend.presenter.help.recenter"],
+			["P", "frontend.presenter.help.pause"],
+			["A", "frontend.presenter.help.autoPlay"],
+			["F", "frontend.presenter.help.fullscreen"],
+			["B", "frontend.presenter.help.blackout"],
+			["R", "frontend.presenter.help.spotlight"],
+			["L", "frontend.presenter.help.laser"],
+			["O", "frontend.presenter.help.outline"],
+			["S", "frontend.presenter.help.speaker"],
+			["H", "frontend.presenter.help.help"],
+			["Esc", "frontend.presenter.help.exit"],
+		] as const) {
+			const shortcut = createElement(
+				ownerDocument,
+				"dt",
+				"obmind-presenter-help-key",
+			);
+			shortcut.textContent = shortcutKey;
+			const description = createElement(
+				ownerDocument,
+				"dd",
+				"obmind-presenter-help-description",
+			);
+			setLocalizedText(description, descriptionKey, this.translator);
+			presenterHelpList.append(shortcut, description);
+		}
+		presenterHelpPanel.append(presenterHelpHeading, presenterHelpList);
+		presenterStageOverlay.append(
+			presenterBlackout,
+			presenterSpotlight,
+			presenterLaserPointer,
+		);
+		presenterOverlay.append(
+			presenterStageOverlay,
+			presenterSpeakerPanel,
+			presenterOutlinePanel,
+			presenterHelpPanel,
+		);
+		presentationDock.append(slideshowControls, presenterControls);
+
+		body.append(
+			rendererContainer,
+			status,
+			largeMapNotice,
+			slideshowBreadcrumb,
+			presentationDock,
+			presenterOverlay,
+		);
 
 		// ── Sidebar ─────────────────────────────────────────────────────────
 		const sidebar = createElement(ownerDocument, "div", "obmind-sidebar");
@@ -721,6 +1469,11 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				sidebarInstanceId,
 				"layout",
 			),
+			deck: createSidebarTabPanel(
+				ownerDocument,
+				sidebarInstanceId,
+				"deck",
+			),
 		};
 		const sidebarTabs: Record<SidebarTabId, HTMLButtonElement> = {
 			appearance: createSidebarTab(
@@ -747,6 +1500,15 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				"layout",
 				"network",
 				"frontend.sidebar.tab.layout",
+				this.renderIcon,
+				this.translator,
+			),
+			deck: createSidebarTab(
+				sidebarTabList,
+				sidebarPanels.deck,
+				"deck",
+				"presentation",
+				"frontend.sidebar.tab.deck",
 				this.renderIcon,
 				this.translator,
 			),
@@ -1105,6 +1867,40 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			this.translator,
 		);
 		navigationActions.append(focusSelectedButton, clearFocusButton);
+		const foldLevelGroup = createElement(
+			ownerDocument,
+			"div",
+			"obmind-fold-level-group",
+		);
+		foldLevelGroup.setAttribute("role", "group");
+		setLocalizedAttribute(
+			foldLevelGroup,
+			"aria-label",
+			"frontend.navigation.foldLevel.aria",
+			this.translator,
+		);
+		const foldSpecs: ReadonlyArray<{
+			readonly level: string;
+			readonly key: ObMindTranslationKey;
+		}> = [
+			{ level: "1", key: "frontend.navigation.foldLevel.1" },
+			{ level: "2", key: "frontend.navigation.foldLevel.2" },
+			{ level: "3", key: "frontend.navigation.foldLevel.3" },
+			{ level: "all", key: "frontend.navigation.foldLevel.all" },
+		];
+		const foldLevelButtons = foldSpecs.map((spec) => {
+			const button = createElement(
+				ownerDocument,
+				"button",
+				"obmind-sidebar-action-button obmind-fold-level-button",
+			);
+			button.type = "button";
+			button.dataset.obmindFoldLevel = spec.level;
+			setLocalizedButtonLabel(button, spec.key, this.translator);
+			setLocalizedText(button, spec.key, this.translator);
+			foldLevelGroup.append(button);
+			return button;
+		});
 		const focusBreadcrumbs = createElement(
 			ownerDocument,
 			"div",
@@ -1154,9 +1950,244 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		minimapRow.append(minimapLabel, minimapToggle);
 		navigationSection.append(
 			navigationActions,
+			foldLevelGroup,
 			focusBreadcrumbs,
 			minimapRow,
 		);
+
+		// ── Saved authored presentation deck ────────────────────────────────
+		// The host supplies an immutable deck frame. This DOM owns only controls
+		// and local drag affordances; it never writes annotations or Markdown.
+		const deckUnavailable = createElement(
+			ownerDocument,
+			"p",
+			"obmind-deck-unavailable",
+		);
+		setLocalizedText(
+			deckUnavailable,
+			"frontend.deck.unavailable",
+			this.translator,
+		);
+		deckUnavailable.hidden = true;
+
+		const deckSection = createLocalizedSidebarSection(
+			ownerDocument,
+			"frontend.deck.title",
+			this.translator,
+		);
+		const deckSelector = createLocalizedSidebarSelect(
+			deckSection,
+			"frontend.deck.selector",
+			"frontend.deck.selector.aria",
+			this.translator,
+		);
+		deckSelector.dataset.obmindDeckSelector = "true";
+		const deckTitleRow = createElement(
+			ownerDocument,
+			"label",
+			"obmind-sidebar-row obmind-deck-title-row",
+		);
+		const deckTitleCaption = createElement(
+			ownerDocument,
+			"span",
+			"obmind-sidebar-row-label",
+		);
+		setLocalizedText(
+			deckTitleCaption,
+			"frontend.deck.rename",
+			this.translator,
+		);
+		const deckTitleInput = createElement(
+			ownerDocument,
+			"input",
+			"obmind-inspector-input obmind-deck-title-input",
+		);
+		deckTitleInput.type = "text";
+		deckTitleInput.maxLength = 512;
+		deckTitleInput.autocomplete = "off";
+		deckTitleInput.dataset.obmindDeckTitle = "true";
+		setLocalizedAttribute(
+			deckTitleInput,
+			"aria-label",
+			"frontend.deck.rename.aria",
+			this.translator,
+		);
+		deckTitleRow.append(deckTitleCaption, deckTitleInput);
+		const deckActions = createElement(
+			ownerDocument,
+			"div",
+			"obmind-deck-actions",
+		);
+		const deckCreateButton = createDeckActionButton(
+			deckActions,
+			"create",
+			"frontend.deck.create",
+			this.translator,
+		);
+		const deckDeleteButton = createDeckActionButton(
+			deckActions,
+			"delete",
+			"frontend.deck.delete",
+			this.translator,
+		);
+		setLocalizedButtonLabel(
+			deckDeleteButton,
+			"frontend.deck.delete.aria",
+			this.translator,
+		);
+		const deckExportButton = createDeckActionButton(
+			deckActions,
+			"export",
+			"frontend.deck.export",
+			this.translator,
+		);
+		setLocalizedButtonLabel(
+			deckExportButton,
+			"frontend.deck.export.aria",
+			this.translator,
+		);
+		const deckUndoButton = createDeckIconActionButton(
+			deckActions,
+			"undo",
+			"undo-2",
+			"frontend.deck.history.undo",
+			this.renderIcon,
+			this.translator,
+		);
+		const deckRedoButton = createDeckIconActionButton(
+			deckActions,
+			"redo",
+			"redo-2",
+			"frontend.deck.history.redo",
+			this.renderIcon,
+			this.translator,
+		);
+		deckSection.append(deckTitleRow, deckActions);
+
+		const deckGenerationSection = createLocalizedSidebarSection(
+			ownerDocument,
+			"frontend.deck.generate",
+			this.translator,
+		);
+		const deckGenerationActions = createElement(
+			ownerDocument,
+			"div",
+			"obmind-deck-actions",
+		);
+		const deckAutoTopicsButton = createDeckActionButton(
+			deckGenerationActions,
+			"generate-topics",
+			"frontend.deck.autoTopics",
+			this.translator,
+		);
+		const deckAutoBranchesButton = createDeckActionButton(
+			deckGenerationActions,
+			"generate-branches",
+			"frontend.deck.autoBranches",
+			this.translator,
+		);
+		deckGenerationSection.append(deckGenerationActions);
+
+		const deckAddSection = createLocalizedSidebarSection(
+			ownerDocument,
+			"frontend.deck.add",
+			this.translator,
+		);
+		const deckAddActions = createElement(
+			ownerDocument,
+			"div",
+			"obmind-deck-add-actions",
+		);
+		const deckAddOverviewButton = createDeckActionButton(
+			deckAddActions,
+			"add-overview",
+			"frontend.deck.addOverview",
+			this.translator,
+		);
+		const deckAddTopicButton = createDeckActionButton(
+			deckAddActions,
+			"add-topic",
+			"frontend.deck.addTopic",
+			this.translator,
+		);
+		const deckAddBranchButton = createDeckActionButton(
+			deckAddActions,
+			"add-branch",
+			"frontend.deck.addBranch",
+			this.translator,
+		);
+		const deckAddSelectionButton = createDeckActionButton(
+			deckAddActions,
+			"add-selection",
+			"frontend.deck.addSelection",
+			this.translator,
+		);
+		deckAddSection.append(deckAddActions);
+
+		const deckSlidesSection = createLocalizedSidebarSection(
+			ownerDocument,
+			"frontend.deck.slides",
+			this.translator,
+		);
+		const deckSlideList = createElement(
+			ownerDocument,
+			"div",
+			"obmind-deck-slide-list",
+		);
+		deckSlideList.setAttribute("role", "list");
+		setLocalizedAttribute(
+			deckSlideList,
+			"aria-label",
+			"frontend.deck.slides.aria",
+			this.translator,
+		);
+		deckSlidesSection.append(deckSlideList);
+
+		const deckEditorSection = createLocalizedSidebarSection(
+			ownerDocument,
+			"frontend.deck.editor",
+			this.translator,
+		);
+		const deckEditor = createElement(
+			ownerDocument,
+			"div",
+			"obmind-deck-editor",
+		);
+		deckEditor.setAttribute("aria-live", "polite");
+		deckEditorSection.append(deckEditor);
+
+		const deckSettingsSection = createLocalizedSidebarSection(
+			ownerDocument,
+			"frontend.deck.settings",
+			this.translator,
+		);
+		const deckSettings = createElement(
+			ownerDocument,
+			"div",
+			"obmind-deck-settings",
+		);
+		const deckAspectRatioSelect = createLocalizedSidebarSelect(
+			deckSettings,
+			"frontend.deck.aspectRatio",
+			"frontend.deck.aspectRatio.aria",
+			this.translator,
+		);
+		deckAspectRatioSelect.dataset.obmindDeckSetting = "aspect-ratio";
+		const deckChromeThemeSelect = createLocalizedSidebarSelect(
+			deckSettings,
+			"frontend.deck.chromeTheme",
+			"frontend.deck.chromeTheme.aria",
+			this.translator,
+		);
+		deckChromeThemeSelect.dataset.obmindDeckSetting = "chrome-theme";
+		const deckTransitionSelect = createLocalizedSidebarSelect(
+			deckSettings,
+			"frontend.deck.transition",
+			"frontend.deck.transition.aria",
+			this.translator,
+		);
+		deckTransitionSelect.dataset.obmindDeckSetting = "transition";
+		deckSettingsSection.append(deckSettings);
 
 		const layoutSection = createLocalizedSidebarSection(
 			ownerDocument,
@@ -1214,6 +2245,15 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			layoutOptionsSection,
 			spacingSection,
 		);
+		sidebarPanels.deck.append(
+			deckUnavailable,
+			deckSection,
+			deckGenerationSection,
+			deckAddSection,
+			deckSlidesSection,
+			deckEditorSection,
+			deckSettingsSection,
+		);
 		applySidebarTabState(
 			sidebarTabs,
 			sidebarPanels,
@@ -1223,6 +2263,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			sidebarPanels.appearance,
 			sidebarPanels.topic,
 			sidebarPanels.layout,
+			sidebarPanels.deck,
 		);
 		const sidebarFooter = createElement(
 			ownerDocument,
@@ -1247,10 +2288,15 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 
 		this.elements = {
 			root,
+			topbar,
 			fileName,
 			fitButton,
 			expandButton,
 			collapseButton,
+			copyImageButton,
+			splitSyncButton,
+			shortcutsHelpButton,
+			slideshowButton,
 			undoButton,
 			redoButton,
 			searchInput: search.input,
@@ -1288,6 +2334,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			navigationSection,
 			focusSelectedButton,
 			clearFocusButton,
+			foldLevelButtons,
 			focusBreadcrumbs,
 			visibleDepthSelect,
 			minimapToggle,
@@ -1301,6 +2348,23 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			sidebarTabList,
 			sidebarTabs,
 			sidebarPanels,
+			deckUnavailable,
+			deckSelector,
+			deckTitleInput,
+			deckCreateButton,
+			deckDeleteButton,
+			deckUndoButton,
+			deckRedoButton,
+			deckAutoTopicsButton,
+			deckAutoBranchesButton,
+			deckAddOverviewButton,
+			deckAddTopicButton,
+			deckAddBranchButton,
+			deckAddSelectionButton,
+			deckExportButton,
+			deckSlideList,
+			deckEditor,
+			deckSettings,
 			sidebar,
 			exportButton,
 			status,
@@ -1308,6 +2372,45 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			largeMapMessage,
 			largeMapShowAllButton,
 			rendererContainer,
+			presentationDock,
+			slideshowBreadcrumb,
+			slideshowControls,
+			slideshowFirstButton,
+			slideshowPreviousButton,
+			slideshowNextButton,
+			slideshowLastButton,
+			slideshowRouteStrategyButton,
+			slideshowRecenterButton,
+			slideshowRestartButton,
+			slideshowExitButton,
+			slideshowProgress,
+			slideshowStatus,
+			presenterControls,
+			presenterPauseButton,
+			presenterAutoPlayButton,
+			presenterFullscreenButton,
+			presenterBlackoutButton,
+			presenterSpotlightButton,
+			presenterLaserPointerButton,
+			presenterSpeakerButton,
+			presenterOutlineButton,
+			presenterHelpButton,
+			presenterOverlay,
+			presenterStageOverlay,
+			presenterSpeakerPanel,
+			presenterCurrentTitle,
+			presenterCurrentNotes,
+			presenterNextTitle,
+			presenterNextNotes,
+			presenterElapsed,
+			presenterPageElapsed,
+			presenterAutoPlayRemaining,
+			presenterOutlinePanel,
+			presenterOutlineList,
+			presenterHelpPanel,
+			presenterBlackout,
+			presenterSpotlight,
+			presenterLaserPointer,
 		};
 
 		this.renderer = this.rendererFactory.create({
@@ -1320,10 +2423,59 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			},
 		});
 		this.renderer.mount(rendererContainer);
+		const ResizeObserverConstructor = ownerDocument.defaultView?.ResizeObserver;
+		if (ResizeObserverConstructor !== undefined) {
+			this.presenterStageResizeObserver = new ResizeObserverConstructor(
+				this.handlePresenterStageResize,
+			);
+			this.presenterStageResizeObserver.observe(body);
+		}
 
 		fitButton.addEventListener("click", this.handleFit);
 		expandButton.addEventListener("click", this.handleExpand);
 		collapseButton.addEventListener("click", this.handleCollapse);
+		copyImageButton.addEventListener("click", this.handleCopyImage);
+		splitSyncButton.addEventListener("click", this.handleSplitSyncToggle);
+		shortcutsHelpButton.addEventListener(
+			"click",
+			this.handleShortcutsHelpToggle,
+		);
+		slideshowButton.addEventListener("click", this.handleSlideshowStart);
+		slideshowFirstButton.addEventListener("click", this.handleSlideshowFirst);
+		slideshowPreviousButton.addEventListener("click", this.handleSlideshowPrevious);
+		slideshowNextButton.addEventListener("click", this.handleSlideshowNext);
+		slideshowLastButton.addEventListener("click", this.handleSlideshowLast);
+		slideshowRouteStrategyButton.addEventListener(
+			"click",
+			this.handleSlideshowRouteStrategy,
+		);
+		slideshowRecenterButton.addEventListener(
+			"click",
+			this.handleSlideshowRecenter,
+		);
+		slideshowRestartButton.addEventListener(
+			"click",
+			this.handleSlideshowRestart,
+		);
+		slideshowExitButton.addEventListener("click", this.handleSlideshowExit);
+		presenterControls.addEventListener(
+			"click",
+			this.handlePresenterControlClick,
+		);
+		presenterOutlineList.addEventListener(
+			"click",
+			this.handlePresenterOutlineClick,
+		);
+		rendererContainer.addEventListener(
+			"pointermove",
+			this.handlePresenterPointerMove,
+		);
+		rendererContainer.addEventListener(
+			"pointerleave",
+			this.handlePresenterPointerLeave,
+		);
+		root.addEventListener("keydown", this.handleSlideshowKeyDown);
+		root.addEventListener("keydown", this.handleFrontendKeyDown);
 		undoButton.addEventListener("click", this.handleUndo);
 		redoButton.addEventListener("click", this.handleRedo);
 		largeMapShowAllButton.addEventListener(
@@ -1443,6 +2595,14 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			"change",
 			this.handleMinimapChange,
 		);
+		deckSelector.addEventListener("change", this.handleDeckSelectorChange);
+		deckTitleInput.addEventListener("change", this.handleDeckTitleChange);
+		sidebarPanels.deck.addEventListener("click", this.handleDeckClick);
+		sidebarPanels.deck.addEventListener("change", this.handleDeckChange);
+		deckSlideList.addEventListener("dragstart", this.handleDeckSlideDragStart);
+		deckSlideList.addEventListener("dragover", this.handleDeckSlideDragOver);
+		deckSlideList.addEventListener("drop", this.handleDeckSlideDrop);
+		deckSlideList.addEventListener("dragend", this.handleDeckSlideDragEnd);
 		appearanceSelect.addEventListener(
 			"change",
 			this.handleAppearance,
@@ -1475,6 +2635,10 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 
 		const previousFrame = this.currentFrame;
 		this.currentFrame = frame;
+		if (frame.capabilities !== this.lastCapabilitiesRef) {
+			this.lastCapabilitiesRef = frame.capabilities;
+			this.capabilitiesVersion += 1;
+		}
 		this.setLanguage(
 			isObMindLanguage(frame.language)
 				? frame.language
@@ -1493,16 +2657,54 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			return;
 		}
 
-		this.updateAppearanceSelect(frame);
-		this.updateLanguageSelect(this.translator.language);
-		this.updatePresentationSelects(frame);
-		this.updateNodeAssetControls(frame);
-		this.updateDecorationControls(frame);
-		this.updateNavigationControls(frame);
-		this.updateLargeMapGuard(frame);
-		this.updatePresentationHistoryControls(frame);
+		const skipChromeUpdates = canSkipSidebarAndChromeUpdates(
+			previousFrame,
+			frame,
+		);
+		if (!skipChromeUpdates) {
+			const languageChanged =
+				previousFrame === null ||
+				previousFrame.language !== frame.language;
+			if (
+				languageChanged ||
+				previousFrame.appearanceMode !== frame.appearanceMode
+			) {
+				this.updateAppearanceSelect(frame);
+			}
+			if (languageChanged) {
+				this.updateLanguageSelect(this.translator.language);
+			}
+			this.updatePresentationSelects(frame);
+			this.updateNodeAssetControls(frame);
+			this.updateDecorationControls(frame);
+			this.updateNavigationControls(frame);
+			elements.splitSyncButton.setAttribute(
+				"aria-pressed",
+				String(frame.splitSyncEnabled === true),
+			);
+			if (
+				languageChanged ||
+				previousFrame.largeMapGuard !== frame.largeMapGuard ||
+				previousFrame.document !== frame.document ||
+				previousFrame.capabilities !== frame.capabilities
+			) {
+				this.updateLargeMapGuard(frame);
+			}
+			if (
+				languageChanged ||
+				previousFrame.presentationHistoryAvailability !==
+					frame.presentationHistoryAvailability ||
+				previousFrame.interactionMode !== frame.interactionMode ||
+				previousFrame.slideshow !== frame.slideshow
+			) {
+				this.updatePresentationHistoryControls(frame);
+			}
+			this.updateAuthoredDeckControls(frame);
+			this.updateAuthoredDeckExport(frame);
+			this.updateSlideshowControls(frame);
+			this.updateSearchIndex(frame);
+		}
 		const state = frame.document;
-		this.updateSearchIndex(frame);
 
 		if (state.status === "idle") {
 			elements.fileName.textContent = this.t("frontend.noActiveFile");
@@ -1510,6 +2712,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				this.t("frontend.status.openMarkdown"),
 			);
 			this.setDocumentActionsEnabled(false);
+			this.updateSlideshowControls(frame);
 			return;
 		}
 
@@ -1523,30 +2726,36 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				}),
 			);
 			this.setDocumentActionsEnabled(false);
+			this.updateSlideshowControls(frame);
 			return;
 		}
 
 		if (state.status === "loading") {
 			this.showBlockingStatus(this.t("frontend.status.loading"));
 			this.setDocumentActionsEnabled(false);
+			this.updateSlideshowControls(frame);
 			return;
 		}
 
 		if (state.status === "error") {
 			this.showBlockingStatus(this.t("frontend.status.parseError"));
 			this.setDocumentActionsEnabled(false);
+			this.updateSlideshowControls(frame);
 			return;
 		}
 
 		elements.rendererContainer.hidden = false;
-		this.setDocumentActionsEnabled(true);
-		elements.undoButton.disabled =
-			!frame.topicCommandAvailability.hasUndoEntry;
-		elements.redoButton.disabled =
-			!frame.topicCommandAvailability.hasRedoEntry;
+		if (!skipChromeUpdates) {
+			this.setDocumentActionsEnabled(true);
+			elements.undoButton.disabled =
+				!frame.topicCommandAvailability.hasUndoEntry;
+			elements.redoButton.disabled =
+				!frame.topicCommandAvailability.hasRedoEntry;
+		}
 
+		let slideshowStep: MindMapSlideshowStep | null = null;
 		try {
-			const focusProjection = projectMindMapFocus(
+			const focusProjection = this.resolveFocusProjection(
 				state.document.root,
 				frame.interaction.focusRootNodeId,
 				frame.interaction.visibleDepthLimit,
@@ -1558,9 +2767,37 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				colorScheme: frame.colorScheme,
 				presentation: frame.presentation,
 				interaction: frame.interaction,
-				topicCommandAvailability:
-					frame.topicCommandAvailability,
+				interactionMode:
+					frame.interactionMode ??
+					(frame.slideshow !== undefined &&
+					isMindMapSlideshowActive(frame.slideshow)
+						? "slideshow"
+						: "edit"),
+					topicCommandAvailability: {
+						...frame.topicCommandAvailability,
+						hasCopiedNodeStyle: this.copiedNodeStyle !== null,
+					},
+					...(frame.editorSyncedNodeId === undefined
+						? {}
+						: { editorSyncedNodeId: frame.editorSyncedNodeId }),
+					...(frame.interactionMode === "slideshow"
+						? {
+								slideshowMotion: this.resolveSlideshowMotionPolicy(
+									frame.presenter?.currentPage?.transition,
+								),
+							}
+						: {}),
+					...(frame.slideshowFocus === undefined
+						? {}
+						: { slideshowFocus: frame.slideshowFocus }),
 			});
+			if (
+				frame.interactionMode === "slideshow" &&
+				frame.slideshow !== undefined &&
+				isMindMapSlideshowActive(frame.slideshow)
+			) {
+				slideshowStep = getMindMapSlideshowCurrentStep(frame.slideshow);
+			}
 		} catch (error: unknown) {
 			this.showBlockingStatus(
 				this.t("frontend.status.renderError"),
@@ -1569,15 +2806,29 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			this.setDocumentActionsEnabled(false);
 			return;
 		}
-
-		if (state.document.rawIsEmpty) {
-			this.showInformationalStatus(this.t("frontend.status.empty"));
-		} else if (!state.document.hasStructuralNodes) {
-			this.showInformationalStatus(
-				this.t("frontend.status.noStructure"),
-			);
+		if (slideshowStep === null) {
+			if (!skipChromeUpdates) {
+				if (state.document.rawIsEmpty) {
+					this.showInformationalStatus(this.t("frontend.status.empty"));
+				} else if (!state.document.hasStructuralNodes) {
+					this.showInformationalStatus(
+						this.t("frontend.status.noStructure"),
+					);
+				} else {
+					this.hideStatus();
+				}
+			}
 		} else {
-			this.hideStatus();
+			this.updateSlideshowControls(frame);
+			if (state.document.rawIsEmpty) {
+				this.showInformationalStatus(this.t("frontend.status.empty"));
+			} else if (!state.document.hasStructuralNodes) {
+				this.showInformationalStatus(
+					this.t("frontend.status.noStructure"),
+				);
+			} else {
+				this.hideStatus();
+			}
 		}
 
 		const previousReady =
@@ -1608,6 +2859,28 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				frame.interaction.focusRootNodeId ||
 			previousFrame?.interaction.visibleDepthLimit !==
 				frame.interaction.visibleDepthLimit;
+		const previousSlideshowStep =
+			previousFrame?.slideshow === undefined
+				? null
+				: getMindMapSlideshowCurrentStep(previousFrame.slideshow);
+			const slideshowStepChanged =
+				slideshowStep !== null &&
+				previousSlideshowStep?.id !== slideshowStep.id;
+			this.applyPresenterPageTransition(frame, slideshowStepChanged);
+
+			if (slideshowStep !== null) {
+				if (
+					slideshowStepChanged ||
+					fileChanged ||
+					layoutChanged ||
+					styleChanged ||
+					globalFontChanged ||
+					focusChanged
+				) {
+					this.applySlideshowCameraTarget(frame);
+				}
+				return;
+			}
 
 		if (frame.interaction.viewport !== null) {
 			this.renderer?.setViewport(frame.interaction.viewport);
@@ -1620,6 +2893,29 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		) {
 			this.renderer?.fitView();
 		}
+	}
+
+	public captureDetachedExportScene(
+		input: MindMapRenderInput,
+		request: MindMapExportCaptureRequest,
+		signal?: AbortSignal,
+		onProgress?: MindMapExportCaptureProgressCallback,
+	): Promise<MindMapExportScene> {
+		const renderer = this.renderer;
+		if (renderer?.captureDetachedExportScene === undefined) {
+			return Promise.reject(
+				new MindMapExportError(
+					"The frontend renderer cannot capture an export scene.",
+					"scene-unavailable",
+				),
+			);
+		}
+		return renderer.captureDetachedExportScene(
+			input,
+			request,
+			signal,
+			onProgress,
+		);
 	}
 
 	public execute(command: MindMapFrontendCommand): boolean {
@@ -1638,7 +2934,23 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			case "fit-view":
 				this.renderer.fitView();
 				return true;
+			case "copy-image":
+				void this.copyMapImageToClipboard();
+				return true;
+			case "open-export":
+				this.handleExportOpen();
+				return this.exportModal !== null;
+			case "toggle-shortcuts-help":
+				this.toggleShortcutsHelp();
+				return true;
+			case "ensure-node-in-viewport":
+				return (
+					this.renderer.ensureNodeInViewportTransient?.(
+						command.nodeId,
+					) ?? false
+				);
 			case "set-view-active":
+				this.viewActive = command.active;
 				this.renderer.setViewActive(command.active);
 				return true;
 			case "focus-node":
@@ -1648,12 +2960,173 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			case "begin-node-edit":
 				return this.renderer.beginNodeEdit(command.nodeId);
 			case "keyboard-gesture":
+				if (this.handleSlideshowKeyboardGesture(command.gesture)) {
+					return true;
+				}
 				return this.renderer.handleKeyboardGesture(
 					command.gesture,
 				);
 			case "restore-viewport":
 				return this.renderer.setViewport(command.viewport);
+			case "recenter-slideshow-camera":
+				if (this.currentFrame === null) {
+					return false;
+				}
+				this.applySlideshowCameraTarget(this.currentFrame);
+				return true;
+			case "update-presenter-timers":
+				return this.updatePresenterTimersDisplay(command.speaker);
 		}
+	}
+
+	private applySlideshowCameraTarget(frame: MindMapFrontendFrame): void {
+		const camera = frame.presenter?.currentPage?.camera ?? null;
+		const motion = this.resolveSlideshowMotionPolicy(
+			frame.presenter?.currentPage?.transition,
+		);
+		const target = frame.slideshowCameraTarget ?? null;
+		if (
+			target !== null &&
+			target.mode === "focus" &&
+			target.nodeIds.length > 0 &&
+			this.renderer?.focusNodesTransient !== undefined
+		) {
+			this.renderer.focusNodesTransient(target.nodeIds, {
+				motion,
+				maxScale: target.maxScale,
+				padding: camera?.padding ?? target.padding,
+				...(camera === null ? {} : { alignment: camera.alignment }),
+			});
+			return;
+		}
+		if (this.renderer?.fitViewTransient !== undefined) {
+			this.renderer.fitViewTransient({
+				motion,
+				...(target === null ? {} : { maxScale: target.maxScale }),
+				...(camera === null
+					? {}
+					: {
+							padding: camera.padding,
+							alignment: camera.alignment,
+					  }),
+			});
+		} else {
+			this.renderer?.fitView();
+		}
+	}
+
+	private updatePresenterTimersDisplay(
+		speaker: MindMapSlideshowSpeakerState,
+	): boolean {
+		const elements = this.elements;
+		if (elements === null) {
+			return false;
+		}
+		if (this.currentFrame?.presenter !== undefined) {
+			this.currentFrame = {
+				...this.currentFrame,
+				presenter: {
+					...this.currentFrame.presenter,
+					speaker,
+				},
+			};
+		}
+		elements.presenterElapsed.textContent = formatPresenterDuration(
+			speaker.timer.elapsedMs,
+		);
+		elements.presenterPageElapsed.textContent = formatPresenterDuration(
+			speaker.timer.pageElapsedMs,
+		);
+		elements.presenterAutoPlayRemaining.textContent = speaker.autoPlay.enabled
+			? formatPresenterDuration(speaker.autoPlay.remainingMs)
+			: this.t("frontend.presenter.autoPlay.off");
+		return true;
+	}
+
+	private handleSlideshowKeyboardGesture(gesture: {
+		readonly key: string;
+		readonly isComposing?: boolean;
+		readonly altKey?: boolean;
+		readonly ctrlKey?: boolean;
+		readonly metaKey?: boolean;
+		readonly shiftKey?: boolean;
+	}): boolean {
+		if (!this.viewActive) {
+			return false;
+		}
+		const slideshow = this.currentFrame?.slideshow;
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		const presenterActive =
+			presenter !== null &&
+			(isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+				presenter.speaker.status === "stale");
+		if (
+			(!presenterActive &&
+				(slideshow === undefined ||
+					(!isMindMapSlideshowActive(slideshow) &&
+						slideshow.status !== "stale"))) ||
+			gesture.isComposing === true
+		) {
+			return false;
+		}
+		// Presentation navigation intentionally uses unmodified keys. Keeping
+		// modifier chords out of this path preserves platform/browser shortcuts;
+		// the view-level scope still consumes registered authoring shortcuts while
+		// playback is read-only.
+		if (
+			gesture.altKey === true ||
+			gesture.ctrlKey === true ||
+			gesture.metaKey === true ||
+			gesture.shiftKey === true
+		) {
+			return false;
+		}
+		if (this.handlePresenterKeyboardShortcut(gesture.key)) {
+			return true;
+		}
+		let action:
+			| "previous"
+			| "next"
+			| "first"
+			| "last"
+			| "exit"
+			| null = null;
+		switch (gesture.key) {
+			case "ArrowRight":
+			case "PageDown":
+			case " ":
+				action = "next";
+				break;
+			case "ArrowLeft":
+			case "PageUp":
+				action = "previous";
+				break;
+			case "Home":
+				action = "first";
+				break;
+			case "End":
+				action = "last";
+				break;
+			case "Escape":
+				action = "exit";
+				break;
+			default:
+				return false;
+		}
+		this.handleSlideshowControl(action);
+		return true;
+	}
+
+	public canStartSlideshow(): boolean {
+		const allowed = this.renderer?.canStartSlideshow?.() ?? true;
+		if (!allowed) {
+			this.showInformationalStatus(
+				this.t("frontend.slideshow.finishGesture"),
+			);
+		}
+		return allowed;
 	}
 
 	public destroy(): void {
@@ -1661,9 +3134,22 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			return;
 		}
 		this.destroyed = true;
+		this.viewActive = false;
 		this.exportAbortController?.abort();
 		this.exportPreviewAbortController?.abort();
+		this.presenterStageResizeObserver?.disconnect();
+		this.presenterStageResizeObserver = null;
+		if (this.presenterPointerFrame !== null) {
+			this.container?.ownerDocument.defaultView?.cancelAnimationFrame(
+				this.presenterPointerFrame,
+			);
+			this.presenterPointerFrame = null;
+		}
+		this.pendingPresenterPointerUpdates.clear();
+		this.cachedFocusProjection = null;
 		this.closeExportModal();
+		this.closeAuthoredDeckExportModal();
+		this.closeShortcutsHelp();
 
 		const elements = this.elements;
 		if (elements !== null) {
@@ -1675,6 +3161,78 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			elements.collapseButton.removeEventListener(
 				"click",
 				this.handleCollapse,
+			);
+			elements.copyImageButton.removeEventListener(
+				"click",
+				this.handleCopyImage,
+			);
+			elements.splitSyncButton.removeEventListener(
+				"click",
+				this.handleSplitSyncToggle,
+			);
+			elements.shortcutsHelpButton.removeEventListener(
+				"click",
+				this.handleShortcutsHelpToggle,
+			);
+			elements.slideshowButton.removeEventListener(
+				"click",
+				this.handleSlideshowStart,
+			);
+			elements.slideshowFirstButton.removeEventListener(
+				"click",
+				this.handleSlideshowFirst,
+			);
+			elements.slideshowPreviousButton.removeEventListener(
+				"click",
+				this.handleSlideshowPrevious,
+			);
+			elements.slideshowNextButton.removeEventListener(
+				"click",
+				this.handleSlideshowNext,
+			);
+			elements.slideshowLastButton.removeEventListener(
+				"click",
+				this.handleSlideshowLast,
+			);
+			elements.slideshowRouteStrategyButton.removeEventListener(
+				"click",
+				this.handleSlideshowRouteStrategy,
+			);
+			elements.slideshowRecenterButton.removeEventListener(
+				"click",
+				this.handleSlideshowRecenter,
+			);
+			elements.slideshowRestartButton.removeEventListener(
+				"click",
+				this.handleSlideshowRestart,
+			);
+			elements.slideshowExitButton.removeEventListener(
+				"click",
+				this.handleSlideshowExit,
+			);
+			elements.presenterControls.removeEventListener(
+				"click",
+				this.handlePresenterControlClick,
+			);
+			elements.presenterOutlineList.removeEventListener(
+				"click",
+				this.handlePresenterOutlineClick,
+			);
+			elements.rendererContainer.removeEventListener(
+				"pointermove",
+				this.handlePresenterPointerMove,
+			);
+			elements.rendererContainer.removeEventListener(
+				"pointerleave",
+				this.handlePresenterPointerLeave,
+			);
+			elements.root.removeEventListener(
+				"keydown",
+				this.handleSlideshowKeyDown,
+			);
+			elements.root.removeEventListener(
+				"keydown",
+				this.handleFrontendKeyDown,
 			);
 			elements.undoButton.removeEventListener("click", this.handleUndo);
 			elements.redoButton.removeEventListener("click", this.handleRedo);
@@ -1821,10 +3379,42 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 					"change",
 					this.handleVisibleDepthChange,
 				);
-				elements.minimapToggle.removeEventListener(
-					"change",
-					this.handleMinimapChange,
-				);
+			elements.minimapToggle.removeEventListener(
+				"change",
+				this.handleMinimapChange,
+			);
+			elements.deckSelector.removeEventListener(
+				"change",
+				this.handleDeckSelectorChange,
+			);
+			elements.deckTitleInput.removeEventListener(
+				"change",
+				this.handleDeckTitleChange,
+			);
+			elements.sidebarPanels.deck.removeEventListener(
+				"click",
+				this.handleDeckClick,
+			);
+			elements.sidebarPanels.deck.removeEventListener(
+				"change",
+				this.handleDeckChange,
+			);
+			elements.deckSlideList.removeEventListener(
+				"dragstart",
+				this.handleDeckSlideDragStart,
+			);
+			elements.deckSlideList.removeEventListener(
+				"dragover",
+				this.handleDeckSlideDragOver,
+			);
+			elements.deckSlideList.removeEventListener(
+				"drop",
+				this.handleDeckSlideDrop,
+			);
+			elements.deckSlideList.removeEventListener(
+				"dragend",
+				this.handleDeckSlideDragEnd,
+			);
 			elements.appearanceSelect.removeEventListener(
 				"change",
 				this.handleAppearance,
@@ -1869,6 +3459,12 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		this.styleEditorDraft = null;
 		this.paletteEditorDraft = null;
 		this.presentationLibraryMutationInFlight = null;
+		this.authoredDeckControlsSignature = null;
+		this.presentationChromeSignature = null;
+		this.nodeAssetsControlsSignature = null;
+		this.navigationControlsSignature = null;
+		this.documentActionsEnabled = false;
+		this.lastCapabilitiesRef = null;
 	}
 
 	private updatePresentationSelects(
@@ -1878,6 +3474,31 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		if (elements === null) {
 			return;
 		}
+
+		this.updateStyleLibraryEditor(frame);
+		this.updatePaletteLibraryEditor(frame);
+		this.updateSelectedFormattingControls(frame);
+
+		const chromeSignature = [
+			this.translator.language,
+			frame.colorScheme,
+			String(this.capabilitiesVersion),
+			String(frame.presentation.revision),
+			frame.presentation.theme.styleId,
+			String(frame.presentation.theme.styleRevision),
+			frame.presentation.theme.paletteId,
+			String(frame.presentation.theme.paletteRevision),
+			frame.presentation.layout.engineId,
+			frame.presentation.layout.orientation,
+			String(frame.presentation.layout.revision),
+			frame.presentation.formatting.fontFamily.id,
+			frame.presentation.formatting.connectorWidth.id,
+			frame.presentation.formatting.connectorProfile.id,
+		].join("\u001e");
+		if (chromeSignature === this.presentationChromeSignature) {
+			return;
+		}
+		this.presentationChromeSignature = chromeSignature;
 
 		const layoutCapability = frame.capabilities.layouts.find(
 			(layout) => layout.engineId === frame.presentation.layout.engineId,
@@ -1914,8 +3535,6 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			frame.colorScheme,
 			this.translator,
 		);
-		this.updateStyleLibraryEditor(frame);
-		this.updatePaletteLibraryEditor(frame);
 		updateToolbarSelect(
 			elements.fontFamilySelect,
 			frame.capabilities.globalFonts.map((font) => ({
@@ -1943,7 +3562,6 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			frame.presentation.formatting.connectorProfile.id,
 			this.t("frontend.format.styleDefault"),
 		);
-		this.updateSelectedFormattingControls(frame);
 		updateLayoutOptionControls(
 			elements.layoutOptionsContainer,
 			layoutCapability?.options ?? [],
@@ -2045,6 +3663,9 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			commonSelectedValue(overrides, (value) => value.textColor),
 			this.translator,
 		);
+		controls.copyStyle.disabled = selectedIds.length === 0;
+		controls.pasteStyle.disabled =
+			selectedIds.length === 0 || this.copiedNodeStyle === null;
 		controls.reset.textContent =
 			selectedIds.length === 1
 				? this.t("frontend.format.resetTopic")
@@ -2058,7 +3679,23 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		if (elements === null) {
 			return;
 		}
-		const selectedIds = [...frame.interaction.selectedNodeIds];
+		const selectedIds = [...frame.interaction.selectedNodeIds].sort();
+		const labelInput = normalizeMindMapDecorationText(
+			elements.nodeAssetLabelInput.value,
+		);
+		const controlsSignature = [
+			this.translator.language,
+			frame.document.status,
+			String(this.capabilitiesVersion),
+			String(frame.presentation.revision),
+			selectedIds.join(","),
+			labelInput,
+		].join("\u001e");
+		if (controlsSignature === this.nodeAssetsControlsSignature) {
+			return;
+		}
+		this.nodeAssetsControlsSignature = controlsSignature;
+
 		const tagAssets = this.getTagAssets(frame);
 		const supportedAssets = frame.capabilities.assets.filter(
 			(asset) =>
@@ -3261,7 +4898,26 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			return;
 		}
 		const ready = frame.document.status === "ready";
+		const controlsSignature = [
+			this.translator.language,
+			frame.document.status,
+			ready ? frame.document.document.sourceRevision : "none",
+			frame.interaction.focusRootNodeId ?? "none",
+			String(frame.interaction.visibleDepthLimit ?? "all"),
+			frame.interaction.primarySelectedNodeId ?? "none",
+			String(frame.interaction.minimapVisible),
+			frame.largeMapGuard?.protection.level ?? "none",
+			String(frame.largeMapGuard?.fullMapConfirmed ?? false),
+		].join("\u001e");
+		if (controlsSignature === this.navigationControlsSignature) {
+			return;
+		}
+		this.navigationControlsSignature = controlsSignature;
+
 		elements.navigationSection.hidden = !ready;
+		for (const button of elements.foldLevelButtons) {
+			button.disabled = !ready;
+		}
 		if (!ready) {
 			elements.focusBreadcrumbs.replaceChildren();
 			elements.focusSelectedButton.disabled = true;
@@ -3272,7 +4928,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		}
 
 		const root = frame.document.document.root;
-		const projection = projectMindMapFocus(
+		const projection = this.resolveFocusProjection(
 			root,
 			frame.interaction.focusRootNodeId,
 			frame.interaction.visibleDepthLimit,
@@ -3403,6 +5059,22 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 							? null
 							: nodeId,
 				});
+			}
+			return;
+		}
+		const foldButton = target.closest<HTMLButtonElement>(
+			"button[data-obmind-fold-level]",
+		);
+		if (foldButton !== null) {
+			const rawLevel = foldButton.dataset.obmindFoldLevel;
+			const level =
+				rawLevel === "all"
+					? 0
+					: rawLevel === "1" || rawLevel === "2" || rawLevel === "3"
+						? Number(rawLevel)
+						: undefined;
+			if (level !== undefined) {
+				this.dispatch({ type: "fold-to-level", level });
 			}
 			return;
 		}
@@ -3798,10 +5470,20 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		if (elements === null) {
 			return;
 		}
+		const wasEnabled = this.documentActionsEnabled;
+		this.documentActionsEnabled = enabled;
+		if (!enabled) {
+			this.nodeAssetsControlsSignature = null;
+			this.navigationControlsSignature = null;
+		}
 
 		elements.fitButton.disabled = !enabled;
 		elements.expandButton.disabled = !enabled;
 		elements.collapseButton.disabled = !enabled;
+		elements.slideshowButton.disabled =
+			!enabled ||
+			(this.currentFrame?.slideshow !== undefined &&
+				isMindMapSlideshowActive(this.currentFrame.slideshow));
 		elements.undoButton.disabled = !enabled;
 		elements.redoButton.disabled = !enabled;
 		elements.largeMapShowAllButton.disabled = !enabled;
@@ -3832,7 +5514,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			)) {
 				control.disabled = true;
 			}
-		} else if (this.currentFrame !== null) {
+		} else if (!wasEnabled && this.currentFrame !== null) {
 			this.updateNodeAssetControls(this.currentFrame);
 			this.updateDecorationControls(this.currentFrame);
 			this.updateNavigationControls(this.currentFrame);
@@ -3842,6 +5524,13 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		)) {
 			control.disabled = !enabled;
 		}
+		if (enabled) {
+			elements.selectedFormattingControls.pasteStyle.disabled =
+				this.copiedNodeStyle === null;
+		}
+		elements.copyImageButton.disabled =
+			!enabled || !this.isExportAvailable();
+		elements.splitSyncButton.disabled = !enabled;
 		for (const button of Array.from(
 			elements.styleGrid.querySelectorAll("button"),
 		)) {
@@ -4174,9 +5863,1636 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		);
 	}
 
+	/**
+	 * Renders the saved-deck surface from a host-owned immutable projection.
+	 * No optimistic local deck mutation occurs here: every edit waits for a
+	 * fresh frame so a stale revision can never silently overwrite another tab.
+	 */
+	private updateAuthoredDeckControls(frame: MindMapFrontendFrame): void {
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		const deckFrame = frame.authoredDecks;
+		const readonly = isAuthoredDeckReadOnly(frame);
+		const ready = frame.document.status === "ready";
+		const enabled = ready && deckFrame !== undefined && !readonly;
+		const decks = deckFrame?.decks ?? [];
+		const deck = findAuthoredDeck(
+			decks,
+			deckFrame?.selectedDeckId ?? null,
+		);
+		const selectedSlide = findAuthoredDeckSlide(
+			deck,
+			deckFrame?.selectedSlideId ?? null,
+		);
+		const selectedNodeIds = [...frame.interaction.selectedNodeIds].sort();
+		const controlsSignature = [
+			this.translator.language,
+			frame.document.status,
+			String(readonly),
+			String(deckFrame?.storeRevision ?? "none"),
+			deckFrame?.selectedDeckId ?? "none",
+			deckFrame?.selectedSlideId ?? "none",
+			String(deckFrame?.history.hasUndoEntry ?? false),
+			String(deckFrame?.history.hasRedoEntry ?? false),
+			selectedNodeIds.join("\u001f"),
+			String(
+				deck === null
+					? false
+					: hasMindMapAuthoredDeckExportCapability(frame, deck),
+			),
+		].join("\u001e");
+		if (controlsSignature === this.authoredDeckControlsSignature) {
+			return;
+		}
+		this.authoredDeckControlsSignature = controlsSignature;
+
+		elements.sidebarPanels.deck.classList.toggle(
+			"obmind-deck-unavailable-panel",
+			deckFrame === undefined,
+		);
+		elements.deckUnavailable.hidden = deckFrame !== undefined;
+		updateToolbarSelect(
+			elements.deckSelector,
+			decks.map((candidate) => ({
+				value: candidate.id,
+				label: candidate.title || this.t("frontend.deck.untitled"),
+			})),
+			deck?.id ?? "",
+			this.t("frontend.deck.untitled"),
+		);
+		elements.deckSelector.disabled = !enabled || decks.length === 0;
+		elements.deckTitleInput.value = deck?.title ?? "";
+		elements.deckTitleInput.disabled = !enabled || deck === null;
+		elements.deckCreateButton.disabled = !enabled;
+		elements.deckDeleteButton.disabled = !enabled || deck === null;
+		elements.deckUndoButton.disabled =
+			!enabled || deck === null || deckFrame?.history.hasUndoEntry !== true;
+		elements.deckRedoButton.disabled =
+			!enabled || deck === null || deckFrame?.history.hasRedoEntry !== true;
+		elements.deckAutoTopicsButton.disabled = !enabled || deck === null;
+		elements.deckAutoBranchesButton.disabled = !enabled || deck === null;
+		elements.deckAddOverviewButton.disabled = !enabled || deck === null;
+		elements.deckAddTopicButton.disabled =
+			!enabled || deck === null || selectedNodeIds.length === 0;
+		elements.deckAddBranchButton.disabled =
+			!enabled || deck === null || selectedNodeIds.length === 0;
+		elements.deckAddSelectionButton.disabled =
+			!enabled || deck === null || selectedNodeIds.length === 0;
+			elements.deckExportButton.disabled =
+				!enabled ||
+				deck === null ||
+				!hasMindMapAuthoredDeckExportCapability(frame, deck);
+
+		renderAuthoredDeckSlideList(
+			elements.deckSlideList,
+			deck,
+			selectedSlide?.id ?? null,
+			enabled,
+			this.translator,
+			this.renderIcon,
+		);
+		renderAuthoredDeckEditor(
+			elements.deckEditor,
+			selectedSlide,
+			enabled,
+			this.translator,
+		);
+		updateAuthoredDeckSettings(
+			elements.deckSettings,
+			deck,
+			enabled,
+			this.translator,
+		);
+	}
+
+	/**
+	 * Keeps the optional saved-deck export dialog driven by host progress. The
+	 * dialog never captures a scene or downloads bytes itself; this boundary is
+	 * deliberately small so a future frontend can replace it without changing
+	 * the deck/export host protocol.
+	 */
+	private updateAuthoredDeckExport(frame: MindMapFrontendFrame): void {
+		const modal = this.authoredDeckExportModal;
+		if (modal === null) {
+			return;
+		}
+		const deckId = frame.authoredDecks?.selectedDeckId ?? null;
+		const exportFrame = frame.authoredDeckExport;
+		if (
+			frame.document.status !== "ready" ||
+			deckId !== modal.deckId ||
+			exportFrame === undefined
+		) {
+			if (modal.isBusy() && deckId === modal.deckId) {
+				this.dispatch({
+					type: "cancel-authored-deck-export",
+					deckId: modal.deckId,
+				});
+			}
+			this.closeAuthoredDeckExportModal();
+			return;
+		}
+		modal.update(exportFrame);
+	}
+
+	private openAuthoredDeckExportModal(
+		deck: MindMapAuthoredDeck,
+	): void {
+		const frame = this.currentFrame;
+		const elements = this.elements;
+		const exportFrame = frame?.authoredDeckExport;
+		if (
+			frame?.document.status !== "ready" ||
+			elements === null ||
+			exportFrame === undefined ||
+			!hasMindMapAuthoredDeckExportCapability(frame)
+		) {
+			return;
+		}
+		if (this.authoredDeckExportModal !== null) {
+			this.authoredDeckExportModal.focus();
+			return;
+		}
+		let modal: BasicMindMapDeckExportModal;
+		modal = new BasicMindMapDeckExportModal({
+			container: elements.root,
+			language: this.translator.language,
+			deckId: deck.id,
+			defaultFileName: deck.title,
+			capabilities: exportFrame.capabilities,
+			progress: exportFrame.progress,
+			onRequest: (request) => {
+				this.dispatch({
+					type: "request-authored-deck-export",
+					deckId: request.deckId,
+					format: request.format,
+					fileName: request.fileName,
+					framesPerSecond: request.framesPerSecond,
+				});
+			},
+			onRequestClose: () => {
+				if (modal.isBusy()) {
+					this.dispatch({
+						type: "cancel-authored-deck-export",
+						deckId: modal.deckId,
+					});
+				}
+				this.closeAuthoredDeckExportModal();
+			},
+		});
+		this.authoredDeckExportModal = modal;
+		modal.mount();
+		modal.update(exportFrame);
+	}
+
+	private closeAuthoredDeckExportModal(): void {
+		const modal = this.authoredDeckExportModal;
+		this.authoredDeckExportModal = null;
+		modal?.destroy();
+	}
+
+	private getAuthoredDeckAuthoringContext(): {
+		readonly frame: MindMapFrontendFrame;
+		readonly deck: MindMapAuthoredDeck;
+		readonly expectedStoreRevision: number;
+	} | null {
+		const frame = this.currentFrame;
+		if (
+			frame?.document.status !== "ready" ||
+			frame.authoredDecks === undefined ||
+			isAuthoredDeckReadOnly(frame)
+		) {
+			return null;
+		}
+		const deck = findAuthoredDeck(
+			frame.authoredDecks.decks,
+			frame.authoredDecks.selectedDeckId,
+		);
+		return deck === null
+			? null
+			: {
+					frame,
+					deck,
+					expectedStoreRevision: frame.authoredDecks.storeRevision,
+				};
+	}
+
+	private readonly handleDeckSelectorChange = (): void => {
+		const frame = this.currentFrame;
+		const deckId = this.elements?.deckSelector.value;
+		if (
+			frame?.authoredDecks === undefined ||
+			frame.document.status !== "ready" ||
+			deckId === undefined ||
+			isAuthoredDeckReadOnly(frame)
+		) {
+			return;
+		}
+		this.dispatch({
+			type: "select-authored-deck",
+			deckId: deckId || null,
+		});
+	};
+
+	private readonly handleDeckTitleChange = (): void => {
+		const context = this.getAuthoredDeckAuthoringContext();
+		const title = this.elements?.deckTitleInput.value;
+		if (context === null || title === undefined || title === context.deck.title) {
+			return;
+		}
+		this.dispatch({
+			type: "rename-authored-deck",
+			expectedStoreRevision: context.expectedStoreRevision,
+			deckId: context.deck.id,
+			expectedDeckRevision: context.deck.revision,
+			title,
+		});
+	};
+
+	private readonly handleDeckClick = (event: MouseEvent): void => {
+		const target = event.target;
+		if (!(target instanceof Element)) {
+			return;
+		}
+		const action = target.closest<HTMLElement>("[data-obmind-deck-action]")
+			?.dataset.obmindDeckAction;
+		if (action === undefined) {
+			return;
+		}
+		const frame = this.currentFrame;
+		if (
+			frame?.document.status !== "ready" ||
+			frame.authoredDecks === undefined ||
+			isAuthoredDeckReadOnly(frame)
+		) {
+			return;
+		}
+		const deck = findAuthoredDeck(
+			frame.authoredDecks.decks,
+			frame.authoredDecks.selectedDeckId,
+		);
+		const expectedStoreRevision = frame.authoredDecks.storeRevision;
+		if (action === "create") {
+			this.dispatch({
+				type: "create-authored-deck",
+				expectedStoreRevision,
+				title: this.t("frontend.deck.untitled"),
+			});
+			return;
+		}
+		if (deck === null) {
+			return;
+		}
+		const slideId = target.closest<HTMLElement>("[data-obmind-deck-slide-id]")
+			?.dataset.obmindDeckSlideId;
+		const slide =
+			slideId === undefined ? null : findAuthoredDeckSlide(deck, slideId);
+		switch (action) {
+			case "delete":
+				this.dispatch({
+					type: "delete-authored-deck",
+					expectedStoreRevision,
+					deckId: deck.id,
+					expectedDeckRevision: deck.revision,
+				});
+				return;
+			case "export":
+				this.openAuthoredDeckExportModal(deck);
+				return;
+			case "undo":
+				this.dispatch({
+					type: "authored-deck-history",
+					expectedStoreRevision,
+					deckId: deck.id,
+					direction: "undo",
+				});
+				return;
+			case "redo":
+				this.dispatch({
+					type: "authored-deck-history",
+					expectedStoreRevision,
+					deckId: deck.id,
+					direction: "redo",
+				});
+				return;
+			case "generate-topics":
+			case "generate-branches":
+				this.dispatch({
+					type: "generate-authored-deck-slides",
+					expectedStoreRevision,
+					deckId: deck.id,
+					expectedDeckRevision: deck.revision,
+					kind: action === "generate-topics" ? "topic" : "branch",
+				});
+				return;
+			case "add-overview":
+				this.dispatch({
+					type: "add-authored-deck-slide",
+					expectedStoreRevision,
+					deckId: deck.id,
+					expectedDeckRevision: deck.revision,
+					kind: "overview",
+					targetNodeIds: [],
+				});
+				return;
+			case "add-topic":
+			case "add-branch":
+			case "add-selection": {
+				const targetNodeIds = [...frame.interaction.selectedNodeIds].sort();
+				if (targetNodeIds.length === 0) {
+					this.showInformationalStatus(
+						this.t("frontend.deck.selectionRequired"),
+					);
+					return;
+				}
+				this.dispatch({
+					type: "add-authored-deck-slide",
+					expectedStoreRevision,
+					deckId: deck.id,
+					expectedDeckRevision: deck.revision,
+					kind:
+						action === "add-topic"
+							? "topic"
+							: action === "add-branch"
+								? "branch"
+								: "selection",
+					targetNodeIds,
+				});
+				return;
+			}
+			case "select-slide":
+				if (slide !== null) {
+					this.dispatch({
+						type: "select-authored-deck-slide",
+						deckId: deck.id,
+						slideId: slide.id,
+					});
+				}
+				return;
+			case "play":
+				if (slide !== null) {
+					this.dispatch({
+						type: "play-authored-deck-slide",
+						deckId: deck.id,
+						slideId: slide.id,
+					});
+				}
+				return;
+			case "duplicate":
+				if (slide !== null) {
+					this.dispatch({
+						type: "duplicate-authored-deck-slide",
+						expectedStoreRevision,
+						deckId: deck.id,
+						slideId: slide.id,
+						expectedDeckRevision: deck.revision,
+						expectedSlideRevision: slide.revision,
+					});
+				}
+				return;
+			case "move-up":
+			case "move-down":
+				if (slide !== null) {
+					const slideIndex = deck.slides.findIndex(
+						(candidate) => candidate.id === slide.id,
+					);
+					const destinationIndex =
+						action === "move-up" ? slideIndex - 1 : slideIndex + 1;
+					if (
+						slideIndex >= 0 &&
+						destinationIndex >= 0 &&
+						destinationIndex < deck.slides.length
+					) {
+						this.dispatch({
+							type: "reorder-authored-deck-slide",
+							expectedStoreRevision,
+							deckId: deck.id,
+							slideId: slide.id,
+							expectedDeckRevision: deck.revision,
+							destinationIndex,
+						});
+					}
+				}
+				return;
+			case "delete-slide":
+				if (slide !== null) {
+					this.dispatch({
+						type: "delete-authored-deck-slide",
+						expectedStoreRevision,
+						deckId: deck.id,
+						slideId: slide.id,
+						expectedDeckRevision: deck.revision,
+						expectedSlideRevision: slide.revision,
+					});
+				}
+				return;
+			default:
+				return;
+		}
+	};
+
+	private readonly handleDeckChange = (event: Event): void => {
+		const target = event.target;
+		if (!(target instanceof HTMLInputElement) &&
+			!(target instanceof HTMLSelectElement) &&
+			!(target instanceof HTMLTextAreaElement)) {
+			return;
+		}
+		if (
+			target.dataset.obmindDeckSelector === "true" ||
+			target.dataset.obmindDeckTitle === "true"
+		) {
+			return;
+		}
+		const context = this.getAuthoredDeckAuthoringContext();
+		if (context === null) {
+			return;
+		}
+		const setting = target.dataset.obmindDeckSetting;
+		if (setting !== undefined) {
+			const patch = getAuthoredDeckSettingsPatch(setting, target.value);
+			if (patch !== null) {
+				this.dispatch({
+					type: "update-authored-deck-settings",
+					expectedStoreRevision: context.expectedStoreRevision,
+					deckId: context.deck.id,
+					expectedDeckRevision: context.deck.revision,
+					patch,
+				});
+			}
+			return;
+		}
+		const field = target.dataset.obmindDeckSlideField;
+		if (field === undefined) {
+			return;
+		}
+		const slideId = target.closest<HTMLElement>("[data-obmind-deck-slide-id]")
+			?.dataset.obmindDeckSlideId;
+		const slide =
+			slideId === undefined
+				? null
+				: findAuthoredDeckSlide(context.deck, slideId);
+		if (slide === null) {
+			return;
+		}
+		const patch = this.createAuthoredDeckSlidePatch(field, target, slide);
+		if (patch === null) {
+			return;
+		}
+		this.dispatch({
+			type: "update-authored-deck-slide",
+			expectedStoreRevision: context.expectedStoreRevision,
+			deckId: context.deck.id,
+			slideId: slide.id,
+			expectedDeckRevision: context.deck.revision,
+			expectedSlideRevision: slide.revision,
+			patch,
+		});
+	};
+
+	private createAuthoredDeckSlidePatch(
+		field: string,
+		target: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+		slide: MindMapAuthoredDeckSlide,
+	): MindMapAuthoredDeckSlidePatch | null {
+		switch (field) {
+			case "title":
+				return target.value === slide.title ? null : { title: target.value };
+			case "notes":
+				return target.value === slide.notes ? null : { notes: target.value };
+			case "kind": {
+				if (!isAuthoredDeckSlideKind(target.value) || target.value === slide.kind) {
+					return null;
+				}
+				const targetNodeIds = getAuthoredDeckSlideTargetNodeIds(
+					target.value,
+					slide,
+					this.currentFrame,
+				);
+				if (target.value !== "overview" && targetNodeIds.length === 0) {
+					this.showInformationalStatus(
+						this.t("frontend.deck.selectionRequired"),
+					);
+					return null;
+				}
+				return { kind: target.value, targetNodeIds };
+			}
+			case "visible-depth": {
+				const visibleDepth = parseAuthoredDeckNullableInteger(target.value);
+				return visibleDepth === null && target.value.trim() !== ""
+					? null
+					: visibleDepth === slide.visibleDepth
+						? null
+						: { visibleDepth };
+			}
+			case "ancestor-context": {
+				const ancestorContextDepth = parseAuthoredDeckNonNegativeInteger(
+					target.value,
+				);
+				return ancestorContextDepth === null ||
+					ancestorContextDepth === slide.ancestorContextDepth
+					? null
+					: { ancestorContextDepth };
+			}
+			case "reveal-mode":
+			case "reveal-initial-depth":
+			case "reveal-step": {
+				const reveal = readAuthoredDeckRevealDraft(
+					this.elements?.deckEditor ?? null,
+					slide,
+				);
+				return reveal === null || authoredDeckRevealEquals(reveal, slide.progressiveReveal)
+					? null
+					: { progressiveReveal: reveal };
+			}
+			case "camera-padding": {
+				const padding = parseAuthoredDeckNonNegativeNumber(target.value);
+				return padding === null || padding === slide.camera.padding
+					? null
+					: { camera: { ...slide.camera, padding } };
+			}
+			case "camera-alignment": {
+				if (!isAuthoredDeckCameraAlignment(target.value)) {
+					return null;
+				}
+				return target.value === slide.camera.alignment
+					? null
+					: { camera: { ...slide.camera, alignment: target.value } };
+			}
+			case "duration": {
+				const durationMs = parseAuthoredDeckDurationMs(target.value);
+				return durationMs === undefined || durationMs === slide.durationMs
+					? null
+					: { durationMs };
+			}
+			default:
+				return null;
+		}
+	}
+
+	private readonly handleDeckSlideDragStart = (event: DragEvent): void => {
+		const target = event.target;
+		if (!(target instanceof Element)) {
+			return;
+		}
+		const context = this.getAuthoredDeckAuthoringContext();
+		const slideId = target.closest<HTMLElement>("[data-obmind-deck-slide-id]")
+			?.dataset.obmindDeckSlideId;
+		const slide =
+			context === null || slideId === undefined
+				? null
+				: findAuthoredDeckSlide(context.deck, slideId);
+		if (context === null || slide === null) {
+			event.preventDefault();
+			return;
+		}
+	this.activeDeckSlideDrag = {
+		deckId: context.deck.id,
+		slideId: slide.id,
+		expectedStoreRevision: context.expectedStoreRevision,
+		expectedDeckRevision: context.deck.revision,
+	};
+	const dataTransfer = event.dataTransfer;
+	if (dataTransfer !== null && dataTransfer !== undefined) {
+		dataTransfer.setData("text/plain", slide.id);
+		dataTransfer.effectAllowed = "move";
+	}
+		target.closest<HTMLElement>("[data-obmind-deck-slide-id]")?.classList.add(
+			"obmind-deck-slide-dragging",
+		);
+	};
+
+	private readonly handleDeckSlideDragOver = (event: DragEvent): void => {
+		const active = this.activeDeckSlideDrag;
+		const target = event.target;
+		if (active === null || !(target instanceof Element)) {
+			return;
+		}
+		const card = target.closest<HTMLElement>("[data-obmind-deck-slide-id]");
+		if (
+			card === null ||
+			card.dataset.obmindDeckId !== active.deckId ||
+			card.dataset.obmindDeckSlideId === active.slideId
+		) {
+			return;
+		}
+		event.preventDefault();
+		event.dataTransfer?.setData("text/plain", active.slideId);
+		this.elements?.deckSlideList
+			.querySelectorAll(".obmind-deck-slide-drop-target")
+			.forEach((element) => element.classList.remove("obmind-deck-slide-drop-target"));
+		card.classList.add("obmind-deck-slide-drop-target");
+	};
+
+	private readonly handleDeckSlideDrop = (event: DragEvent): void => {
+		const active = this.activeDeckSlideDrag;
+		const target = event.target;
+		if (active === null || !(target instanceof Element)) {
+			return;
+		}
+		const context = this.getAuthoredDeckAuthoringContext();
+		const destinationSlideId = target.closest<HTMLElement>(
+			"[data-obmind-deck-slide-id]",
+		)?.dataset.obmindDeckSlideId;
+		if (
+			context === null ||
+			context.deck.id !== active.deckId ||
+			destinationSlideId === undefined
+		) {
+			return;
+		}
+		const destinationIndex = getAuthoredDeckDropDestinationIndex(
+			context.deck.slides,
+			active.slideId,
+			destinationSlideId,
+		);
+		if (destinationIndex === null) {
+			return;
+		}
+		event.preventDefault();
+		this.dispatch({
+			type: "reorder-authored-deck-slide",
+			expectedStoreRevision: active.expectedStoreRevision,
+			deckId: context.deck.id,
+			slideId: active.slideId,
+			expectedDeckRevision: active.expectedDeckRevision,
+			destinationIndex,
+		});
+		this.clearDeckSlideDragState();
+	};
+
+	private readonly handleDeckSlideDragEnd = (): void => {
+		this.clearDeckSlideDragState();
+	};
+
+	private clearDeckSlideDragState(): void {
+		this.activeDeckSlideDrag = null;
+		this.elements?.deckSlideList
+			.querySelectorAll(
+				".obmind-deck-slide-dragging, .obmind-deck-slide-drop-target",
+			)
+			.forEach((element) => {
+				element.classList.remove(
+					"obmind-deck-slide-dragging",
+					"obmind-deck-slide-drop-target",
+				);
+			});
+	}
+
+	/**
+	 * Keeps the temporary presentation chrome independent from the normal
+	 * toolbar. The host owns the route/session; this layer only reflects its
+	 * immutable state and emits semantic controls.
+	 */
+	private updateSlideshowControls(frame: MindMapFrontendFrame): void {
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		const slideshow = frame.slideshow;
+		const presenter = getVisibleMindMapSlideshowPresenter(frame.presenter);
+		const speaker = presenter?.speaker;
+		const status = speaker?.status ?? slideshow?.status ?? "inactive";
+		const visible = status !== "inactive";
+		const active =
+			speaker !== undefined
+				? isMindMapSlideshowSpeakerActive(speaker)
+				: slideshow !== undefined && isMindMapSlideshowActive(slideshow);
+		const stale = status === "stale";
+		const ready = frame.document.status === "ready";
+		const progress =
+			speaker?.plan !== null && speaker?.plan !== undefined
+				? {
+						current: Math.min(
+							speaker.currentStepIndex + 1,
+							speaker.plan.steps.length,
+						),
+						total: speaker.plan.steps.length,
+					}
+				: slideshow === undefined
+					? { current: 0, total: 0 }
+					: getMindMapSlideshowProgress(slideshow);
+
+		elements.root.classList.toggle("obmind-slideshow-active", active);
+		elements.root.classList.toggle("obmind-slideshow-stale", stale);
+		elements.root.classList.toggle(
+			"obmind-presenter-active",
+			presenter !== undefined && active,
+		);
+		elements.root.classList.toggle(
+			"obmind-presenter-fullscreen",
+			presenter?.fullscreen === true,
+		);
+		elements.presentationDock.hidden = !visible;
+		elements.slideshowControls.hidden = !visible;
+		elements.slideshowButton.disabled =
+			!ready || (active && status !== "finished") || stale;
+		// During a temporary presentation the dedicated navigation controls are
+		// the only available chrome. Keeping the regular top bar inert avoids
+		// an invisible fullscreen toolbar (or its Fit action) in the tab order.
+		// An export dialog owns the same two attributes while it is open, so a
+		// progress frame must not accidentally re-expose that modal's background.
+		if (this.exportModal === null && this.authoredDeckExportModal === null) {
+			elements.topbar.inert = active || stale;
+			elements.topbar.setAttribute("aria-hidden", String(active || stale));
+		}
+		// The sidebar's open state is part of the tab chrome captured before a
+		// temporary presentation. Keep it stable throughout playback so exiting
+		// returns to precisely the same chrome state without persisting anything.
+		elements.sidebarToggle.disabled = active || stale;
+		elements.slideshowProgress.textContent =
+			progress.total > 0
+				? this.t("frontend.slideshow.progress", {
+						current: progress.current,
+						total: progress.total,
+				  })
+				: "";
+		elements.slideshowProgress.setAttribute(
+			"aria-label",
+			this.t("frontend.slideshow.progressAria", {
+				current: progress.current,
+				total: progress.total,
+			}),
+		);
+		elements.slideshowStatus.hidden = !stale;
+		if (stale) {
+			elements.slideshowStatus.textContent = this.t(
+				"frontend.slideshow.stale",
+			);
+		} else {
+			elements.slideshowStatus.textContent = "";
+		}
+
+		const canNavigate = active && !stale && progress.total > 0;
+		const sidebarOpen = elements.root.classList.contains(
+			"obmind-sidebar-open",
+		);
+		// `pointer-events: none` alone does not remove controls from the tab
+		// sequence. Keep an already-open sidebar inert throughout the read-only
+		// route, then restore its prior open-state accessibility on exit.
+		elements.sidebar.inert = !sidebarOpen || active || stale;
+		elements.sidebar.setAttribute(
+			"aria-hidden",
+			String(!sidebarOpen || active || stale),
+		);
+		elements.slideshowFirstButton.disabled =
+			!canNavigate || progress.current <= 1;
+		elements.slideshowPreviousButton.disabled =
+			!canNavigate || progress.current <= 1;
+		elements.slideshowNextButton.disabled =
+			!canNavigate || progress.current >= progress.total;
+		elements.slideshowLastButton.disabled =
+			!canNavigate || progress.current >= progress.total;
+		const quickStrategy = presenter?.quickRouteStrategy ?? null;
+		elements.slideshowRouteStrategyButton.hidden =
+			!canNavigate || quickStrategy === null;
+		if (quickStrategy !== null) {
+			const isProgressive = quickStrategy === "progressive-build";
+			const strategyIcon = isProgressive ? "layers" : "git-branch";
+			const strategyLabelKey = isProgressive
+				? "frontend.slideshow.routeStrategy.progressiveBuild"
+				: "frontend.slideshow.routeStrategy.branchTour";
+			if (
+				elements.slideshowRouteStrategyButton.dataset.obmindIconId !==
+				strategyIcon
+			) {
+				elements.slideshowRouteStrategyButton.replaceChildren();
+				this.renderIcon(
+					elements.slideshowRouteStrategyButton,
+					strategyIcon,
+				);
+				elements.slideshowRouteStrategyButton.dataset.obmindIconId =
+					strategyIcon;
+			}
+			elements.slideshowRouteStrategyButton.setAttribute(
+				"aria-pressed",
+				String(isProgressive),
+			);
+			elements.slideshowRouteStrategyButton.classList.toggle(
+				"obmind-slideshow-strategy-active",
+				isProgressive,
+			);
+			setLocalizedButtonLabel(
+				elements.slideshowRouteStrategyButton,
+				strategyLabelKey,
+				this.translator,
+			);
+		}
+		elements.slideshowRecenterButton.hidden = !active || stale;
+		elements.slideshowRecenterButton.disabled = !canNavigate;
+		elements.slideshowRestartButton.hidden =
+			!stale && status !== "finished";
+		elements.slideshowRestartButton.disabled = !ready;
+		elements.slideshowExitButton.disabled =
+			!visible;
+		this.updateSlideshowBreadcrumb(
+			active && !stale
+				? (presenter?.breadcrumbs ??
+					resolveSlideshowStepBreadcrumbTitles(
+						frame,
+						slideshow === undefined
+							? null
+							: getMindMapSlideshowCurrentStep(slideshow),
+					))
+				: [],
+		);
+		elements.searchInput.disabled = !ready || active || stale;
+		if (active || stale) {
+			this.searchResultsOpen = false;
+			this.renderSearchResults();
+			this.closeShortcutsHelp();
+		}
+
+		// Presentation is deliberately read-only. Canvas navigation remains the
+		// renderer's responsibility, while authoring controls are unavailable.
+		elements.expandButton.disabled =
+			!ready || active || stale;
+		elements.collapseButton.disabled =
+			!ready || active || stale;
+		elements.copyImageButton.disabled =
+			!ready || active || stale || !this.isExportAvailable();
+		elements.splitSyncButton.disabled =
+			!ready || active || stale;
+		elements.fitButton.disabled = !ready || active || stale;
+		elements.undoButton.disabled =
+			!ready || active || stale || !frame.topicCommandAvailability.hasUndoEntry;
+		elements.redoButton.disabled =
+			!ready || active || stale || !frame.topicCommandAvailability.hasRedoEntry;
+		elements.presentationUndoButton.disabled =
+			!ready || active || stale || frame.presentationHistoryAvailability?.hasUndoEntry !== true;
+		elements.presentationRedoButton.disabled =
+			!ready || active || stale || frame.presentationHistoryAvailability?.hasRedoEntry !== true;
+		elements.exportButton.disabled =
+			!ready || active || stale || !this.isExportAvailable();
+		this.updatePresenterControls(frame, presenter, progress);
+	}
+
+	/**
+	 * Renders the optional full presenter surface. All controls are semantic:
+	 * fullscreen, speaker timers, pointers, and panel selection are supplied by
+	 * the next host frame rather than treated as mutable DOM state here.
+	 */
+	private updatePresenterControls(
+		frame: MindMapFrontendFrame,
+		presenter: MindMapSlideshowPresenterFrame | null,
+		progress: { readonly current: number; readonly total: number },
+	): void {
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		const speaker = presenter?.speaker;
+		const visible = presenter !== null && speaker !== undefined;
+		const active = speaker !== undefined && isMindMapSlideshowSpeakerActive(speaker);
+		const stale = speaker?.status === "stale";
+		this.updatePresenterStage(presenter);
+		elements.presenterControls.hidden = !visible;
+		elements.presenterOverlay.hidden = !visible;
+		if (!visible || speaker === undefined || presenter === null) {
+			elements.presenterSpeakerPanel.hidden = true;
+			elements.presenterOutlinePanel.hidden = true;
+			elements.presenterHelpPanel.hidden = true;
+			elements.presenterBlackout.hidden = true;
+			elements.presenterSpotlight.hidden = true;
+			elements.presenterLaserPointer.hidden = true;
+			elements.presenterOutlineList.replaceChildren();
+			return;
+		}
+
+		const canControl = active && !stale;
+		const canNavigate = canControl && progress.total > 0;
+		const paused = speaker.status === "paused";
+		const finished = speaker.status === "finished";
+		const autoPlaying = speaker.autoPlay.enabled;
+		const spotlightEnabled = speaker.spotlight.enabled;
+		const laserEnabled = speaker.laserPointer.enabled;
+		const panel = presenter.panel;
+		elements.presenterPauseButton.dataset.obmindPresenterControl = paused
+			? "resume"
+			: "pause";
+
+		elements.presenterControls.setAttribute(
+			"aria-hidden",
+			String(!visible),
+		);
+		setPresenterButtonState(
+			elements.presenterPauseButton,
+			paused ? "play" : "pause",
+			paused ? "frontend.presenter.resume" : "frontend.presenter.pause",
+			this.renderIcon,
+			this.translator,
+			!canControl || finished,
+			paused,
+		);
+		setPresenterButtonState(
+			elements.presenterAutoPlayButton,
+			"timer",
+			autoPlaying
+				? "frontend.presenter.autoPlay.disable"
+				: "frontend.presenter.autoPlay.enable",
+			this.renderIcon,
+			this.translator,
+			!canControl,
+			autoPlaying,
+		);
+		setPresenterButtonState(
+			elements.presenterFullscreenButton,
+			presenter.fullscreen ? "minimize" : "maximize",
+			presenter.fullscreen
+				? "frontend.presenter.fullscreen.exit"
+				: "frontend.presenter.fullscreen.enter",
+			this.renderIcon,
+			this.translator,
+			!canControl,
+			presenter.fullscreen,
+		);
+		setPresenterButtonState(
+			elements.presenterBlackoutButton,
+			"eye-off",
+			"frontend.presenter.blackout",
+			this.renderIcon,
+			this.translator,
+			!canControl,
+			speaker.blackout,
+		);
+		setPresenterButtonState(
+			elements.presenterSpotlightButton,
+			"crosshair",
+			"frontend.presenter.spotlight",
+			this.renderIcon,
+			this.translator,
+			!canControl,
+			spotlightEnabled,
+		);
+		setPresenterButtonState(
+			elements.presenterLaserPointerButton,
+			"pointer",
+			"frontend.presenter.laserPointer",
+			this.renderIcon,
+			this.translator,
+			!canControl,
+			laserEnabled,
+		);
+		const hasCurrentNotes =
+			presenter.hasCurrentPageNotes ??
+			(presenter.currentPage?.notes.trim().length ?? 0) > 0;
+		elements.presenterSpeakerButton.classList.toggle(
+			"obmind-presenter-has-notes",
+			hasCurrentNotes && panel !== "speaker",
+		);
+		setPresenterButtonState(
+			elements.presenterSpeakerButton,
+			"panel-right",
+			"frontend.presenter.speaker",
+			this.renderIcon,
+			this.translator,
+			!canControl,
+			panel === "speaker",
+		);
+		setPresenterButtonState(
+			elements.presenterOutlineButton,
+			"list",
+			"frontend.presenter.outline",
+			this.renderIcon,
+			this.translator,
+			!canControl,
+			panel === "outline",
+		);
+		setPresenterButtonState(
+			elements.presenterHelpButton,
+			"help-circle",
+			"frontend.presenter.help",
+			this.renderIcon,
+			this.translator,
+			!canControl,
+			panel === "help",
+		);
+
+		elements.presenterSpeakerPanel.hidden = panel !== "speaker";
+		elements.presenterOutlinePanel.hidden = panel !== "outline";
+		elements.presenterHelpPanel.hidden = panel !== "help";
+		setPresenterPageContent(
+			elements.presenterCurrentTitle,
+			elements.presenterCurrentNotes,
+			presenter.currentPage,
+			this.translator,
+		);
+		setPresenterPageContent(
+			elements.presenterNextTitle,
+			elements.presenterNextNotes,
+			presenter.nextPage,
+			this.translator,
+		);
+		elements.presenterElapsed.textContent = formatPresenterDuration(
+			speaker.timer.elapsedMs,
+		);
+		elements.presenterPageElapsed.textContent = formatPresenterDuration(
+			speaker.timer.pageElapsedMs,
+		);
+		elements.presenterAutoPlayRemaining.textContent = autoPlaying
+			? formatPresenterDuration(speaker.autoPlay.remainingMs)
+			: this.t("frontend.presenter.autoPlay.off");
+		this.updatePresenterOutline(presenter, canNavigate);
+
+		elements.presenterBlackout.hidden = !speaker.blackout;
+		elements.presenterSpotlight.hidden =
+			!spotlightEnabled || presenter.visuals.spotlightCenter === null;
+		elements.presenterLaserPointer.hidden =
+			!laserEnabled || presenter.visuals.laserPointerPosition === null;
+		applyPresenterVisualPosition(
+			elements.presenterSpotlight,
+			presenter.visuals.spotlightCenter,
+			presenter.visuals.spotlightRadiusPx,
+		);
+		applyPresenterVisualPosition(
+			elements.presenterLaserPointer,
+			presenter.visuals.laserPointerPosition,
+			0,
+		);
+	}
+
+	private updatePresenterStage(
+		presenter: MindMapSlideshowPresenterFrame | null,
+	): boolean {
+		const elements = this.elements;
+		if (elements === null) {
+			return false;
+		}
+		const aspectRatio = presenter?.stage?.aspectRatio ?? "auto";
+		const chromeTheme = presenter?.stage?.chromeTheme ?? "auto";
+		const fixed = presenter !== null && aspectRatio !== "auto";
+		elements.root.classList.toggle("obmind-presenter-fixed-stage", fixed);
+		if (presenter === null) {
+			delete elements.root.dataset.obmindPresenterAspectRatio;
+			delete elements.root.dataset.obmindPresenterChrome;
+		} else {
+			elements.root.dataset.obmindPresenterAspectRatio = aspectRatio;
+			elements.root.dataset.obmindPresenterChrome = chromeTheme;
+		}
+
+		const canvas = elements.rendererContainer;
+		const stageOverlay = elements.presenterStageOverlay;
+		const previousGeometry = [
+			canvas.style.inset,
+			canvas.style.width,
+			canvas.style.height,
+		].join("|");
+		const ratio = resolvePresenterStageAspectRatio(aspectRatio);
+		const body = canvas.parentElement;
+		if (
+			presenter === null ||
+			ratio === null ||
+			body === null ||
+			body.clientWidth <= 0 ||
+			body.clientHeight <= 0
+		) {
+			canvas.style.removeProperty("inset");
+			canvas.style.removeProperty("width");
+			canvas.style.removeProperty("height");
+			stageOverlay.style.removeProperty("inset");
+			stageOverlay.style.removeProperty("width");
+			stageOverlay.style.removeProperty("height");
+			return previousGeometry !== "||";
+		}
+
+		const gutter = presenter.fullscreen ? 12 : 24;
+		const availableWidth = Math.max(1, body.clientWidth - gutter * 2);
+		const availableHeight = Math.max(1, body.clientHeight - gutter * 2);
+		const width = Math.min(availableWidth, availableHeight * ratio);
+		const height = width / ratio;
+		const left = (body.clientWidth - width) / 2;
+		const top = (body.clientHeight - height) / 2;
+		const inset = `${String(top)}px auto auto ${String(left)}px`;
+		const cssWidth = `${String(width)}px`;
+		const cssHeight = `${String(height)}px`;
+		canvas.style.inset = inset;
+		canvas.style.width = cssWidth;
+		canvas.style.height = cssHeight;
+		stageOverlay.style.inset = inset;
+		stageOverlay.style.width = cssWidth;
+		stageOverlay.style.height = cssHeight;
+		return (
+			previousGeometry !==
+			[
+				canvas.style.inset,
+				canvas.style.width,
+				canvas.style.height,
+			].join("|")
+		);
+	}
+
+	private readonly handlePresenterStageResize = (): void => {
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		if (
+			!this.updatePresenterStage(presenter) ||
+			presenter === null ||
+			this.currentFrame === null
+		) {
+			return;
+		}
+		this.applySlideshowCameraTarget(this.currentFrame);
+	};
+
+	private applyPresenterPageTransition(
+		frame: MindMapFrontendFrame,
+		stepChanged: boolean,
+	): void {
+		const canvas = this.elements?.rendererContainer;
+		if (canvas === undefined) {
+			return;
+		}
+		canvas.classList.remove(
+			"obmind-presenter-page-transition-fade",
+			"obmind-presenter-page-transition-slide",
+		);
+		const transition = frame.presenter?.currentPage?.transition ?? "none";
+		const motion = this.resolveSlideshowMotionPolicy(transition);
+		if (!stepChanged || motion.prefersReducedMotion || transition === "none") {
+			return;
+		}
+		// Reading layout after removing the prior class is intentional: it lets the
+		// same transition restart when two adjacent pages use the same effect.
+		void canvas.offsetWidth;
+		canvas.classList.add(
+			transition === "slide"
+				? "obmind-presenter-page-transition-slide"
+				: "obmind-presenter-page-transition-fade",
+		);
+	}
+
+	private updatePresenterOutline(
+		presenter: MindMapSlideshowPresenterFrame,
+		enabled: boolean,
+	): void {
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		const currentPageId = presenter.currentPage?.id ?? null;
+		const outlineSignature = presenter.pages
+			.map((page) => `${page.id}\0${getPresenterPageTitle(page, this.translator)}`)
+			.join("\n");
+		if (
+			elements.presenterOutlineList.dataset.obmindOutlineSignature ===
+			outlineSignature
+		) {
+			for (
+				let index = 0;
+				index < elements.presenterOutlineList.children.length;
+				index += 1
+			) {
+				const child = elements.presenterOutlineList.children[index];
+				const page = presenter.pages[index];
+				if (!(child instanceof HTMLButtonElement) || page === undefined) {
+					continue;
+				}
+				const isCurrent = page.id === currentPageId;
+				child.disabled = !enabled || isCurrent;
+				child.setAttribute("aria-current", String(isCurrent));
+			}
+			return;
+		}
+		const buttons = presenter.pages.map((page) => {
+			const button = createElement(
+				elements.presenterOutlineList.ownerDocument,
+				"button",
+				"obmind-presenter-outline-item",
+			);
+			button.type = "button";
+			button.dataset.obmindPresenterPageIndex = String(page.index);
+			button.disabled = !enabled || page.id === currentPageId;
+			button.setAttribute("aria-current", String(page.id === currentPageId));
+			const number = createElement(
+				button.ownerDocument,
+				"span",
+				"obmind-presenter-outline-number",
+			);
+			number.textContent = this.translator.formatNumber(page.index + 1);
+			const title = createElement(
+				button.ownerDocument,
+				"span",
+				"obmind-presenter-outline-title",
+			);
+			title.textContent = getPresenterPageTitle(page, this.translator);
+			button.append(number, title);
+			return button;
+		});
+		elements.presenterOutlineList.dataset.obmindOutlineSignature =
+			outlineSignature;
+		elements.presenterOutlineList.replaceChildren(...buttons);
+	}
+
+	private updateSlideshowBreadcrumb(breadcrumbs: readonly string[]): void {
+		const container = this.elements?.slideshowBreadcrumb;
+		if (container === undefined) {
+			return;
+		}
+		if (breadcrumbs.length === 0) {
+			container.hidden = true;
+			container.dataset.obmindBreadcrumbSignature = "";
+			container.replaceChildren();
+			return;
+		}
+		const signature = breadcrumbs.join("\0");
+		container.hidden = false;
+		if (container.dataset.obmindBreadcrumbSignature === signature) {
+			return;
+		}
+		container.dataset.obmindBreadcrumbSignature = signature;
+		const visibleCrumbs =
+			breadcrumbs.length > 4
+				? [breadcrumbs[0]!, "…", ...breadcrumbs.slice(-2)]
+				: breadcrumbs;
+		const nodes: HTMLElement[] = [];
+		visibleCrumbs.forEach((crumbText, index) => {
+			if (index > 0) {
+				const separator = createElement(
+					container.ownerDocument,
+					"span",
+					"obmind-slideshow-breadcrumb-separator",
+				);
+				separator.textContent = "›";
+				separator.setAttribute("aria-hidden", "true");
+				nodes.push(separator);
+			}
+			const item = createElement(
+				container.ownerDocument,
+				"span",
+				index === visibleCrumbs.length - 1
+					? "obmind-slideshow-breadcrumb-item is-current"
+					: "obmind-slideshow-breadcrumb-item",
+			);
+			item.textContent = crumbText;
+			nodes.push(item);
+		});
+		container.replaceChildren(...nodes);
+	}
+
 	private readonly handleFit = (): void => {
+		const frame = this.currentFrame;
+		const slideshow = frame?.slideshow;
+		const presenter = getVisibleMindMapSlideshowPresenter(frame?.presenter);
+		const presentationIsReadOnly =
+			(slideshow !== undefined &&
+				(isMindMapSlideshowActive(slideshow) || slideshow.status === "stale")) ||
+			(presenter !== null &&
+				(isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+					presenter.speaker.status === "stale"));
+		if (frame?.document.status !== "ready" || presentationIsReadOnly) {
+			return;
+		}
 		this.dispatch({ type: "fit-view" });
 	};
+
+	private readonly handleSlideshowStart = (): void => {
+		if (!this.viewActive) {
+			return;
+		}
+		if (this.currentFrame?.document.status !== "ready") {
+			return;
+		}
+		if (
+			this.currentFrame.slideshow !== undefined &&
+			(this.currentFrame.slideshow.status !== "inactive" &&
+				this.currentFrame.slideshow.status !== "finished")
+		) {
+			return;
+		}
+		this.dispatch({ type: "start-slideshow" });
+	};
+
+	private readonly handleSlideshowControl = (
+		action:
+			| "previous"
+			| "next"
+			| "first"
+			| "last"
+			| "exit"
+			| "recenter"
+			| "restart"
+			| "toggle-route-strategy",
+	): void => {
+		if (!this.viewActive) {
+			return;
+		}
+		if (getVisibleMindMapSlideshowPresenter(this.currentFrame?.presenter) !== null) {
+			this.dispatch({ type: "slideshow-presenter-control", action });
+			return;
+		}
+		const slideshow = this.currentFrame?.slideshow;
+		if (slideshow === undefined || slideshow.status === "inactive") {
+			return;
+		}
+		this.dispatch({ type: "slideshow-control", action });
+	};
+
+	private readonly handleSlideshowFirst = (): void => {
+		this.handleSlideshowControl("first");
+	};
+
+	private readonly handleSlideshowPrevious = (): void => {
+		this.handleSlideshowControl("previous");
+	};
+
+	private readonly handleSlideshowNext = (): void => {
+		this.handleSlideshowControl("next");
+	};
+
+	private readonly handleSlideshowLast = (): void => {
+		this.handleSlideshowControl("last");
+	};
+
+	private readonly handleSlideshowRouteStrategy = (): void => {
+		this.handleSlideshowControl("toggle-route-strategy");
+	};
+
+	private readonly handleSlideshowRecenter = (): void => {
+		this.handleSlideshowControl("recenter");
+	};
+
+	private readonly handleSlideshowRestart = (): void => {
+		this.handleSlideshowControl("restart");
+	};
+
+	private readonly handleSlideshowExit = (): void => {
+		this.handleSlideshowControl("exit");
+	};
+
+	private readonly handlePresenterControlClick = (event: MouseEvent): void => {
+		const target = event.target;
+		if (!(target instanceof Element) || !this.viewActive) {
+			return;
+		}
+		const action = target.closest<HTMLButtonElement>(
+			"[data-obmind-presenter-control]",
+		)?.dataset.obmindPresenterControl;
+		if (!isMindMapSlideshowPresenterControlAction(action)) {
+			return;
+		}
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		if (
+			presenter === null ||
+			!isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+			presenter.speaker.status === "stale"
+		) {
+			return;
+		}
+		this.dispatch({ type: "slideshow-presenter-control", action });
+	};
+
+	private readonly handlePresenterOutlineClick = (event: MouseEvent): void => {
+		const target = event.target;
+		if (!(target instanceof Element) || !this.viewActive) {
+			return;
+		}
+		const button = target.closest<HTMLButtonElement>(
+			"[data-obmind-presenter-page-index]",
+		);
+		const rawIndex = button?.dataset.obmindPresenterPageIndex;
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		if (
+			button === null ||
+			rawIndex === undefined ||
+			presenter === null ||
+			!isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+			presenter.speaker.status === "stale"
+		) {
+			return;
+		}
+		const pageIndex = Number(rawIndex);
+		if (
+			!Number.isSafeInteger(pageIndex) ||
+			pageIndex < 0 ||
+			pageIndex >= presenter.pages.length
+		) {
+			return;
+		}
+		this.dispatch({ type: "slideshow-presenter-go-to-page", pageIndex });
+	};
+
+	private readonly handlePresenterPointerMove = (event: PointerEvent): void => {
+		const elements = this.elements;
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		if (
+			elements === null ||
+			presenter === null ||
+			!isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+			presenter.speaker.status === "stale" ||
+			(!presenter.speaker.spotlight.enabled &&
+				!presenter.speaker.laserPointer.enabled)
+		) {
+			return;
+		}
+		const position = getNormalizedPresenterPointerPosition(
+			elements.rendererContainer,
+			event.clientX,
+			event.clientY,
+		);
+		if (position === null) {
+			return;
+		}
+		if (presenter.speaker.spotlight.enabled) {
+			this.queuePresenterPointerUpdate("spotlight", position);
+		}
+		if (presenter.speaker.laserPointer.enabled) {
+			this.queuePresenterPointerUpdate("laser-pointer", position);
+		}
+	};
+
+	private readonly handlePresenterPointerLeave = (): void => {
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		if (
+			presenter === null ||
+			!isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+			presenter.speaker.status === "stale" ||
+			!presenter.speaker.laserPointer.enabled
+		) {
+			return;
+		}
+		this.queuePresenterPointerUpdate("laser-pointer", null);
+	};
+
+	private queuePresenterPointerUpdate(
+		tool: "spotlight" | "laser-pointer",
+		position: MindMapSlideshowPresenterCanvasPoint | null,
+	): void {
+		this.pendingPresenterPointerUpdates.set(
+			tool,
+			position === null ? null : { ...position },
+		);
+		if (this.presenterPointerFrame !== null) {
+			return;
+		}
+		const ownerWindow = this.container?.ownerDocument.defaultView ?? null;
+		if (ownerWindow === null || typeof ownerWindow.requestAnimationFrame !== "function") {
+			this.flushPresenterPointerUpdates();
+			return;
+		}
+		this.presenterPointerFrame = ownerWindow.requestAnimationFrame(() => {
+			this.presenterPointerFrame = null;
+			this.flushPresenterPointerUpdates();
+		});
+	}
+
+	private flushPresenterPointerUpdates(): void {
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		const pending = [...this.pendingPresenterPointerUpdates.entries()];
+		this.pendingPresenterPointerUpdates.clear();
+		if (
+			presenter === null ||
+			!isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+			presenter.speaker.status === "stale"
+		) {
+			return;
+		}
+		for (const [tool, position] of pending) {
+			if (
+				(tool === "spotlight" && !presenter.speaker.spotlight.enabled) ||
+				(tool === "laser-pointer" &&
+					!presenter.speaker.laserPointer.enabled)
+			) {
+				continue;
+			}
+			this.dispatch({
+				type: "slideshow-presenter-pointer",
+				tool,
+				position,
+			});
+		}
+	}
+
+	private readonly handleSlideshowKeyDown = (event: KeyboardEvent): void => {
+		if (!this.viewActive) {
+			return;
+		}
+		const slideshow = this.currentFrame?.slideshow;
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		const presenterActive =
+			presenter !== null &&
+			(isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+				presenter.speaker.status === "stale");
+		if (
+			!presenterActive &&
+			(slideshow === undefined ||
+				(!isMindMapSlideshowActive(slideshow) &&
+					slideshow.status !== "stale"))
+		) {
+			return;
+		}
+		if (
+			event.defaultPrevented ||
+			event.isComposing ||
+			event.altKey ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.shiftKey
+		) {
+			return;
+		}
+		const target = event.target;
+		if (
+			target instanceof HTMLInputElement ||
+			target instanceof HTMLTextAreaElement ||
+			(target instanceof HTMLElement &&
+				(target.isContentEditable ||
+					target.closest("button, select, textarea, input") !== null))
+		) {
+			return;
+		}
+		if (this.handlePresenterKeyboardShortcut(event.key)) {
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
+		let action:
+			| "previous"
+			| "next"
+			| "first"
+			| "last"
+			| "recenter"
+			| "exit"
+			| null = null;
+		switch (event.key) {
+			case "ArrowRight":
+			case "PageDown":
+			case " ":
+				action = "next";
+				break;
+			case "ArrowLeft":
+			case "PageUp":
+				action = "previous";
+				break;
+			case "Home":
+				action = "first";
+				break;
+			case "End":
+				action = "last";
+				break;
+			case "c":
+			case "C":
+			case "0":
+				action = "recenter";
+				break;
+			case "Escape":
+				action = "exit";
+				break;
+			default:
+				return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+		this.handleSlideshowControl(action);
+	};
+
+	private handlePresenterKeyboardShortcut(key: string): boolean {
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		if (
+			presenter === null ||
+			!isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+			presenter.speaker.status === "stale"
+		) {
+			return false;
+		}
+		const normalized = key.length === 1 ? key.toLowerCase() : key;
+		const actionByKey: Readonly<Record<string, MindMapSlideshowPresenterControlAction>> = {
+			c: "recenter",
+			"0": "recenter",
+			p:
+				presenter.speaker.status === "paused" ? "resume" : "pause",
+			a: "toggle-auto-play",
+			f: "toggle-fullscreen",
+			b: "toggle-blackout",
+			r: "toggle-spotlight",
+			l: "toggle-laser-pointer",
+			o: "toggle-outline",
+			s: "toggle-speaker-panel",
+			h: "toggle-help",
+		};
+		const action = actionByKey[normalized];
+		if (action === undefined) {
+			return false;
+		}
+		this.dispatch({ type: "slideshow-presenter-control", action });
+		return true;
+	}
 
 	private readonly handleLargeMapShowAll = (): void => {
 		const guard = this.currentFrame?.largeMapGuard;
@@ -4418,6 +7734,53 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 					decorationId: null,
 				});
 				return;
+			case "node-focus-branch":
+				this.dispatch({
+					type: "change-focus-root",
+					nodeId: event.nodeId,
+				});
+				return;
+			case "node-subtree-collapse":
+				this.dispatch({
+					type: "set-subtree-collapsed",
+					nodeId: event.nodeId,
+					collapsed: event.collapsed,
+				});
+				return;
+			case "node-style-action": {
+				const frame = this.currentFrame;
+				if (frame?.document.status !== "ready") {
+					return;
+				}
+				if (event.action === "copy") {
+					this.copyStyleFromNode(frame, event.nodeId);
+					return;
+				}
+				const targetNodeIds =
+					frame.interaction.selectedNodeIds.has(event.nodeId) &&
+					frame.interaction.selectedNodeIds.size > 0
+						? [...frame.interaction.selectedNodeIds]
+						: [event.nodeId];
+				if (event.action === "paste") {
+					this.pasteStyleToNodes(frame, targetNodeIds);
+					return;
+				}
+				this.dispatch({
+					type: "apply-presentation-patch",
+					patch: {
+						nodes: createMindMapNodeFormattingPatch(
+							frame.presentation.nodes,
+							targetNodeIds,
+							{ type: "reset" },
+						),
+					},
+					scope: "document",
+					action: createMindMapPresentationHistoryAction(
+						"frontend.format.resetSelected",
+					),
+				});
+				return;
+			}
 			case "viewport-change":
 				this.dispatch({
 					type: "viewport-change",
@@ -4498,6 +7861,336 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 	private readonly handleCollapse = (): void => {
 		this.dispatch({ type: "collapse-all" });
 	};
+
+	private readonly handleCopyImage = (): void => {
+		void this.copyMapImageToClipboard();
+	};
+
+	private readonly handleSplitSyncToggle = (): void => {
+		this.dispatch({
+			type: "toggle-split-sync",
+			enabled: !(this.currentFrame?.splitSyncEnabled === true),
+		});
+	};
+
+	private readonly handleShortcutsHelpToggle = (): void => {
+		this.toggleShortcutsHelp();
+	};
+
+	private readonly handleFrontendKeyDown = (event: KeyboardEvent): void => {
+		if (!this.viewActive || event.defaultPrevented || event.isComposing) {
+			return;
+		}
+		if (this.shortcutsPanel !== null && event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			this.closeShortcutsHelp();
+			return;
+		}
+		const target = event.target;
+		if (
+			target instanceof HTMLInputElement ||
+			target instanceof HTMLTextAreaElement ||
+			target instanceof HTMLSelectElement ||
+			(target instanceof HTMLElement && target.isContentEditable)
+		) {
+			return;
+		}
+		const slideshow = this.currentFrame?.slideshow;
+		if (
+			slideshow !== undefined &&
+			(isMindMapSlideshowActive(slideshow) || slideshow.status === "stale")
+		) {
+			return;
+		}
+		if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+			let foldLevel: number | undefined;
+			if (event.code === "Digit1" || event.key === "1") {
+				foldLevel = 1;
+			} else if (event.code === "Digit2" || event.key === "2") {
+				foldLevel = 2;
+			} else if (event.code === "Digit3" || event.key === "3") {
+				foldLevel = 3;
+			} else if (event.code === "Digit0" || event.key === "0") {
+				foldLevel = 0;
+			}
+			if (foldLevel !== undefined) {
+				event.preventDefault();
+				event.stopPropagation();
+				this.dispatch({ type: "fold-to-level", level: foldLevel });
+			}
+			return;
+		}
+		if (
+			(event.key === "?" || (event.key === "/" && event.shiftKey)) &&
+			!event.ctrlKey &&
+			!event.metaKey &&
+			!event.altKey
+		) {
+			event.preventDefault();
+			event.stopPropagation();
+			this.toggleShortcutsHelp();
+		}
+	};
+
+	private async copyMapImageToClipboard(): Promise<void> {
+		const frame = this.currentFrame;
+		const elements = this.elements;
+		const renderer = this.renderer;
+		if (
+			this.destroyed ||
+			this.copyImageInFlight ||
+			frame?.document.status !== "ready" ||
+			elements === null ||
+			renderer === null ||
+			!this.isExportAvailable()
+		) {
+			return;
+		}
+		const capture = getMindMapExportSceneCapturer(renderer);
+		if (capture === null) {
+			return;
+		}
+		const ownerDocument = elements.root.ownerDocument;
+		const targetWindow = ownerDocument.defaultView;
+		const clipboard = targetWindow?.navigator?.clipboard;
+		const clipboardItemConstructor =
+			(
+				targetWindow as
+					| (Window & { ClipboardItem?: typeof ClipboardItem })
+					| null
+			)?.ClipboardItem ??
+			(typeof ClipboardItem !== "undefined" ? ClipboardItem : undefined);
+		if (
+			clipboard === undefined ||
+			typeof clipboard.write !== "function" ||
+			clipboardItemConstructor === undefined
+		) {
+			this.showInformationalStatus(
+				this.t("frontend.status.imageCopyFailed"),
+			);
+			return;
+		}
+
+		this.copyImageInFlight = true;
+		const sourceRevision = frame.document.document.sourceRevision;
+		const controller = new AbortController();
+		try {
+			const scene = await capture({ scope: "visible-map" }, controller.signal);
+			if (
+				this.destroyed ||
+				this.currentFrame?.document.status !== "ready" ||
+				this.currentFrame.document.document.sourceRevision !==
+					sourceRevision
+			) {
+				return;
+			}
+			const dependencies =
+				this.exportServices.createDependencies(ownerDocument);
+			const artifact = await this.exportServices.createArtifact(
+				scene,
+				{
+					scope: "visible-map",
+					format: "png",
+					fileName: "mind-map.png",
+					background: "theme",
+					padding: 24,
+					dpi: 144,
+				},
+				dependencies,
+				{ signal: controller.signal },
+			);
+			if (this.destroyed) {
+				return;
+			}
+			const blob = new Blob([new Uint8Array(artifact.bytes)], {
+				type: "image/png",
+			});
+			await clipboard.write([
+				new clipboardItemConstructor({ "image/png": blob }),
+			]);
+			if (!this.destroyed) {
+				this.showInformationalStatus(
+					this.t("frontend.status.imageCopied"),
+				);
+			}
+		} catch {
+			if (!this.destroyed) {
+				this.showInformationalStatus(
+					this.t("frontend.status.imageCopyFailed"),
+				);
+			}
+		} finally {
+			this.copyImageInFlight = false;
+		}
+	}
+
+	private copyStyleFromNode(
+		frame: MindMapFrontendFrame,
+		nodeId: string,
+	): void {
+		const copied = extractMindMapNodeStyleClipboard(
+			frame.presentation.nodes.get(nodeId),
+		);
+		this.copiedNodeStyle = copied;
+		const controls = this.elements?.selectedFormattingControls;
+		if (controls !== undefined) {
+			controls.pasteStyle.disabled =
+				copied === null || frame.interaction.selectedNodeIds.size === 0;
+		}
+		this.showInformationalStatus(
+			this.t(
+				copied === null
+					? "frontend.status.styleCopyEmpty"
+					: "frontend.status.styleCopied",
+			),
+		);
+		this.update(frame);
+	}
+
+	private pasteStyleToNodes(
+		frame: MindMapFrontendFrame,
+		nodeIds: readonly string[],
+	): void {
+		if (this.copiedNodeStyle === null || nodeIds.length === 0) {
+			return;
+		}
+		this.dispatch({
+			type: "apply-presentation-patch",
+			patch: {
+				nodes: createMindMapNodeFormattingPatch(
+					frame.presentation.nodes,
+					nodeIds,
+					{ type: "apply-style", style: this.copiedNodeStyle },
+				),
+			},
+			scope: "document",
+			action: createMindMapPresentationHistoryAction(
+				"history.change-presentation",
+			),
+		});
+		this.showInformationalStatus(this.t("frontend.status.stylePasted"));
+	}
+
+	private toggleShortcutsHelp(): void {
+		if (this.shortcutsPanel !== null) {
+			this.closeShortcutsHelp();
+		} else {
+			this.openShortcutsHelp();
+		}
+	}
+
+	private openShortcutsHelp(): void {
+		const elements = this.elements;
+		if (elements === null || this.destroyed) {
+			return;
+		}
+		this.closeShortcutsHelp();
+		const doc = elements.root.ownerDocument;
+		const panel = createElement(
+			doc,
+			"div",
+			"obmind-shortcuts-panel obmind-floating-panel",
+		);
+		panel.setAttribute("role", "dialog");
+		panel.setAttribute("aria-label", this.t("frontend.shortcuts.title"));
+
+		const header = createElement(doc, "div", "obmind-shortcuts-header");
+		const title = createElement(doc, "h3", "obmind-shortcuts-title");
+		title.textContent = this.t("frontend.shortcuts.title");
+		const closeButton = createElement(
+			doc,
+			"button",
+			"obmind-shortcuts-close",
+		);
+		closeButton.type = "button";
+		closeButton.textContent = "×";
+		const closeLabel = this.t("frontend.shortcuts.close");
+		closeButton.title = closeLabel;
+		closeButton.setAttribute("aria-label", closeLabel);
+		closeButton.addEventListener("click", () => {
+			this.closeShortcutsHelp();
+		});
+		header.append(title, closeButton);
+
+		const body = createElement(doc, "div", "obmind-shortcuts-groups");
+		const groups: ReadonlyArray<{
+			readonly groupKey: ObMindTranslationKey;
+			readonly items: ReadonlyArray<
+				readonly [string, ObMindTranslationKey]
+			>;
+		}> = [
+			{
+				groupKey: "frontend.shortcuts.group.edit",
+				items: [
+					["Tab", "frontend.shortcuts.item.child"],
+					["Enter", "frontend.shortcuts.item.sibling"],
+					["F2 / Space", "frontend.shortcuts.item.edit"],
+					["Ctrl/Cmd + Shift + P", "frontend.shortcuts.item.parent"],
+				],
+			},
+			{
+				groupKey: "frontend.shortcuts.group.clipboard",
+				items: [
+					["Ctrl/Cmd + C / X / V", "frontend.shortcuts.item.copyPaste"],
+					["Ctrl/Cmd + Z / Y", "frontend.shortcuts.item.undoRedo"],
+				],
+			},
+			{
+				groupKey: "frontend.shortcuts.group.navigation",
+				items: [
+					["Alt + 1 / 2 / 3 / 0", "frontend.shortcuts.item.fold"],
+					["Space + Drag", "frontend.shortcuts.item.panMarquee"],
+					["Shift + Enter", "frontend.shortcuts.item.source"],
+				],
+			},
+			{
+				groupKey: "frontend.shortcuts.group.tools",
+				items: [
+					["?", "frontend.shortcuts.item.help"],
+				],
+			},
+		];
+		for (const group of groups) {
+			const section = createElement(doc, "section", "obmind-shortcuts-group");
+			const heading = createElement(
+				doc,
+				"h4",
+				"obmind-shortcuts-group-title",
+			);
+			heading.textContent = this.t(group.groupKey);
+			section.append(heading);
+			const list = createElement(doc, "dl", "obmind-shortcuts-list");
+			for (const [keys, descKey] of group.items) {
+				const row = createElement(doc, "div", "obmind-shortcuts-row");
+				const dt = createElement(doc, "dt", "obmind-shortcuts-keys");
+				const kbd = createElement(doc, "kbd", "obmind-shortcuts-kbd");
+				kbd.textContent = keys;
+				dt.append(kbd);
+				const dd = createElement(doc, "dd", "obmind-shortcuts-desc");
+				dd.textContent = this.t(descKey);
+				row.append(dt, dd);
+				list.append(row);
+			}
+			section.append(list);
+			body.append(section);
+		}
+		panel.append(header, body);
+		(elements.rendererContainer.parentElement ?? elements.root).append(
+			panel,
+		);
+		elements.shortcutsHelpButton.setAttribute("aria-pressed", "true");
+		this.shortcutsPanel = panel;
+	}
+
+	private closeShortcutsHelp(): void {
+		if (this.shortcutsPanel === null) {
+			return;
+		}
+		this.shortcutsPanel.remove();
+		this.shortcutsPanel = null;
+		this.elements?.shortcutsHelpButton.setAttribute("aria-pressed", "false");
+	}
 
 	private readonly handleDirection = (): void => {
 		const frame = this.currentFrame;
@@ -5104,16 +8797,39 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 
 	private readonly handleSelectedFormattingClick = (event: MouseEvent): void => {
 		const target = event.target;
-		if (
-			!(target instanceof Element) ||
-			target.closest<HTMLButtonElement>(
-				"button[data-obmind-formatting-reset]",
-			) === null
-		) {
+		if (!(target instanceof Element)) {
 			return;
 		}
 		const frame = this.currentFrame;
 		if (frame?.document.status !== "ready") {
+			return;
+		}
+		if (
+			target.closest<HTMLButtonElement>(
+				"button[data-obmind-formatting-copy]",
+			) !== null
+		) {
+			const primaryId =
+				frame.interaction.primarySelectedNodeId ??
+				frame.interaction.selectedNodeIds.values().next().value;
+			if (primaryId !== undefined) {
+				this.copyStyleFromNode(frame, primaryId);
+			}
+			return;
+		}
+		if (
+			target.closest<HTMLButtonElement>(
+				"button[data-obmind-formatting-paste]",
+			) !== null
+		) {
+			this.pasteStyleToNodes(frame, [...frame.interaction.selectedNodeIds]);
+			return;
+		}
+		if (
+			target.closest<HTMLButtonElement>(
+				"button[data-obmind-formatting-reset]",
+			) === null
+		) {
 			return;
 		}
 		const nodeIds = [...frame.interaction.selectedNodeIds];
@@ -5307,12 +9023,22 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		if (elements === null) {
 			return;
 		}
+		const slideshow = this.currentFrame?.slideshow;
+		if (
+			slideshow !== undefined &&
+			(isMindMapSlideshowActive(slideshow) || slideshow.status === "stale")
+		) {
+			return;
+		}
 		const isOpen = elements.root.classList.toggle("obmind-sidebar-open");
 		if (!isOpen && elements.sidebar.contains(elements.sidebar.ownerDocument.activeElement)) {
 			elements.sidebarToggle.focus();
 		}
 		elements.sidebar.inert = !isOpen;
-		elements.sidebar.setAttribute("aria-hidden", String(!isOpen));
+		elements.sidebar.setAttribute(
+			"aria-hidden",
+			String(!isOpen),
+		);
 		elements.sidebarToggle.setAttribute(
 			"aria-pressed",
 			String(isOpen),
@@ -5732,6 +9458,634 @@ function getPresentationLibraryMutationTarget(
 	}
 }
 
+interface BasicMindMapDeckExportRequest {
+	readonly deckId: string;
+	readonly format: MindMapAuthoredDeckExportFormat;
+	readonly fileName: string;
+	readonly framesPerSecond: number;
+}
+
+interface BasicMindMapModalBackgroundState {
+	readonly element: HTMLElement;
+	readonly inert: boolean;
+	readonly ariaHidden: string | null;
+}
+
+function isBasicMindMapHtmlElement(
+	value: unknown,
+	ownerDocument: Document,
+): value is HTMLElement {
+	const HTMLElementConstructor = ownerDocument.defaultView?.HTMLElement;
+	return (
+		HTMLElementConstructor !== undefined &&
+		value instanceof HTMLElementConstructor
+	);
+}
+
+/**
+ * Keeps one DOM-owned dialog modal without coupling it to either export
+ * workflow. The host continues to own all export state; this boundary only
+ * manages focus and the temporary accessibility isolation of sibling chrome.
+ */
+class BasicMindMapModalAccessibilityBoundary {
+	private readonly opener: HTMLElement | null;
+	private readonly background: readonly BasicMindMapModalBackgroundState[];
+	private destroyed = false;
+
+	public constructor(
+		private readonly container: HTMLElement,
+		private readonly overlay: HTMLElement,
+		private readonly dialog: HTMLElement,
+		private readonly initialFocus: HTMLElement,
+	) {
+		const activeElement = container.ownerDocument.activeElement;
+		this.opener = isBasicMindMapHtmlElement(
+			activeElement,
+			container.ownerDocument,
+		)
+			? activeElement
+			: null;
+		this.background = Array.from(container.children)
+			.filter(
+				(child): child is HTMLElement =>
+					isBasicMindMapHtmlElement(child, container.ownerDocument) &&
+					child !== overlay,
+			)
+			.map((element) => ({
+				element,
+				inert: element.inert,
+				ariaHidden: element.getAttribute("aria-hidden"),
+			}));
+	}
+
+	public mount(): void {
+		if (this.destroyed) {
+			return;
+		}
+		for (const state of this.background) {
+			state.element.inert = true;
+			state.element.setAttribute("aria-hidden", "true");
+		}
+		this.dialog.addEventListener("keydown", this.handleKeyDown);
+		this.focusInitial();
+	}
+
+	public focusInitial(): void {
+		if (this.destroyed) {
+			return;
+		}
+		const focusTarget = this.getFocusableElements().includes(this.initialFocus)
+			? this.initialFocus
+			: (this.getFocusableElements()[0] ?? this.dialog);
+		focusTarget.focus({ preventScroll: true });
+	}
+
+	public destroy(): void {
+		if (this.destroyed) {
+			return;
+		}
+		this.destroyed = true;
+		this.dialog.removeEventListener("keydown", this.handleKeyDown);
+		for (const state of this.background) {
+			state.element.inert = state.inert;
+			if (state.ariaHidden === null) {
+				state.element.removeAttribute("aria-hidden");
+			} else {
+				state.element.setAttribute("aria-hidden", state.ariaHidden);
+			}
+		}
+		if (this.opener?.isConnected) {
+			this.opener.focus({ preventScroll: true });
+		}
+	}
+
+	private readonly handleKeyDown = (event: KeyboardEvent): void => {
+		if (event.key !== "Tab") {
+			return;
+		}
+		const focusable = this.getFocusableElements();
+		if (focusable.length === 0) {
+			event.preventDefault();
+			this.dialog.focus({ preventScroll: true });
+			return;
+		}
+		const activeElement = this.dialog.ownerDocument.activeElement;
+		const activeIndex =
+			isBasicMindMapHtmlElement(activeElement, this.dialog.ownerDocument)
+				? focusable.indexOf(activeElement)
+				: -1;
+		if (event.shiftKey) {
+			if (activeIndex <= 0) {
+				event.preventDefault();
+				focusable[focusable.length - 1]?.focus({ preventScroll: true });
+			}
+			return;
+		}
+		if (activeIndex === -1 || activeIndex === focusable.length - 1) {
+			event.preventDefault();
+			focusable[0]?.focus({ preventScroll: true });
+		}
+	};
+
+	private getFocusableElements(): HTMLElement[] {
+		return Array.from(
+			this.dialog.querySelectorAll<HTMLElement>(
+				'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])',
+			),
+		).filter(
+			(element) =>
+				element.tabIndex >= 0 &&
+				!element.hidden &&
+				element.closest('[hidden], [aria-hidden="true"], [inert]') === null,
+		);
+	}
+}
+
+interface BasicMindMapDeckExportModalOptions {
+	readonly container: HTMLElement;
+	readonly language: ObMindLanguage;
+	readonly deckId: string;
+	readonly defaultFileName: string;
+	readonly capabilities: MindMapAuthoredDeckExportCapabilities;
+	readonly progress: MindMapAuthoredDeckExportProgress;
+	readonly onRequest: (request: BasicMindMapDeckExportRequest) => void;
+	readonly onRequestClose: () => void;
+}
+
+interface BasicMindMapDeckExportModalElements {
+	readonly overlay: HTMLElement;
+	readonly dialog: HTMLElement;
+	readonly form: HTMLFormElement;
+	readonly fileNameInput: HTMLInputElement;
+	readonly formatSelect: HTMLSelectElement;
+	readonly framesPerSecondInput: HTMLInputElement;
+	readonly status: HTMLElement;
+	readonly progress: HTMLElement;
+	readonly progressMessage: HTMLElement;
+	readonly progressTrack: HTMLProgressElement;
+	readonly cancelButton: HTMLButtonElement;
+	readonly confirmButton: HTMLButtonElement;
+}
+
+/**
+ * Small, host-driven saved-deck export dialog. It intentionally has no scene,
+ * renderer, Vault, Blob, or download access: those remain host/export ports.
+ */
+class BasicMindMapDeckExportModal {
+	private readonly options: BasicMindMapDeckExportModalOptions;
+	private translator: ObMindTranslator;
+	private elements: BasicMindMapDeckExportModalElements | null = null;
+	private accessibilityBoundary: BasicMindMapModalAccessibilityBoundary | null =
+		null;
+	private progress: MindMapAuthoredDeckExportProgress;
+	private capabilities: MindMapAuthoredDeckExportCapabilities;
+	private busy = false;
+	private destroyed = false;
+
+	public constructor(options: BasicMindMapDeckExportModalOptions) {
+		this.options = options;
+		this.translator = createObMindTranslator(options.language);
+		this.progress = options.progress;
+		this.capabilities = options.capabilities;
+	}
+
+	public get deckId(): string {
+		return this.options.deckId;
+	}
+
+	private t(
+		key: ObMindTranslationKey,
+		values?: ObMindTranslationValues,
+	): string {
+		return this.translator.t(key, values);
+	}
+
+	public isBusy(): boolean {
+		return this.busy;
+	}
+
+	public setLanguage(language: ObMindLanguage): void {
+		if (this.translator.language === language) {
+			return;
+		}
+		this.translator = createObMindTranslator(language);
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		refreshLocalizedElements(elements.overlay, this.translator);
+		this.updateFormatOptions();
+		this.renderProgress();
+		this.setBusy(this.busy);
+	}
+
+	public mount(): void {
+		if (this.destroyed || this.elements !== null) {
+			return;
+		}
+		const ownerDocument = this.options.container.ownerDocument;
+		const overlay = createElement(ownerDocument, "div", "obmind-deck-export-overlay");
+		const dialog = createElement(ownerDocument, "section", "obmind-deck-export-dialog");
+		dialog.tabIndex = -1;
+		dialog.setAttribute("role", "dialog");
+		dialog.setAttribute("aria-modal", "true");
+		const titleId = `obmind-deck-export-title-${String(++basicFrontendControlSequence)}`;
+		dialog.setAttribute("aria-labelledby", titleId);
+
+		const heading = createElement(ownerDocument, "h2", "obmind-deck-export-title");
+		heading.id = titleId;
+		setLocalizedText(heading, "frontend.deck.export.title", this.translator);
+		const description = createElement(ownerDocument, "p", "obmind-deck-export-description");
+		setLocalizedText(description, "frontend.deck.export.description", this.translator);
+
+		const form = createElement(ownerDocument, "form", "obmind-deck-export-form");
+		const fileNameInput = createElement(ownerDocument, "input", "obmind-inspector-input obmind-deck-export-file-name");
+		fileNameInput.type = "text";
+		fileNameInput.value = this.options.defaultFileName;
+		fileNameInput.maxLength = 180;
+		fileNameInput.autocomplete = "off";
+		setLocalizedAttribute(fileNameInput, "aria-label", "frontend.deck.export.fileName.aria", this.translator);
+		const fileNameField = createDeckExportField(ownerDocument, "frontend.deck.export.fileName", fileNameInput, this.translator);
+
+		const formatSelect = createElement(ownerDocument, "select", "dropdown obmind-deck-export-format");
+		setLocalizedAttribute(formatSelect, "aria-label", "frontend.deck.export.format.aria", this.translator);
+		const formatField = createDeckExportField(ownerDocument, "frontend.deck.export.format", formatSelect, this.translator);
+
+		const framesPerSecondInput = createElement(ownerDocument, "input", "obmind-inspector-input obmind-deck-export-fps");
+		framesPerSecondInput.type = "number";
+		framesPerSecondInput.min = "1";
+		framesPerSecondInput.max = "60";
+		framesPerSecondInput.step = "1";
+		framesPerSecondInput.value = String(this.options.capabilities.defaultFramesPerSecond);
+		setLocalizedAttribute(framesPerSecondInput, "aria-label", "frontend.deck.export.fps.aria", this.translator);
+		const fpsField = createDeckExportField(ownerDocument, "frontend.deck.export.fps", framesPerSecondInput, this.translator);
+
+		form.append(fileNameField, formatField, fpsField);
+		const status = createElement(ownerDocument, "p", "obmind-deck-export-status");
+		status.setAttribute("role", "status");
+		status.setAttribute("aria-live", "polite");
+		status.hidden = true;
+		const progress = createElement(ownerDocument, "div", "obmind-deck-export-progress");
+		progress.hidden = true;
+		progress.setAttribute("role", "status");
+		progress.setAttribute("aria-live", "polite");
+		progress.setAttribute("aria-atomic", "true");
+		const progressMessage = createElement(ownerDocument, "span", "obmind-deck-export-progress-message");
+		progressMessage.id = `obmind-deck-export-progress-${String(
+			++basicFrontendControlSequence,
+		)}`;
+		const progressTrack = createElement(ownerDocument, "progress", "obmind-deck-export-progress-track");
+		progressTrack.max = 1;
+		progressTrack.value = 0;
+		progressTrack.setAttribute("aria-labelledby", progressMessage.id);
+		progressTrack.setAttribute("aria-valuemin", "0");
+		progressTrack.setAttribute("aria-valuemax", "1");
+		progressTrack.setAttribute("aria-valuetext", "");
+		progress.append(progressMessage, progressTrack);
+
+		const actions = createElement(ownerDocument, "div", "obmind-deck-export-actions");
+		const cancelButton = createElement(ownerDocument, "button", "obmind-export-button obmind-export-button-secondary");
+		cancelButton.type = "button";
+		setLocalizedText(cancelButton, "frontend.deck.export.cancel", this.translator);
+		const confirmButton = createElement(ownerDocument, "button", "obmind-export-button obmind-export-button-primary");
+		confirmButton.type = "submit";
+		setLocalizedText(confirmButton, "frontend.deck.export.confirm", this.translator);
+		actions.append(cancelButton, confirmButton);
+
+		form.append(status, progress, actions);
+		dialog.append(heading, description, form);
+		overlay.append(dialog);
+		this.options.container.append(overlay);
+		this.elements = {
+			overlay,
+			dialog,
+			form,
+			fileNameInput,
+			formatSelect,
+			framesPerSecondInput,
+			status,
+			progress,
+			progressMessage,
+			progressTrack,
+			cancelButton,
+			confirmButton,
+		};
+		formatSelect.addEventListener("change", this.handleFormatChange);
+		framesPerSecondInput.addEventListener("change", this.handleFormatChange);
+		form.addEventListener("submit", this.handleSubmit);
+		cancelButton.addEventListener("click", this.handleCancel);
+		overlay.addEventListener("click", this.handleOverlayClick);
+		dialog.addEventListener("keydown", this.handleKeyDown);
+		this.accessibilityBoundary = new BasicMindMapModalAccessibilityBoundary(
+			this.options.container,
+			overlay,
+			dialog,
+			fileNameInput,
+		);
+		this.accessibilityBoundary.mount();
+		this.updateFormatOptions();
+		this.update({
+			capabilities: this.capabilities,
+			progress: this.progress,
+		});
+	}
+
+	public update(frame: MindMapAuthoredDeckExportFrame): void {
+		if (this.destroyed) {
+			return;
+		}
+		this.progress = frame.progress;
+		this.capabilities = frame.capabilities;
+		this.updateFormatOptions(frame.capabilities);
+		const active = isMindMapAuthoredDeckExportActive(frame.progress.status);
+		this.busy = active;
+		this.renderProgress();
+		this.setBusy(active);
+	}
+
+	public focus(): void {
+		this.accessibilityBoundary?.focusInitial();
+	}
+
+	public destroy(): void {
+		if (this.destroyed) {
+			return;
+		}
+		this.destroyed = true;
+		const elements = this.elements;
+		if (elements !== null) {
+			elements.formatSelect.removeEventListener("change", this.handleFormatChange);
+			elements.framesPerSecondInput.removeEventListener("change", this.handleFormatChange);
+			elements.form.removeEventListener("submit", this.handleSubmit);
+			elements.cancelButton.removeEventListener("click", this.handleCancel);
+			elements.overlay.removeEventListener("click", this.handleOverlayClick);
+			elements.dialog.removeEventListener("keydown", this.handleKeyDown);
+			elements.overlay.remove();
+			this.accessibilityBoundary?.destroy();
+			this.accessibilityBoundary = null;
+		}
+		this.elements = null;
+	}
+
+	private readonly handleFormatChange = (): void => {
+		this.updateFramesPerSecondVisibility();
+		this.renderProgress();
+	};
+
+	private readonly handleSubmit = (event: SubmitEvent): void => {
+		event.preventDefault();
+		if (this.busy || this.destroyed) {
+			return;
+		}
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		const fileName = elements.fileNameInput.value.trim();
+		const format = elements.formatSelect.value;
+		const framesPerSecond = Number(elements.framesPerSecondInput.value);
+		if (fileName.length === 0) {
+			this.setError(this.t("frontend.deck.export.fileName.required"));
+			return;
+		}
+		if (!isMindMapAuthoredDeckExportFormat(format) || !this.capabilities.formats.includes(format)) {
+			this.setError(this.t("frontend.deck.export.format.invalid"));
+			return;
+		}
+		if (!Number.isFinite(framesPerSecond) || framesPerSecond < 1 || framesPerSecond > 60) {
+			this.setError(this.t("frontend.deck.export.fps.invalid"));
+			return;
+		}
+		this.busy = true;
+		this.clearStatus();
+		this.setBusy(true);
+		try {
+			this.options.onRequest({
+				deckId: this.options.deckId,
+				format,
+				fileName,
+				framesPerSecond: Math.round(framesPerSecond),
+			});
+		} catch {
+			this.busy = false;
+			this.setBusy(false);
+			this.setError(this.t("frontend.deck.export.failed"));
+		}
+	};
+
+	private readonly handleCancel = (): void => {
+		this.options.onRequestClose();
+	};
+
+	private readonly handleOverlayClick = (event: MouseEvent): void => {
+		if (event.target === this.elements?.overlay) {
+			this.options.onRequestClose();
+		}
+	};
+
+	private readonly handleKeyDown = (event: KeyboardEvent): void => {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			this.options.onRequestClose();
+		}
+	};
+
+	private updateFormatOptions(
+		capabilities: MindMapAuthoredDeckExportCapabilities = this.capabilities,
+	): void {
+		const elements = this.elements;
+		const select = elements?.formatSelect;
+		if (select === undefined || elements === null) {
+			return;
+		}
+		const current = select.value;
+		select.replaceChildren(
+			...capabilities.formats.map((format) => {
+				const option = createElement(select.ownerDocument, "option", "");
+				option.value = format;
+				option.textContent = getMindMapAuthoredDeckExportFormatLabel(format, this.translator);
+				return option;
+			}),
+		);
+		if (capabilities.formats.includes(current as MindMapAuthoredDeckExportFormat)) {
+			select.value = current;
+		} else if (capabilities.formats[0] !== undefined) {
+			select.value = capabilities.formats[0];
+		}
+		const currentFps = Number(elements.framesPerSecondInput.value);
+		if (!Number.isFinite(currentFps) || currentFps < 1 || currentFps > 60) {
+			elements.framesPerSecondInput.value = String(
+				Math.min(60, Math.max(1, Math.round(capabilities.defaultFramesPerSecond))),
+			);
+		}
+		this.updateFramesPerSecondVisibility();
+	}
+
+	private updateFramesPerSecondVisibility(): void {
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		const visible = elements.formatSelect.value === "webm";
+		elements.framesPerSecondInput.hidden = !visible;
+		const fpsField = elements.framesPerSecondInput.closest<HTMLElement>(".obmind-deck-export-field");
+		if (fpsField !== null) {
+			fpsField.hidden = !visible;
+		}
+	}
+
+	private renderProgress(): void {
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		const progress = this.progress;
+		const fraction = progress.fraction === null
+			? progress.total > 0
+				? Math.min(1, Math.max(0, progress.completed / progress.total))
+				: 0
+			: Math.min(1, Math.max(0, progress.fraction));
+		const message = getMindMapAuthoredDeckExportProgressLabel(
+			progress,
+			this.translator,
+		);
+		elements.progressTrack.value = fraction;
+		elements.progress.hidden = !isMindMapAuthoredDeckExportActive(progress.status);
+		elements.progressMessage.textContent = message;
+		elements.progressTrack.setAttribute("aria-valuetext", message);
+		if (progress.status === "error" && progress.error !== null) {
+			this.setError(this.t(progress.error.key, progress.error.values));
+		} else if (progress.status === "completed") {
+			this.setStatus(this.t("frontend.deck.export.completed", {
+				fileName: progress.fileName ?? this.options.defaultFileName,
+			}));
+		} else if (progress.status === "cancelled") {
+			this.setStatus(this.t("frontend.deck.export.cancelled"));
+		} else if (progress.status === "idle") {
+			this.clearStatus();
+		}
+	}
+
+	private setBusy(busy: boolean): void {
+		this.busy = busy;
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		elements.fileNameInput.disabled = busy;
+		elements.formatSelect.disabled = busy;
+		elements.framesPerSecondInput.disabled = busy;
+		elements.confirmButton.disabled = busy || this.capabilities.formats.length === 0;
+		elements.cancelButton.textContent = this.t(
+			busy ? "frontend.deck.export.cancelBusy" : "frontend.deck.export.cancel",
+		);
+	}
+
+	private setStatus(message: string): void {
+		const status = this.elements?.status;
+		if (status === undefined) {
+			return;
+		}
+		status.hidden = false;
+		status.classList.remove("obmind-deck-export-status-error");
+		status.textContent = message;
+	}
+
+	private clearStatus(): void {
+		const status = this.elements?.status;
+		if (status === undefined) {
+			return;
+		}
+		status.hidden = true;
+		status.classList.remove("obmind-deck-export-status-error");
+		status.textContent = "";
+	}
+
+	private setError(message: string): void {
+		const status = this.elements?.status;
+		if (status === undefined) {
+			return;
+		}
+		status.hidden = false;
+		status.classList.add("obmind-deck-export-status-error");
+		status.textContent = message;
+	}
+}
+
+function createDeckExportField(
+	ownerDocument: Document,
+	labelKey: ObMindTranslationKey,
+	control: HTMLElement,
+	translator: ObMindTranslator,
+): HTMLElement {
+	const field = createElement(ownerDocument, "label", "obmind-deck-export-field");
+	const caption = createElement(ownerDocument, "span", "obmind-deck-export-field-label");
+	setLocalizedText(caption, labelKey, translator);
+	field.append(caption, control);
+	return field;
+}
+
+function isMindMapAuthoredDeckExportActive(
+	status: MindMapAuthoredDeckExportProgress["status"],
+): boolean {
+	return status === "capturing" || status === "encoding" || status === "saving";
+}
+
+function isMindMapAuthoredDeckExportFormat(
+	value: string,
+): value is MindMapAuthoredDeckExportFormat {
+	return (
+		value === "pdf" ||
+		value === "png-sequence" ||
+		value === "jpeg-sequence" ||
+		value === "webm"
+	);
+}
+
+function getMindMapAuthoredDeckExportFormatLabel(
+	format: MindMapAuthoredDeckExportFormat,
+	translator: ObMindTranslator,
+): string {
+	const key: Readonly<Record<MindMapAuthoredDeckExportFormat, ObMindTranslationKey>> = {
+		pdf: "frontend.deck.export.format.pdf",
+		"png-sequence": "frontend.deck.export.format.png",
+		"jpeg-sequence": "frontend.deck.export.format.jpeg",
+		webm: "frontend.deck.export.format.webm",
+	};
+	return translator.t(key[format]);
+}
+
+function getMindMapAuthoredDeckExportProgressLabel(
+	progress: MindMapAuthoredDeckExportProgress,
+	translator: ObMindTranslator,
+): string {
+	if (progress.status === "capturing") {
+		return translator.t("frontend.deck.export.progress.capturing");
+	}
+	if (progress.status === "encoding") {
+		return translator.t("frontend.deck.export.progress.encoding");
+	}
+	if (progress.status === "saving") {
+		return translator.t("frontend.deck.export.progress.saving");
+	}
+	return progress.status === "completed"
+		? translator.t("frontend.deck.export.progress.completed")
+		: translator.t("frontend.deck.export.progress.idle");
+}
+
+function hasMindMapAuthoredDeckExportCapability(
+	frame: MindMapFrontendFrame,
+	deck?: MindMapAuthoredDeck,
+): boolean {
+	return (
+		frame.authoredDeckExport !== undefined &&
+		frame.authoredDeckExport.capabilities.formats.length > 0 &&
+		(deck === undefined ||
+			(deck.slides.length > 0 &&
+				deck.slides.length <= frame.authoredDeckExport.capabilities.maxSlides))
+	);
+}
+
 interface BasicMindMapExportModalOptions {
 	readonly container: HTMLElement;
 	readonly language: ObMindLanguage;
@@ -5794,6 +10148,8 @@ class BasicMindMapExportModal {
 	private readonly options: BasicMindMapExportModalOptions;
 	private translator: ObMindTranslator;
 	private elements: BasicMindMapExportModalElements | null = null;
+	private accessibilityBoundary: BasicMindMapModalAccessibilityBoundary | null =
+		null;
 	private activeFormat: MindMapExportFormat | null = null;
 	private preflightPlan: MindMapExportPlan | null = null;
 	private preflightOptionsKey: string | null = null;
@@ -6119,12 +10475,18 @@ class BasicMindMapExportModal {
 		cancelButton.addEventListener("click", this.handleCancel);
 		overlay.addEventListener("click", this.handleOverlayClick);
 		overlay.addEventListener("keydown", this.handleKeyDown);
+		this.accessibilityBoundary = new BasicMindMapModalAccessibilityBoundary(
+			this.options.container,
+			overlay,
+			dialog,
+			fileNameInput.input,
+		);
+		this.accessibilityBoundary.mount();
 		this.schedulePreflight(0);
-		dialog.focus();
 	}
 
 	public focus(): void {
-		this.elements?.dialog.focus();
+		this.accessibilityBoundary?.focusInitial();
 	}
 
 	public isBusy(): boolean {
@@ -6194,6 +10556,8 @@ class BasicMindMapExportModal {
 				this.handleKeyDown,
 			);
 			elements.overlay.remove();
+			this.accessibilityBoundary?.destroy();
+			this.accessibilityBoundary = null;
 		}
 		this.clearPreflightTimer();
 		this.elements = null;
@@ -7311,6 +11675,948 @@ function applySidebarTabState(
 
 
 
+function createDeckActionButton(
+	container: HTMLElement,
+	action: string,
+	labelKey: ObMindTranslationKey,
+	translator: ObMindTranslator,
+): HTMLButtonElement {
+	const button = createElement(
+		container.ownerDocument,
+		"button",
+		"obmind-sidebar-action-button obmind-deck-action-button",
+	);
+	button.type = "button";
+	button.dataset.obmindDeckAction = action;
+	setLocalizedButtonLabel(button, labelKey, translator);
+	setLocalizedText(button, labelKey, translator);
+	container.append(button);
+	return button;
+}
+
+function createDeckIconActionButton(
+	container: HTMLElement,
+	action: string,
+	icon: string,
+	labelKey: ObMindTranslationKey,
+	renderIcon: MindMapIconRenderer,
+	translator: ObMindTranslator,
+): HTMLButtonElement {
+	const button = createToolbarButton(
+		container,
+		icon,
+		translator.t(labelKey),
+		renderIcon,
+	);
+	button.classList.add("obmind-deck-icon-action");
+	button.dataset.obmindDeckAction = action;
+	setLocalizedButtonLabel(button, labelKey, translator);
+	return button;
+}
+
+function isAuthoredDeckReadOnly(frame: MindMapFrontendFrame): boolean {
+	const slideshow = frame.slideshow;
+	return (
+		frame.interactionMode === "slideshow" ||
+		(slideshow !== undefined &&
+			(isMindMapSlideshowActive(slideshow) || slideshow.status === "stale"))
+	);
+}
+
+function findAuthoredDeck(
+	decks: readonly MindMapAuthoredDeck[],
+	deckId: string | null,
+): MindMapAuthoredDeck | null {
+	if (deckId === null) {
+		return null;
+	}
+	return decks.find((deck) => deck.id === deckId) ?? null;
+}
+
+function findAuthoredDeckSlide(
+	deck: MindMapAuthoredDeck | null,
+	slideId: string | null,
+): MindMapAuthoredDeckSlide | null {
+	if (deck === null || slideId === null) {
+		return null;
+	}
+	return deck.slides.find((slide) => slide.id === slideId) ?? null;
+}
+
+function createDeckSlideIconButton(
+	container: HTMLElement,
+	action: string,
+	icon: string,
+	labelKey: ObMindTranslationKey,
+	translator: ObMindTranslator,
+	renderIcon: MindMapIconRenderer,
+): HTMLButtonElement {
+	const button = createElement(
+		container.ownerDocument,
+		"button",
+		"obmind-deck-slide-icon-action",
+	);
+	button.type = "button";
+	button.dataset.obmindDeckAction = action;
+	setLocalizedButtonLabel(button, labelKey, translator);
+	renderIcon(button, icon);
+	container.append(button);
+	return button;
+}
+
+function renderAuthoredDeckSlideList(
+	container: HTMLElement,
+	deck: MindMapAuthoredDeck | null,
+	selectedSlideId: string | null,
+	enabled: boolean,
+	translator: ObMindTranslator,
+	renderIcon: MindMapIconRenderer,
+): void {
+	if (deck === null || deck.slides.length === 0) {
+		const empty = createElement(
+			container.ownerDocument,
+			"p",
+			"obmind-deck-empty",
+		);
+		setLocalizedText(empty, "frontend.deck.slides.empty", translator);
+		container.replaceChildren(empty);
+		return;
+	}
+	const cards = deck.slides.map((slide, index) => {
+		const card = createElement(
+			container.ownerDocument,
+			"article",
+			"obmind-deck-slide-card",
+		);
+		card.dataset.obmindDeckId = deck.id;
+		card.dataset.obmindDeckSlideId = slide.id;
+		card.setAttribute("role", "listitem");
+		card.draggable = enabled;
+		card.classList.toggle("is-selected", slide.id === selectedSlideId);
+		card.classList.toggle("is-orphaned", slide.status === "orphaned");
+		const main = createElement(
+			container.ownerDocument,
+			"button",
+			"obmind-deck-slide-main",
+		);
+		main.type = "button";
+		main.dataset.obmindDeckAction = "select-slide";
+		main.setAttribute("aria-pressed", String(slide.id === selectedSlideId));
+		setLocalizedButtonLabel(
+			main,
+			"frontend.deck.slide",
+			translator,
+			{ number: index + 1 },
+		);
+		const thumbnail = createElement(
+			container.ownerDocument,
+			"span",
+			"obmind-deck-slide-thumbnail",
+		);
+		thumbnail.dataset.obmindDeckSlideKind = slide.kind;
+		thumbnail.setAttribute("aria-hidden", "true");
+		const thumbnailRoot = createElement(
+			container.ownerDocument,
+			"span",
+			"obmind-deck-slide-thumbnail-root",
+		);
+		const thumbnailBranch = createElement(
+			container.ownerDocument,
+			"span",
+			"obmind-deck-slide-thumbnail-branch",
+		);
+		const thumbnailLeaf = createElement(
+			container.ownerDocument,
+			"span",
+			"obmind-deck-slide-thumbnail-leaf",
+		);
+		thumbnail.append(thumbnailRoot, thumbnailBranch, thumbnailLeaf);
+		const copy = createElement(
+			container.ownerDocument,
+			"span",
+			"obmind-deck-slide-copy",
+		);
+		const ordinal = createElement(
+			container.ownerDocument,
+			"span",
+			"obmind-deck-slide-ordinal",
+		);
+		setLocalizedText(ordinal, "frontend.deck.slide", translator, {
+			number: index + 1,
+		});
+		const title = createElement(
+			container.ownerDocument,
+			"span",
+			"obmind-deck-slide-title",
+		);
+		title.textContent =
+			slide.title || slide.targetLabel || translator.t("frontend.deck.slide.untitled");
+		const meta = createElement(
+			container.ownerDocument,
+			"span",
+			"obmind-deck-slide-meta",
+		);
+		meta.textContent = getAuthoredDeckSlideKindLabel(slide.kind, translator);
+		copy.append(ordinal, title, meta);
+		main.append(thumbnail, copy);
+		const actions = createElement(
+			container.ownerDocument,
+			"div",
+			"obmind-deck-slide-actions",
+		);
+		const moveUp = createDeckSlideIconButton(
+			actions,
+			"move-up",
+			"arrow-up",
+			"frontend.deck.moveUp",
+			translator,
+			renderIcon,
+		);
+		const moveDown = createDeckSlideIconButton(
+			actions,
+			"move-down",
+			"arrow-down",
+			"frontend.deck.moveDown",
+			translator,
+			renderIcon,
+		);
+		const play = createDeckSlideIconButton(
+			actions,
+			"play",
+			"play",
+			"frontend.deck.play",
+			translator,
+			renderIcon,
+		);
+		const duplicate = createDeckSlideIconButton(
+			actions,
+			"duplicate",
+			"copy",
+			"frontend.deck.duplicate",
+			translator,
+			renderIcon,
+		);
+		const remove = createDeckSlideIconButton(
+			actions,
+			"delete-slide",
+			"trash-2",
+			"frontend.deck.deleteSlide",
+			translator,
+			renderIcon,
+		);
+		const disabled = !enabled;
+		main.disabled = disabled;
+		moveUp.disabled = disabled || index === 0;
+		moveDown.disabled = disabled || index === deck.slides.length - 1;
+		play.disabled = disabled || slide.status === "orphaned";
+		duplicate.disabled = disabled;
+		remove.disabled = disabled;
+		if (slide.status === "orphaned") {
+			const orphaned = createElement(
+				container.ownerDocument,
+				"span",
+				"obmind-deck-slide-orphaned",
+			);
+			setLocalizedText(
+				orphaned,
+				"frontend.deck.slide.orphaned",
+				translator,
+			);
+			actions.append(orphaned);
+		}
+		card.append(main, actions);
+		return card;
+	});
+	container.replaceChildren(...cards);
+}
+
+function renderAuthoredDeckEditor(
+	container: HTMLElement,
+	slide: MindMapAuthoredDeckSlide | null,
+	enabled: boolean,
+	translator: ObMindTranslator,
+): void {
+	if (slide === null) {
+		delete container.dataset.obmindDeckSlideId;
+		const empty = createElement(
+			container.ownerDocument,
+			"p",
+			"obmind-deck-editor-empty",
+		);
+		setLocalizedText(empty, "frontend.deck.editor.select", translator);
+		container.replaceChildren(empty);
+		return;
+	}
+	container.dataset.obmindDeckSlideId = slide.id;
+	const children: HTMLElement[] = [];
+	const target = createElement(
+		container.ownerDocument,
+		"p",
+		"obmind-deck-editor-target",
+	);
+	const targetLabel = createElement(
+		container.ownerDocument,
+		"span",
+		"obmind-deck-editor-target-label",
+	);
+	setLocalizedText(targetLabel, "frontend.deck.target", translator);
+	const targetValue = createElement(
+		container.ownerDocument,
+		"span",
+		"obmind-deck-editor-target-value",
+	);
+	targetValue.textContent =
+		slide.targetLabel ?? getAuthoredDeckSlideKindLabel(slide.kind, translator);
+	target.append(targetLabel, targetValue);
+	children.push(
+		target,
+		createAuthoredDeckEditorTextRow(
+			container.ownerDocument,
+			"frontend.deck.slideTitle",
+			"frontend.deck.slideTitle.aria",
+			"title",
+			slide.title,
+			enabled,
+			translator,
+		),
+		createAuthoredDeckEditorTextareaRow(
+			container.ownerDocument,
+			"frontend.deck.notes",
+			"frontend.deck.notes.aria",
+			"notes",
+			slide.notes,
+			enabled,
+			translator,
+		),
+		createAuthoredDeckEditorSelectRow(
+			container.ownerDocument,
+			"frontend.deck.type",
+			"frontend.deck.type.aria",
+			"kind",
+			getAuthoredDeckSlideKindOptions(translator),
+			slide.kind,
+			enabled,
+			translator,
+		),
+		createAuthoredDeckEditorNumberRow(
+			container.ownerDocument,
+			"frontend.deck.depth",
+			"frontend.deck.depth.aria",
+			"visible-depth",
+			slide.visibleDepth === null ? "" : String(slide.visibleDepth),
+			enabled,
+			translator,
+			0,
+			1,
+			"frontend.deck.depth.all",
+		),
+		createAuthoredDeckEditorNumberRow(
+			container.ownerDocument,
+			"frontend.deck.ancestorContext",
+			"frontend.deck.ancestorContext.aria",
+			"ancestor-context",
+			String(slide.ancestorContextDepth),
+			enabled,
+			translator,
+			0,
+			1,
+		),
+		createAuthoredDeckEditorSelectRow(
+			container.ownerDocument,
+			"frontend.deck.reveal",
+			"frontend.deck.reveal.aria",
+			"reveal-mode",
+			[
+				{ value: "all", label: translator.t("frontend.deck.reveal.all") },
+				{
+					value: "by-layer",
+					label: translator.t("frontend.deck.reveal.layers"),
+				},
+				{
+					value: "by-child",
+					label: translator.t("frontend.deck.reveal.children"),
+				},
+			],
+			slide.progressiveReveal.mode,
+			enabled,
+			translator,
+		),
+	);
+	const initialDepthRow = createAuthoredDeckEditorNumberRow(
+		container.ownerDocument,
+		"frontend.deck.initialDepth",
+		"frontend.deck.initialDepth.aria",
+		"reveal-initial-depth",
+		String(slide.progressiveReveal.initialVisibleDepth),
+		enabled && slide.progressiveReveal.mode !== "all",
+		translator,
+		0,
+		1,
+	);
+	initialDepthRow.hidden = slide.progressiveReveal.mode !== "by-layer";
+	const revealStepRow = createAuthoredDeckEditorNumberRow(
+		container.ownerDocument,
+		"frontend.deck.revealStep",
+		"frontend.deck.revealStep.aria",
+		"reveal-step",
+		String(slide.progressiveReveal.depthIncrement),
+		enabled && slide.progressiveReveal.mode === "by-layer",
+		translator,
+		1,
+		1,
+	);
+	revealStepRow.hidden = slide.progressiveReveal.mode !== "by-layer";
+	children.push(
+		initialDepthRow,
+		revealStepRow,
+		createAuthoredDeckEditorNumberRow(
+			container.ownerDocument,
+			"frontend.deck.cameraPadding",
+			"frontend.deck.cameraPadding.aria",
+			"camera-padding",
+			String(slide.camera.padding),
+			enabled,
+			translator,
+			0,
+			1,
+		),
+		createAuthoredDeckEditorSelectRow(
+			container.ownerDocument,
+			"frontend.deck.cameraAlignment",
+			"frontend.deck.cameraAlignment.aria",
+			"camera-alignment",
+			getAuthoredDeckAlignmentOptions(translator),
+			slide.camera.alignment,
+			enabled,
+			translator,
+		),
+		createAuthoredDeckEditorNumberRow(
+			container.ownerDocument,
+			"frontend.deck.duration",
+			"frontend.deck.duration.aria",
+			"duration",
+			slide.durationMs === null ? "" : String(slide.durationMs / 1_000),
+			enabled,
+			translator,
+			0.1,
+			0.1,
+			"frontend.deck.duration.placeholder",
+		),
+	);
+	const actions = createElement(
+		container.ownerDocument,
+		"div",
+		"obmind-deck-editor-actions",
+	);
+	const play = createDeckActionButton(
+		actions,
+		"play",
+		"frontend.deck.play",
+		translator,
+	);
+	const duplicate = createDeckActionButton(
+		actions,
+		"duplicate",
+		"frontend.deck.duplicate",
+		translator,
+	);
+	const remove = createDeckActionButton(
+		actions,
+		"delete-slide",
+		"frontend.deck.deleteSlide",
+		translator,
+	);
+	play.disabled = !enabled || slide.status === "orphaned";
+	duplicate.disabled = !enabled;
+	remove.disabled = !enabled;
+	children.push(actions);
+	container.replaceChildren(...children);
+}
+
+function createAuthoredDeckEditorTextRow(
+	ownerDocument: Document,
+	labelKey: ObMindTranslationKey,
+	ariaKey: ObMindTranslationKey,
+	field: string,
+	value: string,
+	enabled: boolean,
+	translator: ObMindTranslator,
+): HTMLElement {
+	const row = createAuthoredDeckEditorRow(ownerDocument, labelKey, translator);
+	const input = createElement(ownerDocument, "input", "obmind-inspector-input");
+	input.type = "text";
+	input.maxLength = 512;
+	input.value = value;
+	input.disabled = !enabled;
+	input.dataset.obmindDeckSlideField = field;
+	setLocalizedAttribute(input, "aria-label", ariaKey, translator);
+	row.append(input);
+	return row;
+}
+
+function createAuthoredDeckEditorTextareaRow(
+	ownerDocument: Document,
+	labelKey: ObMindTranslationKey,
+	ariaKey: ObMindTranslationKey,
+	field: string,
+	value: string,
+	enabled: boolean,
+	translator: ObMindTranslator,
+): HTMLElement {
+	const row = createAuthoredDeckEditorRow(ownerDocument, labelKey, translator);
+	row.classList.add("obmind-deck-editor-notes-row");
+	const input = createElement(
+		ownerDocument,
+		"textarea",
+		"obmind-inspector-input obmind-deck-notes-input",
+	);
+	input.maxLength = 65_536;
+	input.value = value;
+	input.disabled = !enabled;
+	input.dataset.obmindDeckSlideField = field;
+	setLocalizedAttribute(input, "aria-label", ariaKey, translator);
+	row.append(input);
+	return row;
+}
+
+function createAuthoredDeckEditorNumberRow(
+	ownerDocument: Document,
+	labelKey: ObMindTranslationKey,
+	ariaKey: ObMindTranslationKey,
+	field: string,
+	value: string,
+	enabled: boolean,
+	translator: ObMindTranslator,
+	minimum: number,
+	step: number,
+	placeholderKey?: ObMindTranslationKey,
+): HTMLElement {
+	const row = createAuthoredDeckEditorRow(ownerDocument, labelKey, translator);
+	const input = createElement(
+		ownerDocument,
+		"input",
+		"obmind-inspector-input obmind-deck-number-input",
+	);
+	input.type = "number";
+	input.min = String(minimum);
+	input.step = String(step);
+	input.value = value;
+	input.disabled = !enabled;
+	input.dataset.obmindDeckSlideField = field;
+	setLocalizedAttribute(input, "aria-label", ariaKey, translator);
+	if (placeholderKey !== undefined) {
+		setLocalizedAttribute(input, "placeholder", placeholderKey, translator);
+	}
+	row.append(input);
+	return row;
+}
+
+function createAuthoredDeckEditorSelectRow(
+	ownerDocument: Document,
+	labelKey: ObMindTranslationKey,
+	ariaKey: ObMindTranslationKey,
+	field: string,
+	options: readonly { readonly value: string; readonly label: string }[],
+	value: string,
+	enabled: boolean,
+	translator: ObMindTranslator,
+): HTMLElement {
+	const row = createAuthoredDeckEditorRow(ownerDocument, labelKey, translator);
+	const select = createElement(
+		ownerDocument,
+		"select",
+		"obmind-toolbar-select obmind-sidebar-select",
+	);
+	select.dataset.obmindDeckSlideField = field;
+	setLocalizedAttribute(select, "aria-label", ariaKey, translator);
+	setAuthoredDeckSelectOptions(select, options, value);
+	select.disabled = !enabled;
+	row.append(select);
+	return row;
+}
+
+function createAuthoredDeckEditorRow(
+	ownerDocument: Document,
+	labelKey: ObMindTranslationKey,
+	translator: ObMindTranslator,
+): HTMLElement {
+	const row = createElement(
+		ownerDocument,
+		"label",
+		"obmind-sidebar-row obmind-deck-editor-row",
+	);
+	const label = createElement(
+		ownerDocument,
+		"span",
+		"obmind-sidebar-row-label",
+	);
+	setLocalizedText(label, labelKey, translator);
+	row.append(label);
+	return row;
+}
+
+function updateAuthoredDeckSettings(
+	container: HTMLElement,
+	deck: MindMapAuthoredDeck | null,
+	enabled: boolean,
+	translator: ObMindTranslator,
+): void {
+	const aspect = container.querySelector<HTMLSelectElement>(
+		'[data-obmind-deck-setting="aspect-ratio"]',
+	);
+	const chrome = container.querySelector<HTMLSelectElement>(
+		'[data-obmind-deck-setting="chrome-theme"]',
+	);
+	const transition = container.querySelector<HTMLSelectElement>(
+		'[data-obmind-deck-setting="transition"]',
+	);
+	if (aspect !== null) {
+		setAuthoredDeckSelectOptions(
+			aspect,
+			getAuthoredDeckAspectRatioOptions(translator),
+			deck?.aspectRatio ?? "auto",
+		);
+		aspect.disabled = !enabled || deck === null;
+	}
+	if (chrome !== null) {
+		setAuthoredDeckSelectOptions(
+			chrome,
+			getAuthoredDeckChromeThemeOptions(translator),
+			deck?.chromeTheme ?? "auto",
+		);
+		chrome.disabled = !enabled || deck === null;
+	}
+	if (transition !== null) {
+		setAuthoredDeckSelectOptions(
+			transition,
+			getAuthoredDeckTransitionOptions(translator),
+			deck?.transition ?? "none",
+		);
+		transition.disabled = !enabled || deck === null;
+	}
+}
+
+function setAuthoredDeckSelectOptions(
+	select: HTMLSelectElement,
+	options: readonly { readonly value: string; readonly label: string }[],
+	value: string,
+): void {
+	const signature = JSON.stringify(options);
+	if (select.dataset.obmindDeckOptions !== signature) {
+		select.replaceChildren(
+			...options.map((option) => {
+				const element = createElement(
+					select.ownerDocument,
+					"option",
+					"obmind-toolbar-option",
+				);
+				element.value = option.value;
+				element.textContent = option.label;
+				return element;
+			}),
+		);
+		select.dataset.obmindDeckOptions = signature;
+	}
+	select.value = value;
+}
+
+function getAuthoredDeckSlideKindOptions(
+	translator: ObMindTranslator,
+): readonly {
+	readonly value: MindMapAuthoredDeckSlideKind;
+	readonly label: string;
+}[] {
+	return [
+		{ value: "overview", label: translator.t("frontend.deck.type.overview") },
+		{ value: "topic", label: translator.t("frontend.deck.type.topic") },
+		{ value: "branch", label: translator.t("frontend.deck.type.branch") },
+		{ value: "selection", label: translator.t("frontend.deck.type.selection") },
+	];
+}
+
+function getAuthoredDeckSlideKindLabel(
+	kind: MindMapAuthoredDeckSlideKind,
+	translator: ObMindTranslator,
+): string {
+	const keys: Readonly<Record<MindMapAuthoredDeckSlideKind, ObMindTranslationKey>> = {
+		overview: "frontend.deck.type.overview",
+		topic: "frontend.deck.type.topic",
+		branch: "frontend.deck.type.branch",
+		selection: "frontend.deck.type.selection",
+	};
+	return translator.t(keys[kind]);
+}
+
+function getAuthoredDeckAlignmentOptions(
+	translator: ObMindTranslator,
+): readonly {
+	readonly value: MindMapAuthoredDeckCameraAlignment;
+	readonly label: string;
+}[] {
+	return [
+		{ value: "center", label: translator.t("frontend.deck.alignment.center") },
+		{ value: "top", label: translator.t("frontend.deck.alignment.top") },
+		{
+			value: "top-right",
+			label: translator.t("frontend.deck.alignment.topRight"),
+		},
+		{ value: "right", label: translator.t("frontend.deck.alignment.right") },
+		{
+			value: "bottom-right",
+			label: translator.t("frontend.deck.alignment.bottomRight"),
+		},
+		{ value: "bottom", label: translator.t("frontend.deck.alignment.bottom") },
+		{
+			value: "bottom-left",
+			label: translator.t("frontend.deck.alignment.bottomLeft"),
+		},
+		{ value: "left", label: translator.t("frontend.deck.alignment.left") },
+		{
+			value: "top-left",
+			label: translator.t("frontend.deck.alignment.topLeft"),
+		},
+	];
+}
+
+function getAuthoredDeckAspectRatioOptions(
+	translator: ObMindTranslator,
+): readonly { readonly value: string; readonly label: string }[] {
+	return [
+		{ value: "auto", label: translator.t("frontend.deck.aspect.auto") },
+		{ value: "16:9", label: translator.t("frontend.deck.aspect.16x9") },
+		{ value: "16:10", label: translator.t("frontend.deck.aspect.16x10") },
+		{ value: "4:3", label: translator.t("frontend.deck.aspect.4x3") },
+		{ value: "1:1", label: translator.t("frontend.deck.aspect.1x1") },
+	];
+}
+
+function getAuthoredDeckChromeThemeOptions(
+	translator: ObMindTranslator,
+): readonly { readonly value: string; readonly label: string }[] {
+	return [
+		{ value: "auto", label: translator.t("frontend.deck.chrome.auto") },
+		{ value: "light", label: translator.t("frontend.deck.chrome.light") },
+		{ value: "dark", label: translator.t("frontend.deck.chrome.dark") },
+		{ value: "minimal", label: translator.t("frontend.deck.chrome.minimal") },
+	];
+}
+
+function getAuthoredDeckTransitionOptions(
+	translator: ObMindTranslator,
+): readonly {
+	readonly value: MindMapAuthoredDeckTransition;
+	readonly label: string;
+}[] {
+	return [
+		{ value: "none", label: translator.t("frontend.deck.transition.none") },
+		{ value: "fade", label: translator.t("frontend.deck.transition.fade") },
+		{ value: "slide", label: translator.t("frontend.deck.transition.slide") },
+	];
+}
+
+function getAuthoredDeckSettingsPatch(
+	setting: string,
+	value: string,
+): {
+	readonly aspectRatio?: "auto" | "16:9" | "16:10" | "4:3" | "1:1";
+	readonly chromeTheme?: MindMapAuthoredDeckChromeTheme;
+	readonly transition?: MindMapAuthoredDeckTransition;
+} | null {
+	if (setting === "aspect-ratio" && isAuthoredDeckAspectRatio(value)) {
+		return { aspectRatio: value };
+	}
+	if (setting === "chrome-theme" && isAuthoredDeckChromeTheme(value)) {
+		return { chromeTheme: value };
+	}
+	if (setting === "transition" && isAuthoredDeckTransition(value)) {
+		return { transition: value };
+	}
+	return null;
+}
+
+function isAuthoredDeckSlideKind(
+	value: string,
+): value is MindMapAuthoredDeckSlideKind {
+	return (
+		value === "overview" ||
+		value === "topic" ||
+		value === "branch" ||
+		value === "selection"
+	);
+}
+
+function isAuthoredDeckCameraAlignment(
+	value: string,
+): value is MindMapAuthoredDeckCameraAlignment {
+	return getAuthoredDeckAlignmentValues().includes(
+		value as MindMapAuthoredDeckCameraAlignment,
+	);
+}
+
+function getAuthoredDeckAlignmentValues(): readonly MindMapAuthoredDeckCameraAlignment[] {
+	return [
+		"center",
+		"top",
+		"top-right",
+		"right",
+		"bottom-right",
+		"bottom",
+		"bottom-left",
+		"left",
+		"top-left",
+	];
+}
+
+function isAuthoredDeckAspectRatio(
+	value: string,
+): value is "auto" | "16:9" | "16:10" | "4:3" | "1:1" {
+	return (
+		value === "auto" ||
+		value === "16:9" ||
+		value === "16:10" ||
+		value === "4:3" ||
+		value === "1:1"
+	);
+}
+
+function isAuthoredDeckChromeTheme(
+	value: string,
+): value is MindMapAuthoredDeckChromeTheme {
+	return (
+		value === "auto" ||
+		value === "light" ||
+		value === "dark" ||
+		value === "minimal"
+	);
+}
+
+function isAuthoredDeckTransition(
+	value: string,
+): value is MindMapAuthoredDeckTransition {
+	return value === "none" || value === "fade" || value === "slide";
+}
+
+function getAuthoredDeckSlideTargetNodeIds(
+	kind: MindMapAuthoredDeckSlideKind,
+	slide: MindMapAuthoredDeckSlide,
+	frame: MindMapFrontendFrame | null,
+): readonly string[] {
+	if (kind === "overview") {
+		return [];
+	}
+	const selected =
+		frame?.document.status === "ready"
+			? [...frame.interaction.selectedNodeIds].sort()
+			: [];
+	const existing = [...slide.targetNodeIds];
+	if (kind === "selection") {
+		return selected.length > 0 ? selected : existing;
+	}
+	const preferred = selected[0] ?? existing[0];
+	return preferred === undefined ? [] : [preferred];
+}
+
+function parseAuthoredDeckNullableInteger(value: string): number | null {
+	if (value.trim() === "") {
+		return null;
+	}
+	const parsed = Number(value);
+	return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function parseAuthoredDeckNonNegativeInteger(value: string): number | null {
+	const parsed = Number(value);
+	return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function parseAuthoredDeckNonNegativeNumber(value: string): number | null {
+	const parsed = Number(value);
+	return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+function parseAuthoredDeckDurationMs(
+	value: string,
+): number | null | undefined {
+	if (value.trim() === "") {
+		return null;
+	}
+	const seconds = Number(value);
+	if (!Number.isFinite(seconds) || seconds <= 0) {
+		return undefined;
+	}
+	const milliseconds = Math.round(seconds * 1_000);
+	return Number.isSafeInteger(milliseconds) && milliseconds > 0
+		? milliseconds
+		: undefined;
+}
+
+function readAuthoredDeckRevealDraft(
+	container: HTMLElement | null,
+	slide: MindMapAuthoredDeckSlide,
+): MindMapAuthoredDeckSlide["progressiveReveal"] | null {
+	if (container === null) {
+		return null;
+	}
+	const mode = container.querySelector<HTMLSelectElement>(
+		'[data-obmind-deck-slide-field="reveal-mode"]',
+	)?.value;
+	const initialValue = container.querySelector<HTMLInputElement>(
+		'[data-obmind-deck-slide-field="reveal-initial-depth"]',
+	)?.value;
+	const stepValue = container.querySelector<HTMLInputElement>(
+		'[data-obmind-deck-slide-field="reveal-step"]',
+	)?.value;
+	if (
+		(mode !== "all" && mode !== "by-layer" && mode !== "by-child") ||
+		initialValue === undefined ||
+		stepValue === undefined
+	) {
+		return null;
+	}
+	const initialVisibleDepth = parseAuthoredDeckNonNegativeInteger(initialValue);
+	const depthIncrement = parseAuthoredDeckNonNegativeInteger(stepValue);
+	if (
+		initialVisibleDepth === null ||
+		depthIncrement === null ||
+		depthIncrement < 1
+	) {
+		return null;
+	}
+	return {
+		mode,
+		initialVisibleDepth,
+		depthIncrement,
+	};
+}
+
+function authoredDeckRevealEquals(
+	left: MindMapAuthoredDeckSlide["progressiveReveal"],
+	right: MindMapAuthoredDeckSlide["progressiveReveal"],
+): boolean {
+	return (
+		left.mode === right.mode &&
+		left.initialVisibleDepth === right.initialVisibleDepth &&
+		left.depthIncrement === right.depthIncrement
+	);
+}
+
+function getAuthoredDeckDropDestinationIndex(
+	slides: readonly MindMapAuthoredDeckSlide[],
+	sourceSlideId: string,
+	destinationSlideId: string,
+): number | null {
+	const sourceIndex = slides.findIndex((slide) => slide.id === sourceSlideId);
+	const targetIndex = slides.findIndex(
+		(slide) => slide.id === destinationSlideId,
+	);
+	if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) {
+		return null;
+	}
+	const destinationIndex =
+		sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
+	return destinationIndex === sourceIndex ? null : destinationIndex;
+}
+
 function createToolbarButton(
 	container: HTMLElement,
 	icon: string,
@@ -7327,6 +12633,253 @@ function createToolbarButton(
 	renderIcon(button, icon);
 	container.append(button);
 	return button;
+}
+
+function createPresenterControlButton(
+	container: HTMLElement,
+	action: MindMapSlideshowPresenterControlAction,
+	icon: string,
+	labelKey: ObMindTranslationKey,
+	renderIcon: MindMapIconRenderer,
+	translator: ObMindTranslator,
+): HTMLButtonElement {
+	const button = createToolbarButton(
+		container,
+		icon,
+		translator.t(labelKey),
+		renderIcon,
+	);
+	button.classList.add("obmind-presenter-control-button");
+	button.dataset.obmindPresenterControl = action;
+	button.setAttribute("aria-pressed", "false");
+	setLocalizedButtonLabel(button, labelKey, translator);
+	return button;
+}
+
+function createPresenterMetric(
+	container: HTMLElement,
+	labelKey: ObMindTranslationKey,
+	translator: ObMindTranslator,
+): HTMLElement {
+	const label = createElement(
+		container.ownerDocument,
+		"dt",
+		"obmind-presenter-metric-label",
+	);
+	setLocalizedText(label, labelKey, translator);
+	const value = createElement(
+		container.ownerDocument,
+		"dd",
+		"obmind-presenter-metric-value",
+	);
+	value.textContent = "00:00";
+	container.append(label, value);
+	return value;
+}
+
+function setPresenterButtonState(
+	button: HTMLButtonElement,
+	icon: string,
+	labelKey: ObMindTranslationKey,
+	renderIcon: MindMapIconRenderer,
+	translator: ObMindTranslator,
+	disabled: boolean,
+	pressed: boolean,
+): void {
+	if (button.dataset.obmindIconId !== icon) {
+		button.replaceChildren();
+		renderIcon(button, icon);
+		button.dataset.obmindIconId = icon;
+	}
+	button.disabled = disabled;
+	button.setAttribute("aria-pressed", String(pressed));
+	button.classList.toggle("obmind-presenter-control-active", pressed);
+	setLocalizedButtonLabel(button, labelKey, translator);
+}
+
+function resolvePresenterStageAspectRatio(
+	aspectRatio: MindMapAuthoredDeckAspectRatio,
+): number | null {
+	switch (aspectRatio) {
+		case "auto":
+			return null;
+		case "16:9":
+			return 16 / 9;
+		case "16:10":
+			return 16 / 10;
+		case "4:3":
+			return 4 / 3;
+		case "1:1":
+			return 1;
+	}
+}
+
+function getVisibleMindMapSlideshowPresenter(
+	presenter: MindMapFrontendFrame["presenter"] | undefined,
+): MindMapSlideshowPresenterFrame | null {
+	if (presenter === undefined || presenter.speaker.status === "inactive") {
+		return null;
+	}
+	return presenter;
+}
+
+function isMindMapSlideshowPresenterControlAction(
+	value: string | undefined,
+): value is MindMapSlideshowPresenterControlAction {
+	return (
+		value === "first" ||
+		value === "previous" ||
+		value === "next" ||
+		value === "last" ||
+		value === "recenter" ||
+		value === "restart" ||
+		value === "toggle-route-strategy" ||
+		value === "exit" ||
+		value === "pause" ||
+		value === "resume" ||
+		value === "toggle-auto-play" ||
+		value === "toggle-fullscreen" ||
+		value === "toggle-blackout" ||
+		value === "toggle-spotlight" ||
+		value === "toggle-laser-pointer" ||
+		value === "toggle-speaker-panel" ||
+		value === "toggle-outline" ||
+		value === "toggle-help"
+	);
+}
+
+function resolveSlideshowStepBreadcrumbTitles(
+	frame: MindMapFrontendFrame,
+	step: MindMapSlideshowStep | null,
+): readonly string[] {
+	if (step === null || frame.document.status !== "ready") {
+		return [];
+	}
+	const titlesById = new Map<string, string>();
+	const pending: MindMapNode[] = [frame.document.document.root];
+	while (pending.length > 0) {
+		const node = pending.pop();
+		if (node === undefined) {
+			continue;
+		}
+		titlesById.set(node.id, node.text);
+		for (const child of node.children) {
+			pending.push(child);
+		}
+	}
+	const result: string[] = [];
+	for (const nodeId of step.breadcrumbNodeIds) {
+		const text = titlesById.get(nodeId);
+		if (text !== undefined && text.length > 0) {
+			result.push(text);
+		}
+	}
+	return result;
+}
+
+function setPresenterPageContent(
+	titleElement: HTMLElement,
+	notesElement: HTMLElement,
+	page: MindMapSlideshowPresenterPage | null,
+	translator: ObMindTranslator,
+): void {
+	const title = page === null ? "" : getPresenterPageTitle(page, translator);
+	const notes = page?.notes.trim() ?? "";
+	titleElement.textContent = title || translator.t("frontend.presenter.page.untitled");
+	notesElement.textContent =
+		notes.length > 0 ? notes : translator.t("frontend.presenter.notes.empty");
+	notesElement.classList.toggle("obmind-presenter-page-notes-empty", notes.length === 0);
+}
+
+function getPresenterPageTitle(
+	page: MindMapSlideshowPresenterPage,
+	translator: ObMindTranslator,
+): string {
+	const title = page.title.trim();
+	return title.length > 0
+		? title
+		: translator.t("frontend.presenter.page.number", {
+				index: translator.formatNumber(page.index + 1),
+			});
+}
+
+function formatPresenterDuration(milliseconds: number): string {
+	if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
+		return "00:00";
+	}
+	const wholeSeconds = Math.floor(milliseconds / 1_000);
+	const seconds = wholeSeconds % 60;
+	const minutes = Math.floor(wholeSeconds / 60) % 60;
+	const hours = Math.floor(wholeSeconds / 3_600);
+	const paddedSeconds = String(seconds).padStart(2, "0");
+	const paddedMinutes = String(minutes).padStart(2, "0");
+	return hours > 0
+		? `${String(hours).padStart(2, "0")}:${paddedMinutes}:${paddedSeconds}`
+		: `${paddedMinutes}:${paddedSeconds}`;
+}
+
+function applyPresenterVisualPosition(
+	element: HTMLElement,
+	point: MindMapSlideshowPresenterCanvasPoint | null,
+	radiusPx: number,
+): void {
+	if (point === null) {
+		return;
+	}
+	const normalized = normalizePresenterCanvasPoint(point);
+	if (normalized === null) {
+		return;
+	}
+	element.style.setProperty(
+		"--obmind-presenter-pointer-x",
+		`${String(normalized.x * 100)}%`,
+	);
+	element.style.setProperty(
+		"--obmind-presenter-pointer-y",
+		`${String(normalized.y * 100)}%`,
+	);
+	if (Number.isFinite(radiusPx) && radiusPx > 0) {
+		element.style.setProperty(
+			"--obmind-presenter-spotlight-radius",
+			`${String(Math.min(radiusPx, 4_096))}px`,
+		);
+	}
+}
+
+function getNormalizedPresenterPointerPosition(
+	container: HTMLElement,
+	clientX: number,
+	clientY: number,
+): MindMapSlideshowPresenterCanvasPoint | null {
+	const rect = container.getBoundingClientRect();
+	if (
+		!Number.isFinite(clientX) ||
+		!Number.isFinite(clientY) ||
+		rect.width <= 0 ||
+		rect.height <= 0
+	) {
+		return null;
+	}
+	return {
+		x: clampPresenterUnitInterval((clientX - rect.left) / rect.width),
+		y: clampPresenterUnitInterval((clientY - rect.top) / rect.height),
+	};
+}
+
+function normalizePresenterCanvasPoint(
+	point: MindMapSlideshowPresenterCanvasPoint,
+): MindMapSlideshowPresenterCanvasPoint | null {
+	if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+		return null;
+	}
+	return {
+		x: clampPresenterUnitInterval(point.x),
+		y: clampPresenterUnitInterval(point.y),
+	};
+}
+
+function clampPresenterUnitInterval(value: number): number {
+	return Math.max(0, Math.min(1, value));
 }
 
 function createSidebarExportButton(
@@ -7529,6 +13082,7 @@ function createLocalizedExportField(
 function createToolbarSearch(
 	container: HTMLElement,
 	translator: ObMindTranslator,
+	renderIcon: MindMapIconRenderer,
 ): {
 	readonly input: HTMLInputElement;
 	readonly results: HTMLElement;
@@ -7539,6 +13093,13 @@ function createToolbarSearch(
 		"div",
 		"obmind-toolbar-search",
 	);
+	const searchIcon = createElement(
+		ownerDocument,
+		"span",
+		"obmind-toolbar-search-icon",
+	);
+	searchIcon.setAttribute("aria-hidden", "true");
+	renderIcon(searchIcon, "search");
 	const input = createElement(
 		ownerDocument,
 		"input",
@@ -7566,7 +13127,7 @@ function createToolbarSearch(
 	input.setAttribute("aria-controls", results.id);
 	results.setAttribute("role", "listbox");
 	results.hidden = true;
-	wrapper.append(input, results);
+	wrapper.append(searchIcon, input, results);
 	container.append(wrapper);
 	return { input, results };
 }
@@ -7581,6 +13142,14 @@ function createSidebarSection(
 	heading.textContent = title;
 	section.append(heading);
 	return section;
+}
+
+function createPreviewSvgElement<K extends keyof SVGElementTagNameMap>(
+	ownerDocument: Document,
+	tag: K,
+): SVGElementTagNameMap[K] {
+	const factory: HtmlElementFactory = ownerDocument;
+	return factory.createElementNS("http://www.w3.org/2000/svg", tag);
 }
 
 function createMindMapAssetCapabilityButton(
@@ -7789,536 +13358,6 @@ function createLocalizedPresetGrid(
 	return grid;
 }
 
-function updateStylePresetGrid(
-	container: HTMLElement,
-	capabilities: readonly MindMapStyleCapability[],
-	effects: MindMapRenderEffectResolver,
-	selectedId: string,
-	translator: ObMindTranslator,
-): void {
-	const effectSignature = effects
-		.list()
-		.map((effect) => `${effect.id}:${effect.kind}`)
-		.join(",");
-	const existing = new Map(
-		Array.from(container.querySelectorAll<HTMLButtonElement>(
-			"button[data-obmind-style-id]",
-		)).map((button) => [button.dataset.obmindStyleId, button]),
-	);
-	const ordered = capabilities.map((capability) => {
-		const signature =
-			`${capability.id}:${String(capability.style.revision)}:` +
-				`${capability.label}:${translator.language}:${effectSignature}`;
-		const button =
-			existing.get(capability.id) ??
-			createPresetButton(container.ownerDocument, "style");
-		button.dataset.obmindStyleId = capability.id;
-		button.title = capability.label;
-		button.setAttribute(
-			"aria-label",
-			translator.t("frontend.preset.style.aria", {
-				label: capability.label,
-			}),
-		);
-		button.setAttribute("aria-pressed", String(capability.id === selectedId));
-		if (button.dataset.obmindPresetSignature !== signature) {
-			button.dataset.obmindPresetSignature = signature;
-			button.replaceChildren(
-				createStylePresetPreview(container.ownerDocument, capability, effects),
-				createPresetLabel(container.ownerDocument, capability.label),
-			);
-		}
-		existing.delete(capability.id);
-		return button;
-	});
-	for (const stale of existing.values()) {
-		stale.remove();
-	}
-	container.append(...ordered);
-}
-
-function updatePalettePresetGrid(
-	container: HTMLElement,
-	capabilities: readonly MindMapPaletteCapability[],
-	selectedId: string,
-	colorScheme: MindMapColorScheme,
-	translator: ObMindTranslator,
-): void {
-	const existing = new Map(
-		Array.from(container.querySelectorAll<HTMLButtonElement>(
-			"button[data-obmind-palette-id]",
-		)).map((button) => [button.dataset.obmindPaletteId, button]),
-	);
-	const ordered = capabilities.map((capability) => {
-		const signature =
-			`${capability.id}:${String(capability.palette.revision)}:` +
-				`${colorScheme}:${capability.label}:${translator.language}`;
-		const button =
-			existing.get(capability.id) ??
-			createPresetButton(container.ownerDocument, "palette");
-		button.dataset.obmindPaletteId = capability.id;
-		button.title = capability.label;
-		button.setAttribute(
-			"aria-label",
-			translator.t("frontend.preset.palette.aria", {
-				label: capability.label,
-			}),
-		);
-		button.setAttribute("aria-pressed", String(capability.id === selectedId));
-		if (button.dataset.obmindPresetSignature !== signature) {
-			button.dataset.obmindPresetSignature = signature;
-			button.replaceChildren(
-				createPalettePresetPreview(
-					container.ownerDocument,
-					capability,
-					colorScheme,
-				),
-				createPresetLabel(container.ownerDocument, capability.label),
-			);
-		}
-		existing.delete(capability.id);
-		return button;
-	});
-	for (const stale of existing.values()) {
-		stale.remove();
-	}
-	container.append(...ordered);
-}
-
-function createPresetButton(
-	ownerDocument: Document,
-	kind: "style" | "palette",
-): HTMLButtonElement {
-	const button = createElement(
-		ownerDocument,
-		"button",
-		`obmind-preset-card obmind-${kind}-card`,
-	);
-	button.type = "button";
-	return button;
-}
-
-function createPresetLabel(
-	ownerDocument: Document,
-	label: string,
-): HTMLElement {
-	const element = createElement(
-		ownerDocument,
-		"span",
-		"obmind-preset-card-label",
-	);
-	element.textContent = label;
-	return element;
-}
-
-function createStylePresetPreview(
-	ownerDocument: Document,
-	capability: MindMapStyleCapability,
-	effects: MindMapRenderEffectResolver,
-): HTMLElement {
-	const preview = createElement(
-		ownerDocument,
-		"span",
-		"obmind-preset-preview obmind-style-preview",
-	);
-	const scene = createMindMapStylePreviewScene(capability.style, effects);
-	const svg = createPreviewSvg(ownerDocument, scene.width, scene.height);
-	const canvasEffect = scene.effects.canvasTexture;
-	if (canvasEffect !== null) {
-		preview.dataset.obmindCanvasEffect = canvasEffect.profileId;
-		preview.dataset.obmindPreviewCanvasTreatment =
-			canvasEffect.presentation.canvasTexture;
-	}
-	for (const edge of scene.edges) {
-		appendStylePreviewEdge(svg, edge);
-	}
-	for (const node of scene.nodes) {
-		appendStylePreviewNode(svg, node, scene.effects);
-	}
-	preview.classList.toggle(
-		"obmind-style-preview-textured",
-		canvasEffect?.presentation.canvasTexture !== "none",
-	);
-	preview.append(svg);
-	return preview;
-}
-
-function appendStylePreviewNode(
-	svg: SVGSVGElement,
-	node: MindMapStylePreviewNode,
-	effects: MindMapStylePreviewEffects,
-): void {
-	const group = createPreviewSvgElement(svg.ownerDocument, "g");
-	group.setAttribute("class", "obmind-style-preview-topic");
-	group.dataset.obmindPreviewRole = node.role;
-	group.dataset.obmindNodeShape = node.shape;
-	group.dataset.obmindPreviewFillSource = node.fillSource;
-	const strokeTreatment = effects.nodeStroke?.presentation.nodeStroke ?? "single";
-	const fillTreatment = effects.nodeFill?.presentation.nodeFill ?? "none";
-	if (strokeTreatment === "double") {
-		const echo = createPreviewNodeShape(svg.ownerDocument, node, 0.8, 0.6);
-		if (echo !== null) {
-			configureStylePreviewNodeShape(
-				echo,
-				node,
-				effects,
-				"obmind-style-preview-node obmind-style-preview-node-echo",
-			);
-			group.append(echo);
-		}
-	}
-	const shape =
-		strokeTreatment === "dry"
-			? createDryPreviewNodeShape(
-					svg.ownerDocument,
-					node,
-					effects.nodeStroke,
-				)
-			: createPreviewNodeShape(svg.ownerDocument, node);
-	if (shape !== null) {
-		configureStylePreviewNodeShape(
-			shape,
-			node,
-			effects,
-			"obmind-style-preview-node",
-		);
-		group.append(shape);
-	}
-	const text = createPreviewSvgElement(svg.ownerDocument, "text");
-	text.setAttribute("class", "obmind-style-preview-node-text");
-	text.setAttribute("x", String(node.x + node.width / 2));
-	text.setAttribute("y", String(node.y + node.height / 2));
-	text.setAttribute("text-anchor", "middle");
-	text.setAttribute("dominant-baseline", "central");
-	text.setAttribute(
-		"font-family",
-		`var(--${resolvePreviewFontFamilyToken(node.metrics.typography.fontFamilyToken)})`,
-	);
-	text.setAttribute(
-		"font-size",
-		String(
-			Math.min(4.6, Math.max(2.35, node.metrics.typography.fontSize * 0.16)),
-		),
-	);
-	text.setAttribute("font-weight", String(node.metrics.typography.fontWeight));
-	text.dataset.obmindPreviewRole = node.role;
-	text.dataset.obmindPreviewFillTreatment = fillTreatment;
-	text.dataset.obmindPreviewFillSource = node.fillSource;
-	text.textContent = node.label;
-	group.append(text);
-	svg.append(group);
-}
-
-function createDryPreviewNodeShape(
-	ownerDocument: Document,
-	node: MindMapStylePreviewNode,
-	effect: MindMapStylePreviewEffects["nodeStroke"],
-): SVGElement | null {
-	const shape = resolvePreviewContourShape(node.shape);
-	if (shape === null) {
-		return createPreviewNodeShape(ownerDocument, node);
-	}
-	const configuredRoughness = effect?.options.roughness;
-	const roughness =
-		typeof configuredRoughness === "number" &&
-		Number.isFinite(configuredRoughness)
-			? configuredRoughness
-			: 1.55;
-	const contour = createHandDrawnNodeContour({
-		shape,
-		width: node.width,
-		height: node.height,
-		radius:
-			node.shape === "rounded-rectangle"
-				? Math.min(node.height / 2, node.metrics.radius * 0.25)
-				: undefined,
-		inset: 0.9,
-		stableKey: `style-preview:${node.id}`,
-		roughness: roughness * 0.44,
-		sampleSpacing: 4,
-		maximumPointCount: 48,
-	});
-	const path = createPreviewSvgElement(ownerDocument, "path");
-	path.setAttribute(
-		"d",
-		contour
-			.map((point, index) =>
-				`${index === 0 ? "M" : "L"} ${String(node.x + point.x)} ${String(node.y + point.y)}`,
-			)
-			.join(" ") + " Z",
-	);
-	return path;
-}
-
-function resolvePreviewContourShape(
-	shape: MindMapNodeShape,
-): HandDrawnNodeContourShape | null {
-	switch (shape) {
-		case "rectangle":
-		case "rounded-rectangle":
-		case "pill":
-		case "ellipse":
-			return shape;
-		case "none":
-		case "underline":
-		case "diamond":
-			return null;
-	}
-}
-
-function createPreviewNodeShape(
-	ownerDocument: Document,
-	node: MindMapStylePreviewNode,
-	offsetX = 0,
-	offsetY = 0,
-): SVGElement | null {
-	const x = node.x + offsetX;
-	const y = node.y + offsetY;
-	if (node.shape === "ellipse") {
-		const ellipse = createPreviewSvgElement(ownerDocument, "ellipse");
-		ellipse.setAttribute("cx", String(x + node.width / 2));
-		ellipse.setAttribute("cy", String(y + node.height / 2));
-		ellipse.setAttribute("rx", String(node.width / 2));
-		ellipse.setAttribute("ry", String(node.height / 2));
-		return ellipse;
-	}
-	if (node.shape === "diamond") {
-		const polygon = createPreviewSvgElement(ownerDocument, "polygon");
-		const centerX = x + node.width / 2;
-		const centerY = y + node.height / 2;
-		polygon.setAttribute(
-			"points",
-			`${String(centerX)},${String(y)} ${String(x + node.width)},${String(centerY)} ${String(centerX)},${String(y + node.height)} ${String(x)},${String(centerY)}`,
-		);
-		return polygon;
-	}
-	if (node.shape === "none") {
-		return null;
-	}
-	if (node.shape === "underline") {
-		const line = createPreviewSvgElement(ownerDocument, "line");
-		line.setAttribute("x1", String(x));
-		line.setAttribute("x2", String(x + node.width));
-		line.setAttribute("y1", String(y + node.height));
-		line.setAttribute("y2", String(y + node.height));
-		return line;
-	}
-	const rect = createPreviewSvgElement(ownerDocument, "rect");
-	rect.setAttribute("x", String(x));
-	rect.setAttribute("y", String(y));
-	rect.setAttribute("width", String(node.width));
-	rect.setAttribute("height", String(node.height));
-	rect.setAttribute(
-		"rx",
-		node.shape === "pill"
-			? String(node.height / 2)
-			: node.shape === "rounded-rectangle"
-				? String(Math.min(node.height / 2, node.metrics.radius * 0.25))
-				: "0",
-	);
-	return rect;
-}
-
-function appendStylePreviewEdge(
-	svg: SVGSVGElement,
-	edge: MindMapStylePreviewEdge,
-): void {
-	const taperedPathData = createMindMapStylePreviewTaperedEdgePathData(edge);
-	const path = createPreviewSvgElement(svg.ownerDocument, "path");
-	path.setAttribute(
-		"class",
-		taperedPathData === null
-			? "obmind-style-preview-edge"
-			: "obmind-style-preview-edge obmind-style-preview-edge-tapered",
-	);
-	path.setAttribute(
-		"d",
-		taperedPathData ?? createMindMapStylePreviewEdgePathData(edge),
-	);
-	path.dataset.obmindConnectorProfile = edge.connectorProfile.kind;
-	path.dataset.obmindPreviewEdgeTreatment =
-		edge.edgeEffect?.presentation.edgeStroke ?? "clean";
-	if (edge.edgeEffect !== null) {
-		path.dataset.obmindEdgeEffect = edge.edgeEffect.profileId;
-	}
-	if (taperedPathData === null) {
-		path.setAttribute("fill", "none");
-		path.setAttribute("stroke", "currentColor");
-		path.setAttribute("stroke-width", String(edge.strokeWidth));
-		if (edge.lineStyle === "dashed") {
-			path.setAttribute("stroke-dasharray", "5 3");
-		} else if (edge.lineStyle === "dotted") {
-			path.setAttribute("stroke-dasharray", "1.5 2.5");
-		}
-	} else {
-		path.setAttribute("fill", "currentColor");
-	}
-	svg.append(path);
-}
-
-function configureStylePreviewNodeShape(
-	element: SVGElement,
-	node: MindMapStylePreviewNode,
-	effects: MindMapStylePreviewEffects,
-	className: string,
-): void {
-	element.setAttribute("class", className);
-	element.setAttribute(
-		"stroke-width",
-		String(Math.min(1.8, Math.max(0.65, node.metrics.borderWidth))),
-	);
-	element.dataset.obmindPreviewRole = node.role;
-	element.dataset.obmindNodeShape = node.shape;
-	element.dataset.obmindPreviewFillSource = node.fillSource;
-	element.dataset.obmindPreviewStrokeTreatment =
-		effects.nodeStroke?.presentation.nodeStroke ?? "single";
-	element.dataset.obmindPreviewFillTreatment =
-		effects.nodeFill?.presentation.nodeFill ?? "none";
-	const strokeDashArray = effects.nodeStroke?.presentation.nodeStrokeDashArray;
-	if (strokeDashArray === null || strokeDashArray === undefined) {
-		element.removeAttribute("stroke-dasharray");
-	} else {
-		element.setAttribute("stroke-dasharray", strokeDashArray.join(" "));
-	}
-	if (effects.nodeStroke !== null) {
-		element.dataset.obmindNodeStrokeEffect = effects.nodeStroke.profileId;
-	}
-	if (effects.nodeFill !== null) {
-		element.dataset.obmindNodeFillEffect = effects.nodeFill.profileId;
-	}
-}
-
-function resolvePreviewFontFamilyToken(token: string): string {
-	return /^[A-Za-z][A-Za-z0-9-]*$/.test(token)
-		? token
-		: "font-interface";
-}
-
-function createPalettePresetPreview(
-	ownerDocument: Document,
-	capability: MindMapPaletteCapability,
-	colorScheme: MindMapColorScheme,
-): HTMLElement {
-	const preview = createElement(
-		ownerDocument,
-		"span",
-		"obmind-preset-preview obmind-palette-preview",
-	);
-	const colors = {
-		...capability.palette.colors,
-		...(colorScheme === "light" ? capability.palette.lightColors : undefined),
-	};
-	const branchColors =
-		colors.branchPalette.length > 0
-			? colors.branchPalette
-			: [colors.accent];
-	const rootRole = {
-		...capability.palette.roles.root,
-		...(colorScheme === "light"
-			? capability.palette.lightRoles?.root
-			: undefined),
-	};
-	const svg = createPreviewSvg(ownerDocument);
-	const childPositions = [
-		[4, 7, 28, 13],
-		[4, 42, 28, 13],
-		[88, 7, 28, 13],
-		[88, 42, 28, 13],
-	] as const;
-	for (const [index, [x, y, width, height]] of childPositions.entries()) {
-		const color = resolvePresetColor(
-			branchColors[index % branchColors.length] ?? colors.accent,
-		);
-		const fromX = x < 40 ? 46 : 74;
-		const toX = x < 40 ? x + width : x;
-		const path = createPreviewSvgElement(ownerDocument, "path");
-		path.setAttribute(
-			"d",
-			`M ${fromX} 31 C 40 31, ${toX} ${y + height / 2}, ${toX} ${y + height / 2}`,
-		);
-		path.setAttribute("fill", "none");
-		path.setAttribute("stroke", color);
-		path.setAttribute("stroke-width", "1.7");
-		const rect = createPreviewSvgElement(ownerDocument, "rect");
-		rect.setAttribute("x", String(x));
-		rect.setAttribute("y", String(y));
-		rect.setAttribute("width", String(width));
-		rect.setAttribute("height", String(height));
-		rect.setAttribute("rx", "4");
-		rect.setAttribute("fill", color);
-		rect.setAttribute("stroke", color);
-		svg.append(path, rect);
-	}
-	const root = createPreviewSvgElement(ownerDocument, "rect");
-	root.setAttribute("x", "46");
-	root.setAttribute("y", "21");
-	root.setAttribute("width", "28");
-	root.setAttribute("height", "20");
-	root.setAttribute("rx", "6");
-	root.setAttribute(
-		"fill",
-		resolvePresetColor(
-			rootRole.fill ?? colors.surfaceEmphasis,
-		),
-	);
-	root.setAttribute(
-		"stroke",
-		resolvePresetColor(
-			rootRole.stroke ?? colors.accent,
-		),
-	);
-	root.setAttribute("stroke-width", "1.5");
-	svg.append(root);
-	const swatches = createElement(
-		ownerDocument,
-		"span",
-		"obmind-palette-preview-swatches",
-	);
-	for (const color of branchColors.slice(0, 6)) {
-		const swatch = createElement(
-			ownerDocument,
-			"span",
-			"obmind-palette-preview-swatch",
-		);
-		swatch.style.backgroundColor = resolvePresetColor(color);
-		swatches.append(swatch);
-	}
-	preview.append(svg, swatches);
-	return preview;
-}
-
-function createPreviewSvg(
-	ownerDocument: Document,
-	width = 120,
-	height = 62,
-): SVGSVGElement {
-	const svg = createPreviewSvgElement(ownerDocument, "svg");
-	svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-	svg.setAttribute("aria-hidden", "true");
-	svg.setAttribute("focusable", "false");
-	return svg;
-}
-
-function createPreviewSvgElement<K extends keyof SVGElementTagNameMap>(
-	ownerDocument: Document,
-	tagName: K,
-): SVGElementTagNameMap[K] {
-	const factory: HtmlElementFactory = ownerDocument;
-	return factory.createElementNS(
-		"http://www.w3.org/2000/svg",
-		tagName,
-	);
-}
-
-function resolvePresetColor(color: MindMapThemeColor): string {
-	if (color.kind === "host") {
-		return isSafeHostColorToken(color.token)
-			? `var(--${color.token})`
-			: "transparent";
-	}
-	return isSafeLiteralColor(color.value) ? color.value : "transparent";
-}
-
 function createSidebarSelect(
 	container: HTMLElement,
 	labelText: string,
@@ -8429,6 +13468,8 @@ function createSelectedFormattingControls(
 	readonly fill: HTMLInputElement;
 	readonly stroke: HTMLInputElement;
 	readonly textColor: HTMLInputElement;
+	readonly copyStyle: HTMLButtonElement;
+	readonly pasteStyle: HTMLButtonElement;
 	readonly reset: HTMLButtonElement;
 } {
 	container.hidden = true;
@@ -8492,6 +13533,35 @@ function createSelectedFormattingControls(
 		"color",
 		translator,
 	);
+	const clipboardRow = createElement(
+		container.ownerDocument,
+		"div",
+		"obmind-style-clipboard-actions",
+	);
+	const copyStyle = createElement(
+		container.ownerDocument,
+		"button",
+		"obmind-sidebar-action-button",
+	);
+	copyStyle.type = "button";
+	copyStyle.dataset.obmindFormattingCopy = "true";
+	setLocalizedButtonLabel(copyStyle, "frontend.format.copyStyle", translator);
+	setLocalizedText(copyStyle, "frontend.format.copyStyle", translator);
+	const pasteStyle = createElement(
+		container.ownerDocument,
+		"button",
+		"obmind-sidebar-action-button",
+	);
+	pasteStyle.type = "button";
+	pasteStyle.dataset.obmindFormattingPaste = "true";
+	pasteStyle.disabled = true;
+	setLocalizedButtonLabel(
+		pasteStyle,
+		"frontend.format.pasteStyle",
+		translator,
+	);
+	setLocalizedText(pasteStyle, "frontend.format.pasteStyle", translator);
+	clipboardRow.append(copyStyle, pasteStyle);
 	const reset = createElement(
 		container.ownerDocument,
 		"button",
@@ -8500,7 +13570,7 @@ function createSelectedFormattingControls(
 	reset.type = "button";
 	reset.dataset.obmindFormattingReset = "true";
 	setLocalizedText(reset, "frontend.format.resetTopic", translator);
-	container.append(reset);
+	container.append(clipboardRow, reset);
 	return {
 		shape,
 		fontSize,
@@ -8510,6 +13580,8 @@ function createSelectedFormattingControls(
 		fill,
 		stroke,
 		textColor,
+		copyStyle,
+		pasteStyle,
 		reset,
 	};
 }
@@ -9065,4 +14137,67 @@ function nextRevision(revision: string | number): string | number {
 	return typeof revision === "number"
 		? revision + 1
 		: `${revision}:next`;
+}
+
+function canSkipSidebarAndChromeUpdates(
+	previous: MindMapFrontendFrame | null,
+	next: MindMapFrontendFrame,
+): boolean {
+	if (previous === null || next.document.status !== "ready") {
+		return false;
+	}
+	return (
+		previous.document === next.document &&
+		previous.language === next.language &&
+		previous.colorScheme === next.colorScheme &&
+		previous.appearanceMode === next.appearanceMode &&
+		Boolean(previous.splitSyncEnabled) === Boolean(next.splitSyncEnabled) &&
+		previous.capabilities === next.capabilities &&
+		previous.presentation === next.presentation &&
+		previous.topicCommandAvailability === next.topicCommandAvailability &&
+		previous.largeMapGuard === next.largeMapGuard &&
+		previous.presentationHistoryAvailability ===
+			next.presentationHistoryAvailability &&
+		previous.authoredDecks === next.authoredDecks &&
+		previous.authoredDeckExport === next.authoredDeckExport &&
+		previous.slideshow === next.slideshow &&
+		previous.presenter === next.presenter &&
+		previous.interactionMode === next.interactionMode &&
+		previous.interaction.focusRootNodeId ===
+			next.interaction.focusRootNodeId &&
+		previous.interaction.visibleDepthLimit ===
+			next.interaction.visibleDepthLimit &&
+		previous.interaction.minimapVisible ===
+			next.interaction.minimapVisible &&
+		previous.interaction.selectedDecorationId ===
+			next.interaction.selectedDecorationId &&
+		previous.interaction.primarySelectedNodeId ===
+			next.interaction.primarySelectedNodeId &&
+		stringSetsEqual(
+			previous.interaction.selectedNodeIds,
+			next.interaction.selectedNodeIds,
+		) &&
+		stringSetsEqual(
+			previous.interaction.collapsedNodeIds,
+			next.interaction.collapsedNodeIds,
+		)
+	);
+}
+
+function stringSetsEqual(
+	left: ReadonlySet<string>,
+	right: ReadonlySet<string>,
+): boolean {
+	if (left === right) {
+		return true;
+	}
+	if (left.size !== right.size) {
+		return false;
+	}
+	for (const value of left) {
+		if (!right.has(value)) {
+			return false;
+		}
+	}
+	return true;
 }

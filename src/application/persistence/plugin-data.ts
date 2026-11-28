@@ -1,8 +1,8 @@
 import {
+	areAnnotationStoresEqual,
 	createAnnotationStore,
 	deserializeAnnotationStore,
 	hydrateDocumentAnnotations,
-	serializeAnnotationStore,
 	type AnnotationStore,
 } from "./annotations";
 import {
@@ -44,14 +44,21 @@ import {
 	DEFAULT_MIND_MAP_STYLE_ID,
 	createMindMapThemeCompositionRegistry,
 } from "../../presentation/themes";
+import {
+	cloneMindMapDeckStore,
+	createMindMapDeckStore,
+	normalizeMindMapDeckStore,
+	type MindMapDeckStore,
+} from "../../slideshow/deck";
 
-export const OBMIND_PLUGIN_DATA_VERSION = 2;
+export const OBMIND_PLUGIN_DATA_VERSION = 3;
 
 export interface ObMindPluginData {
 	readonly version: typeof OBMIND_PLUGIN_DATA_VERSION;
 	readonly settings: ObMindSettings;
 	readonly annotations: AnnotationStore;
 	readonly presentationLibrary: MindMapPresentationLibrary;
+	readonly deckStore: MindMapDeckStore;
 }
 
 export interface ObMindPluginDataLoadResult {
@@ -78,6 +85,7 @@ export interface ObMindPluginDataNormalizationOptions {
  */
 export interface ObMindPluginDataCreationOptions {
 	readonly settingsRegistries?: ObMindSettingsRegistries;
+	readonly deckStore?: MindMapDeckStore;
 }
 
 export type ObMindPluginDataMutation = (
@@ -116,9 +124,16 @@ export class SerializedObMindPluginDataStore {
 				return;
 			}
 
-			const next = cloneObMindPluginData(
-				mutation(cloneObMindPluginData(this.committed)),
-			);
+			// A mutation receives one detached working snapshot. Returning that exact
+			// snapshot is the explicit no-op signal used by stale-safe host adapters.
+			// In particular, an authored-deck command that loses its revision race
+			// must not turn into an otherwise unnecessary plugin-data write.
+			const current = cloneObMindPluginData(this.committed);
+			const mutated = mutation(current);
+			if (mutated === current) {
+				return;
+			}
+			const next = cloneObMindPluginData(mutated);
 			await this.persist(cloneObMindPluginData(next));
 			this.committed = next;
 		});
@@ -152,6 +167,7 @@ export function normalizeObMindPluginData(
 			value.presentationLibrary,
 			options,
 		);
+		const deckStore = normalizeMindMapDeckStore(value.deckStore);
 		const settingsRegistries = createSettingsRegistries(
 			presentationLibrary.library,
 			options,
@@ -166,18 +182,29 @@ export function normalizeObMindPluginData(
 				settings,
 				annotations: annotations?.store ?? createAnnotationStore(),
 				presentationLibrary: presentationLibrary.library,
+				deckStore: deckStore.store,
 			},
 			migrated:
 				annotations === null ||
 				annotations.migrated ||
 				presentationLibrary.migrated ||
+				deckStore.migrated ||
 				!settingsEqual(settings, rawSettings),
 		};
 	}
-	if (isRecord(value) && value.version === 1) {
+	if (isRecord(value) && value.version === 2) {
 		const rawSettings = isRecord(value.settings) ? value.settings : {};
 		const annotations = deserializeAnnotationStore(value.annotations);
-		const presentationLibrary = normalizePresentationLibrary(undefined, options);
+		const presentationLibrary = normalizePresentationLibrary(
+			value.presentationLibrary,
+			options,
+		);
+		// Early development builds could have written a valid deck payload before
+		// the outer plugin-data envelope was promoted to v3. Keep that authored
+		// data when it is present rather than treating the envelope number as a
+		// reason to discard it. A normal released v2 payload simply normalizes to
+		// an empty store.
+		const deckStore = normalizeMindMapDeckStore(value.deckStore);
 		const settings = normalizeObMindSettings(
 			rawSettings,
 			createSettingsRegistries(presentationLibrary.library, options),
@@ -188,11 +215,35 @@ export function normalizeObMindPluginData(
 				settings,
 				annotations: annotations?.store ?? createAnnotationStore(),
 				presentationLibrary: presentationLibrary.library,
+				deckStore: deckStore.store,
+			},
+			migrated: true,
+		};
+	}
+	if (isRecord(value) && value.version === 1) {
+		const rawSettings = isRecord(value.settings) ? value.settings : {};
+		const annotations = deserializeAnnotationStore(value.annotations);
+		const presentationLibrary = normalizePresentationLibrary(undefined, options);
+		const deckStore = normalizeMindMapDeckStore(value.deckStore);
+		const settings = normalizeObMindSettings(
+			rawSettings,
+			createSettingsRegistries(presentationLibrary.library, options),
+		);
+		return {
+			data: {
+				version: OBMIND_PLUGIN_DATA_VERSION,
+				settings,
+				annotations: annotations?.store ?? createAnnotationStore(),
+				presentationLibrary: presentationLibrary.library,
+				deckStore: deckStore.store,
 			},
 			migrated: true,
 		};
 	}
 	const presentationLibrary = normalizePresentationLibrary(undefined, options);
+	const deckStore = normalizeMindMapDeckStore(
+		isRecord(value) ? value.deckStore : undefined,
+	);
 	const settings = normalizeObMindSettings(
 		value,
 		createSettingsRegistries(presentationLibrary.library, options),
@@ -204,6 +255,7 @@ export function normalizeObMindPluginData(
 			settings,
 			annotations: createAnnotationStore(),
 			presentationLibrary: presentationLibrary.library,
+			deckStore: deckStore.store,
 		},
 		migrated: true,
 	};
@@ -221,6 +273,9 @@ export function createObMindPluginData(
 		throw new TypeError("Cannot create plugin data from invalid annotations.");
 	}
 	const clonedLibrary = cloneMindMapPresentationLibrary(presentationLibrary);
+	const clonedDeckStore = cloneMindMapDeckStore(
+		options.deckStore ?? createMindMapDeckStore(),
+	);
 	const settingsRegistries =
 		options.settingsRegistries ??
 		createObMindSettingsRegistriesForPresentationLibrary(clonedLibrary);
@@ -229,6 +284,7 @@ export function createObMindPluginData(
 		settings: normalizeObMindSettings(settings, settingsRegistries),
 		annotations: normalizedAnnotations.store,
 		presentationLibrary: clonedLibrary,
+		deckStore: clonedDeckStore,
 	};
 }
 
@@ -249,13 +305,13 @@ export function refreshObMindPluginDocumentAnnotations(
 		basePresentation,
 		capabilities,
 	);
-	return serializeAnnotationStore(refreshed.store) ===
-		serializeAnnotationStore(data.annotations)
+	return areAnnotationStoresEqual(refreshed.store, data.annotations)
 		? data
 		: createObMindPluginData(
 			data.settings,
 			refreshed.store,
 			data.presentationLibrary,
+			{ deckStore: data.deckStore },
 		);
 }
 
@@ -266,6 +322,7 @@ export function cloneObMindPluginData(
 		data.settings,
 		data.annotations,
 		data.presentationLibrary,
+		{ deckStore: data.deckStore },
 	);
 }
 

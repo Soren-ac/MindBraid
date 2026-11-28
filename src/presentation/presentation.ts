@@ -796,6 +796,20 @@ export type MindMapInteractionEvent =
       readonly nodeId: string;
     }
   | {
+      readonly type: "node-focus-branch";
+      readonly nodeId: string | null;
+    }
+  | {
+      readonly type: "node-subtree-collapse";
+      readonly nodeId: string;
+      readonly collapsed: boolean;
+    }
+  | {
+      readonly type: "node-style-action";
+      readonly nodeId: string;
+      readonly action: "copy" | "paste" | "reset";
+    }
+  | {
       /** Explicit source mutation requested by a rendered task checkbox. */
       readonly type: "node-task-toggle";
       readonly nodeId: string;

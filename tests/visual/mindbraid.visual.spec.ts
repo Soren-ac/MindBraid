@@ -4,8 +4,24 @@ import { MIND_BRAID_VISUAL_HOST_CSS } from "./host-css";
 
 type FixtureOptions = {
 	readonly colorScheme?: "light" | "dark";
-	readonly paletteId?: "colorful" | "morandi-mint" | "retro-autumn";
-	readonly styleId?: "colorful" | "pencil-sketch" | "atlas-cards";
+	readonly paletteId?:
+		| "colorful"
+		| "morandi-mint"
+		| "retro-autumn"
+		| "song-celadon"
+		| "swiss-mono"
+		| "linear-dusk"
+		| "studio-pastel";
+	readonly styleId?:
+		| "colorful"
+		| "pencil-sketch"
+		| "atlas-cards"
+		| "editorial-serif"
+		| "underline-tree"
+		| "linear-wire"
+		| "chromatic-type"
+		| "sticky-studio";
+	readonly useStyleDefaults?: boolean;
 };
 
 type VisualFixtureApi = {
@@ -13,8 +29,12 @@ type VisualFixtureApi = {
 	selectVisualTopic(topic: "productStrategy" | "discoverProblem" | "longTask" | "designMap"): boolean;
 	beginEditingVisualTopic(topic: "productStrategy" | "discoverProblem" | "longTask" | "designMap"): boolean;
 	collapseVisualTopic(topic: "productStrategy" | "discoverProblem" | "longTask" | "designMap"): boolean;
-	showVisualSidebar(tab: "appearance" | "topic" | "layout"): boolean;
+	showVisualSidebar(tab: "appearance" | "topic" | "layout" | "deck"): boolean;
 	showVisualLargeMapGuard(): void;
+	startVisualSlideshow(): boolean;
+	startVisualPresenter(): boolean;
+	advanceVisualSlideshow(): boolean;
+	exitVisualSlideshow(): boolean;
 	waitForVisualFixture(): Promise<void>;
 };
 
@@ -71,7 +91,9 @@ test.describe("MindBraid visual regression", () => {
 				window.MindBraidVisualFixture.selectVisualTopic("longTask"),
 			),
 		).toBe(true);
+		await page.locator(".obmind-node-selected .obmind-node-content").hover();
 		await waitForFixture(page);
+		await expect(page.locator(".obmind-node-selected .obmind-node-toggle")).toBeVisible();
 		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
 			"selected-long-topic.png",
 		);
@@ -116,6 +138,15 @@ test.describe("MindBraid visual regression", () => {
 			),
 		).toBe(true);
 		await waitForFixture(page);
+		const presetCardBoxes = await page
+			.locator(".obmind-preset-card")
+			.evaluateAll((elements) =>
+				elements.map((element) => element.getBoundingClientRect().height),
+			);
+		expect(presetCardBoxes.length).toBeGreaterThanOrEqual(4);
+		for (const cardHeight of presetCardBoxes) {
+			expect(cardHeight).toBeGreaterThanOrEqual(80);
+		}
 		await expect(page.locator(".obmind-sidebar")).toHaveScreenshot(
 			"sidebar-appearance.png",
 		);
@@ -147,6 +178,237 @@ test.describe("MindBraid visual regression", () => {
 		await expect(notice).toHaveScreenshot("large-map-protection.png");
 		await notice.locator(".obmind-large-map-notice-action").click();
 		await expect(notice).toBeHidden();
+	});
+
+	test("renders the read-only presentation controls and advances a step", async ({
+		page,
+	}) => {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await mountFixture(page, {
+			colorScheme: "dark",
+			paletteId: "morandi-mint",
+			styleId: "pencil-sketch",
+		});
+		expect(
+			await page.evaluate(() =>
+				window.MindBraidVisualFixture.startVisualSlideshow(),
+			),
+		).toBe(true);
+		await waitForFixture(page);
+		await expect(page.locator(".obmind-presentation-dock")).toBeVisible();
+		await expect(page.locator(".obmind-slideshow-controls")).toBeVisible();
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"presentation-overview-controls.png",
+		);
+
+		expect(
+			await page.evaluate(() =>
+				window.MindBraidVisualFixture.advanceVisualSlideshow(),
+			),
+		).toBe(true);
+		await waitForFixture(page);
+		await expect(page.locator(".obmind-slideshow-progress")).toContainText(
+			"Step 2 of",
+		);
+		await expect(page.locator(".obmind-slideshow-breadcrumb")).toBeVisible();
+		await expect(
+			page.locator(".obmind-node.obmind-node-slideshow-focused").first(),
+		).toBeVisible();
+		await expect(
+			page.locator(".obmind-node.obmind-node-slideshow-dimmed").first(),
+		).toBeVisible();
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"presentation-branch-controls.png",
+		);
+		await page.evaluate(() => window.MindBraidVisualFixture.exitVisualSlideshow());
+		await waitForFixture(page);
+		await expect(page.locator(".obmind-slideshow-controls")).toBeHidden();
+	});
+
+	test("renders the authored presenter speaker panel, notes, and spotlight", async ({
+		page,
+	}) => {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await mountFixture(page, {
+			colorScheme: "dark",
+			paletteId: "morandi-mint",
+			styleId: "pencil-sketch",
+		});
+
+		expect(
+			await page.evaluate(() =>
+				window.MindBraidVisualFixture.startVisualPresenter(),
+			),
+		).toBe(true);
+		await waitForFixture(page);
+
+		await expect(page.locator(".obmind-presenter-controls")).toBeVisible();
+		await expect(page.locator(".obmind-presenter-speaker-panel")).toBeVisible();
+		const presenterTitles = page.locator(".obmind-presenter-page-title");
+		await expect(presenterTitles.first()).toContainText(
+			"Product strategy overview",
+		);
+		await expect(presenterTitles.nth(1)).toBeVisible();
+		await expect(page.locator(".obmind-presenter-page-notes").first()).toContainText(
+			"Frame the outcome",
+		);
+		await expect(page.locator(".obmind-presenter-spotlight")).toBeVisible();
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"presentation-speaker-spotlight.png",
+		);
+	});
+
+	test("renders the authored Deck list and selected page editor", async ({ page }) => {
+		await mountFixture(page, {
+			colorScheme: "light",
+			paletteId: "retro-autumn",
+			styleId: "atlas-cards",
+		});
+
+		expect(
+			await page.evaluate(() =>
+				window.MindBraidVisualFixture.showVisualSidebar("deck"),
+			),
+		).toBe(true);
+		await waitForFixture(page);
+
+		const sidebar = page.locator(".obmind-sidebar");
+		await expect(page.locator(".obmind-deck-slide-list")).toBeVisible();
+		await expect(
+			page.locator(".obmind-deck-slide-list [data-obmind-deck-slide-id]"),
+		).toHaveCount(3);
+		await expect(page.locator(".obmind-deck-editor")).toContainText(
+			"Discover the problem",
+		);
+		await expect(sidebar).toHaveScreenshot("sidebar-presentation-deck-list.png");
+
+		await page.locator(".obmind-sidebar-scroll").evaluate((element) => {
+			element.scrollTop = element.scrollHeight;
+		});
+		await waitForFixture(page);
+		await expect(page.locator(".obmind-deck-settings")).toBeVisible();
+		await expect(sidebar).toHaveScreenshot(
+			"sidebar-presentation-deck-editor-settings.png",
+		);
+	});
+
+	test("shows visible selection rings when marquee-selecting borderless topics", async ({
+		page,
+	}) => {
+		await mountFixture(page, {
+			colorScheme: "light",
+			paletteId: "colorful",
+			styleId: "colorful",
+		});
+
+		const borderlessNode = page
+			.locator('.obmind-node[data-obmind-node-shape="none"]')
+			.last();
+		await expect(borderlessNode).toBeVisible();
+		const box = await borderlessNode.boundingBox();
+		if (box === null) {
+			throw new Error("Expected visible borderless node bounding box.");
+		}
+		const startPoint = await page.evaluate(
+			({ x, y, width, height }) => {
+				const candidates = [
+					{ x: x + width + 18, y: y + height + 18 },
+					{ x: x + width + 18, y: y - 18 },
+					{ x: x - 18, y: y + height + 18 },
+				];
+				for (const point of candidates) {
+					const hit = document.elementFromPoint(point.x, point.y);
+					if (hit?.closest(".obmind-node") === null) {
+						return point;
+					}
+				}
+				return { x: x + width + 18, y: y + height + 18 };
+			},
+			box,
+		);
+
+		await page.mouse.move(startPoint.x, startPoint.y);
+		await page.mouse.down();
+		await page.mouse.move(box.x - 8, box.y - 8, { steps: 6 });
+
+		const previewContent = page
+			.locator(
+				'.obmind-node[data-obmind-node-shape="none"].obmind-node-marquee-preview .obmind-node-content',
+			)
+			.first();
+		await expect(previewContent).toBeVisible();
+		const previewStyle = await previewContent.evaluate((element) => {
+			const computed = window.getComputedStyle(element);
+			return {
+				boxShadow: computed.boxShadow,
+				backgroundColor: computed.backgroundColor,
+			};
+		});
+		expect(previewStyle.boxShadow).not.toBe("none");
+		expect(previewStyle.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+
+		await page.mouse.up();
+		await waitForFixture(page);
+
+		await expect(page.locator(".obmind-node-marquee-preview")).toHaveCount(0);
+		const selectedContent = page
+			.locator(
+				'.obmind-node[data-obmind-node-shape="none"].obmind-node-selected .obmind-node-content',
+			)
+			.first();
+		await expect(selectedContent).toBeVisible();
+		const selectedStyle = await selectedContent.evaluate((element) => {
+			const computed = window.getComputedStyle(element);
+			return {
+				boxShadow: computed.boxShadow,
+				backgroundColor: computed.backgroundColor,
+			};
+		});
+		expect(selectedStyle.boxShadow).not.toBe("none");
+		expect(selectedStyle.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"marquee-selected-borderless.png",
+		);
+	});
+
+	test("renders Editorial Serif with Song Celadon in light mode", async ({
+		page,
+	}) => {
+		await mountFixture(page, {
+			colorScheme: "light",
+			paletteId: "song-celadon",
+			styleId: "editorial-serif",
+			useStyleDefaults: true,
+		});
+
+		await expect(
+			page.locator(".obmind-renderer[data-obmind-canvas-effect='paper-grain']"),
+		).toBeVisible();
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"light-editorial-serif-celadon.png",
+		);
+	});
+
+	test("renders Sticky Studio with Studio Pastel and dashed branches", async ({
+		page,
+	}) => {
+		await mountFixture(page, {
+			colorScheme: "light",
+			paletteId: "studio-pastel",
+			styleId: "sticky-studio",
+			useStyleDefaults: true,
+		});
+
+		const firstEdgeDashArray = await page
+			.locator(".obmind-edge")
+			.first()
+			.evaluate((element) => window.getComputedStyle(element).strokeDasharray);
+		expect(firstEdgeDashArray).not.toBe("none");
+		expect(firstEdgeDashArray).not.toBe("");
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"light-sticky-studio-pastel.png",
+		);
 	});
 });
 

@@ -6,6 +6,15 @@
 export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 	"command.open-current-note": "Open mind map for current note",
 	"command.import-file": "Import mind-map file",
+	"command.toggle-slideshow": "Start / exit presentation mode",
+	"command.export-map": "Export mind map",
+	"command.copy-image": "Copy mind-map image to clipboard",
+	"command.fold-level-1": "Fold to level 1",
+	"command.fold-level-2": "Fold to level 2",
+	"command.fold-level-3": "Fold to level 3",
+	"command.expand-all": "Expand all branches",
+	"command.toggle-split-sync": "Toggle Markdown split cursor sync",
+	"command.show-shortcuts": "Show mind-map shortcuts",
 	"ribbon.open-current-note": "Open mind map for current note",
 
 	"settings.appearance.name": "Appearance",
@@ -48,7 +57,9 @@ export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 	"notice.import-open-view-failed":
 		"Imported {count} topics to {path}, but the new view could not be opened.",
 	"notice.import-complete": "Imported {count} topics to {path}.",
-	"notice.clipboard-required": "Copy or cut a topic before pasting.",
+	"notice.clipboard-required": "Copy a topic or place text in your clipboard before pasting.",
+	"notice.external-paste-empty": "Clipboard does not contain text or Markdown to paste.",
+	"notice.external-paste-too-large": "Clipboard content exceeds the safe paste limit.",
 	"notice.undo-unavailable":
 		"There is no applicable MindBraid source edit to undo.",
 	"notice.redo-unavailable":
@@ -163,6 +174,15 @@ export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
 	"command.open-current-note": "为当前笔记打开思维导图",
 	"command.import-file": "导入思维导图文件",
+	"command.toggle-slideshow": "进入 / 退出演示模式",
+	"command.export-map": "导出思维导图",
+	"command.copy-image": "复制高清导图图片到剪贴板",
+	"command.fold-level-1": "展开至第 1 层分支",
+	"command.fold-level-2": "展开至第 2 层分支",
+	"command.fold-level-3": "展开至第 3 层分支",
+	"command.expand-all": "展开所有分支",
+	"command.toggle-split-sync": "切换 Markdown 分屏光标联动",
+	"command.show-shortcuts": "打开思维导图快捷键速查",
 	"ribbon.open-current-note": "为当前笔记打开思维导图",
 
 	"settings.appearance.name": "外观",
@@ -196,7 +216,9 @@ export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
 	"notice.import-open-view-failed":
 		"已将 {count} 个主题导入到 {path}，但无法打开新视图。",
 	"notice.import-complete": "已将 {count} 个主题导入到 {path}。",
-	"notice.clipboard-required": "请先复制或剪切一个主题，再进行粘贴。",
+	"notice.clipboard-required": "请先复制主题，或先将 Markdown/文本复制到系统剪贴板。",
+	"notice.external-paste-empty": "系统剪贴板中没有可粘贴为导图分支的文本内容。",
+	"notice.external-paste-too-large": "剪贴板文本超出安全粘贴大小上限。",
 	"notice.undo-unavailable": "没有可撤销的 MindBraid 源文件编辑。",
 	"notice.redo-unavailable": "没有可重做的 MindBraid 源文件编辑。",
 	"history.toggle-branch": "切换分支折叠状态",

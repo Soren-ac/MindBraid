@@ -224,7 +224,7 @@ const BUILT_IN_MIND_MAP_FRONTEND_CAPABILITIES: MindMapFrontendCapabilities = {
       payloadVersion: MIND_MAP_CLIPBOARD_VERSION,
       internalBranches: true,
       writesPlainMarkdownToSystem: true,
-      readsExternalContent: false,
+      readsExternalContent: true,
     },
     history: {
       scope: "plugin-session-per-document",

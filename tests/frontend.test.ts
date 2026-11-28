@@ -330,7 +330,7 @@ describe("frontend replacement contract", () => {
 				payloadVersion: 1,
 				internalBranches: true,
 				writesPlainMarkdownToSystem: true,
-				readsExternalContent: false,
+				readsExternalContent: true,
 			},
 			history: {
 				scope: "plugin-session-per-document",

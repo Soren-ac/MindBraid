@@ -1,5 +1,266 @@
 # MindBraid development plan
 
+## Authored Presentation System (2026-08-09)
+
+### Goal and scope
+
+The existing slideshow is a read-only Quick Presentation skeleton. This
+iteration turns it into a prepared presentation workflow while preserving the
+zero-configuration quick route. It includes authored and persisted decks,
+slide thumbnails and ordering, configurable projections, full-screen playback,
+speaker tools, deterministic camera/reveal animation, multi-deck management,
+presentation-specific appearance, and explicit deck export. Importing slide
+routes from XMind or MindMaster is explicitly out of scope for this iteration.
+
+No presentation operation writes Markdown. A saved deck is written only after
+an explicit deck command and lives in the versioned plugin-data envelope.
+Quick Presentation remains completely transient. Presentation appearance and
+playback state remain independent from document Style, Palette, annotations,
+viewport, and source history.
+
+### Architecture
+
+The authored presentation pipeline is kept renderer-neutral:
+
+```text
+Markdown tree
+    -> Persistent deck (metadata-free node locators in plugin data)
+    -> Resolved deck (runtime node IDs or explicit orphan state)
+    -> Slide projection / reveal timeline
+    -> Cancellable camera transition
+    -> Replaceable frontend and renderer
+```
+
+New framework-free boundaries:
+
+- `src/slideshow/deck.ts`: versioned deck, slide, appearance, timing, speaker
+  notes, template, and persistent store contracts.
+- `src/slideshow/deck-patch.ts`: revision-checked semantic deck commands and
+  immutable updates.
+- `src/slideshow/deck-history.ts`: bounded in-memory route editing undo/redo.
+- `src/slideshow/deck-reconcile.ts`: conservative locator capture and source
+  reconciliation; ambiguous slides become orphaned instead of retargeting.
+- `src/slideshow/slide-projection.ts`: overview/topic/branch/selection
+  projections, ancestor context, depth policy, and staged child reveal.
+- `src/slideshow/camera.ts`, `motion-policy.ts`, and `reveal-timeline.ts`:
+  deterministic, cancellable playback geometry and timing with reduced-motion
+  fallback.
+- `src/slideshow/speaker-session.ts`: timer, autoplay, pause, blackout,
+  spotlight, current/next preview, and per-tab cleanup.
+- `src/slideshow/large-map-guard.ts`: bounded, connected authored-playback and
+  export projections when the tab has not acknowledged a full large-map render.
+- `src/application/persistence/slideshow-persistence.ts`: serialized,
+  revision-aware deck persistence and path migration inside plugin data.
+- `src/slideshow/deck-export.ts`: immutable multi-slide export plans for PDF,
+  image sequences, and browser-supported local video without Vault or network
+  access.
+
+The basic frontend receives immutable deck/resolution/playback snapshots and
+emits semantic commands. It must not access plugin data or infer a different
+slide target from thumbnail DOM. The Obsidian View remains the host adapter and
+serializes every explicit persisted deck command through the existing plugin
+data store.
+
+### User-facing deliverables
+
+- A Presentation sidebar tab with multi-deck selection, create/rename/delete,
+  automatic branch/topic route generation, and a thumbnail slide list.
+- Add overview, selected topic, selected branch, or current multi-selection as
+  a slide; duplicate, delete, rename, drag-reorder, and play from any slide.
+- Slide controls for visible depth, ancestor context, staged child reveal,
+  camera padding/alignment, custom title, duration, and speaker notes.
+- Independent deck undo/redo and optimistic revision conflict handling.
+- Full-screen and in-window playback, smooth cancellable camera movement,
+  one-by-one child reveal animation, progress/directory, keyboard help, and
+  reduced-motion behavior.
+- Presenter tools: a host-owned current/next preview, notes, timer,
+  per-page autoplay/pause, blackout, spotlight/laser pointer, outline, and
+  keyboard-help panel inside the active MindBraid presentation surface.
+- Independent 16:9, 16:10, 4:3, 1:1, or free stage ratios plus
+  presentation-only automatic, light, dark, and minimal chrome. These never
+  select or mutate a mind-map Style or Palette.
+- Explicit deck export: PDF slides and PNG/JPEG sequences; local WebM export is
+  exposed only when the host browser provides `MediaRecorder`, otherwise the
+  capability is reported unavailable. Export captures immutable slide scenes
+  and never changes the live viewport or interaction state.
+- Built-in deck templates and large-map limits for thumbnails, preloading,
+  reveal timelines, and export.
+
+### Safety, performance, and testing decisions
+
+- Persist locators rather than runtime node IDs. Orphaned or ambiguous slides
+  stay visible in the editor and cannot silently bind to another duplicate.
+- Every persisted deck command carries the displayed store/deck revision and
+  is revalidated at the serialized write boundary. Concurrent tabs cannot
+  overwrite a newer deck silently.
+- Thumbnail previews are lightweight descriptors, not complete hidden map
+  renders. Playback prepares only the current and next slide.
+- Child reveal animation changes only the temporary projection; it does not
+  touch persisted collapse annotations or Markdown.
+- Timers, animation frames, fullscreen listeners, media
+  recorders, canvases, Blob URLs, and export tasks are owned by one frontend
+  session and released on cancellation, view close, and plugin unload.
+- No runtime dependency is added. Existing renderer-neutral geometry, browser
+  Fullscreen/Canvas/MediaRecorder APIs, and export encoders are sufficient.
+- Tests cover normalization/migration, revision conflicts, locator recovery and
+  orphaning, deck history, projections, reveal order, transition cancellation,
+  autoplay/timer cleanup, multi-tab isolation, frontend events, and visual
+  states in light and dark modes.
+
+### Acceptance commands
+
+```sh
+npm run test
+npm run verify:vendor-types
+npm run typecheck
+npm run lint
+npm run build
+npm run check
+npm run test:visual
+git diff --check
+```
+
+### Implementation status (2026-08-10)
+
+Implemented in the current worktree. Saved Decks, revision-safe authoring,
+templates, orphan reconciliation, Deck undo/redo, presenter controls,
+per-reveal timing, fixed-ratio stage chrome, camera alignment, reduced-motion
+transitions, one-by-one child/layout/connector animation, and explicit
+PDF/image-sequence/WebM export are connected through the replaceable frontend
+and renderer ports. XMind and MindMaster presentation-route import remains
+deliberately out of scope.
+
+The final hardening pass keeps frame/playback reconciliation read-only and
+persists locator reconciliation only as part of an explicit Deck command.
+Every Deck write, including undo/redo, carries the immutable frame's store
+revision through the frontend and View to the serialized host boundary. Reveal
+materialization is adaptively batched to at most 256 playback steps and 10,000
+cumulative visible-node references; an unrepresentable target path is rejected
+instead of being replaced by an unrelated overview. Fullscreen exit is owned by
+the originating MindBraid tab. The Deck editor also preserves focused dirty
+inputs across unrelated render frames and provides both drag and keyboard slide
+reordering.
+
+Final verification on 2026-08-10:
+
+- `npm run test` — 108 files / 1003 tests passed.
+- `npm run verify:vendor-types` — passed.
+- `npm run typecheck` — passed.
+- `npm run lint` — passed, including scoped CSS lint.
+- `npm run build` — passed and regenerated `main.js`.
+- `npm run check` — passed, including release metadata/artifact checks.
+- `npm run test:visual` — 8/8 Playwright scenarios passed, including authored
+  Deck editing and the speaker/spotlight presenter surface.
+- `git diff --check` — passed.
+
+## Slideshow / Presentation Mode P0 (2026-08-09)
+
+### Competitive research summary
+
+- XMind's Pitch Mode favors a one-action presentation generated from the map,
+  with straightforward previous/next navigation. That makes an automatic
+  route the appropriate low-friction P0 for MindBraid.
+- MindMeister and MindManager also expose authored slide/frame workflows in
+  which the user chooses the visible map region and ordering. MindBraid keeps
+  that editable deck model for P1 instead of coupling it to the first playback
+  implementation.
+- Fullscreen, presenter notes/view, timing, overview navigation, and animated
+  camera transitions are useful follow-ups, but none should weaken the P0
+  read-only/source-staleness boundary.
+
+### Product decision
+
+MindBraid's existing `src/presentation/` namespace is reserved for visual
+Style, Palette, layout, formatting, decoration, and their history. The new
+user-facing feature is called **Presentation mode / 演示模式**, but its
+framework-free implementation uses the `src/slideshow/` namespace so the two
+concepts cannot become coupled.
+
+P0 is a temporary, read-only **Quick Presentation** generated from the current
+parsed Markdown tree. It is not a PPT editor and does not persist a slide deck.
+The route is derived from stable node IDs and bound to the current source path
+and revision. A source path or revision change makes the playback stale and
+stops navigation; the user can exit and restart against the latest note.
+
+### P0 scope
+
+- Start from the selected topic, or from the document root when nothing is
+  selected.
+- Generate a deterministic overview → depth-first branch route, retaining a
+  stable breadcrumb path and revealing only the temporary focused-branch
+  projection needed for the current step.
+- Provide previous/next, first/last, progress, and exit controls. Arrow/Page
+  keys and Escape are routed to the active MindBraid tab; fullscreen remains a
+  later host-integrated enhancement.
+- Use a renderer-neutral viewport target. The live viewport, collapse state,
+  selection, focus root, minimap, sidebar, and inline-edit state are captured
+  before playback and restored exactly on exit.
+- Disable Markdown mutations, source navigation, task toggles, node editing,
+  structural drag, and context menus while playback is active.
+- Keep large-map protection in force; playback must not implicitly render the
+  entire Vault or bypass explicit full-map acknowledgement.
+- Localize all owned copy and ARIA labels through the existing language
+  contract. No runtime dependency, network access, note write, or telemetry is
+  added.
+
+### Architecture
+
+New framework-free modules:
+
+- `src/slideshow/slideshow.ts`: immutable contracts and status transitions.
+- `src/slideshow/slideshow-plan.ts`: pure deterministic route generation.
+- `src/slideshow/slideshow-session.ts`: per-tab playback cursor and baseline
+  snapshot; no Obsidian or DOM access.
+- `src/slideshow/slideshow-projection.ts`: temporary interaction/viewport
+  projection consumed by the frontend.
+
+The View remains the host boundary, the Frontend owns replaceable controls,
+and the Renderer owns canvas-only interaction policy and viewport animation.
+P0 uses immediate viewport changes when reduced motion is requested; the
+animation interface is explicit and cancellable so a later transition system
+can replace it without changing route generation or host integration.
+
+### Planned verification
+
+- Pure plan/session tests for deterministic ordering, duplicate text IDs,
+  boundaries, source staleness, baseline restoration, and per-tab isolation.
+- Frontend/renderer tests for read-only policy, keyboard priority, progress
+  controls, and viewport restoration.
+- Light/dark Playwright snapshots for overview, branch step, stale notice, and
+  exit restoration.
+- Required repository checks remain `npm run test`,
+  `npm run verify:vendor-types`, `npm run typecheck`, `npm run lint`,
+  `npm run build`, `npm run check`, `npm run test:visual`, and
+  `git diff --check`.
+
+### P0 implementation status (2026-08-09)
+
+Implemented in the current worktree. The route/session/projection contracts,
+Basic frontend controls, Obsidian View adapter, renderer read-only policy,
+Chinese/English copy, and regression coverage are now wired together. No new
+runtime dependency was introduced.
+
+This historical P0 status is superseded by the Authored Presentation System
+section above. The first implementation intentionally kept the route temporary and generated from
+the current tree. It does not yet provide an editable/persisted slide list,
+speaker notes, a presenter view, a timer, fullscreen deck export, or animated
+transitions. Those remain P1/P2 follow-up work. A focused branch step currently
+renders the selected subtree as its temporary projection; preserving the full
+ancestor context in every step is a later projection enhancement.
+
+Verification completed after final interaction and visual-fixture hardening:
+
+- `npm run test` — 92 files / 920 tests passed.
+- `npm run verify:vendor-types` — passed.
+- `npm run typecheck` — passed.
+- `npm run lint` — passed.
+- `npm run build` — passed; generated `main.js`.
+- `npm run check` — passed, including release artifact checks.
+- `npm run test:visual` — 6/6 visual scenarios passed. Presentation snapshots
+  now exercise the real overview and focused-branch projections; the overview
+  uses a transient fit that does not publish a persisted viewport change.
+- `git diff --check` — passed.
+
 ## 0.1.4 release hardening (2026-08-08)
 
 ### Release and CI decisions

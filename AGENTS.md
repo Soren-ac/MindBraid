@@ -20,6 +20,13 @@ read-only with respect to Markdown, presentation annotations, and Vault notes;
 it must capture one immutable per-tab scene snapshot and must not change the
 live viewport, collapsed state, selection, or active inline edit.
 
+Quick Presentation / 演示模式 is temporary, per-tab, and read-only. It may
+derive a deterministic route and temporary focus projection from the current
+parsed document, but it must never persist a deck, presentation annotation,
+viewport, selection, collapse state, or source change. Source path/revision
+changes make the route stale; explicit exit restores the captured interaction
+baseline when the source identity is still current.
+
 The stable plugin ID, persisted data schema, TypeScript symbols, and CSS prefix
 remain `obmind`/`ObMind` for backward compatibility. User-visible product text
 uses `MindBraid` and must not be coupled to those technical identifiers.
@@ -152,11 +159,39 @@ uses `MindBraid` and must not be coupled to those technical identifiers.
 - `src/export/` contains renderer-neutral export contracts, scene data, SVG,
   raster image, density-metadata, PDF, and artifact-sink ports. Encoders must
   never read the Vault, DOM, Obsidian globals, Node.js, Electron, or network.
+- `src/export/pdf-writer.ts` provides a zero-dependency PDF writer reusing
+  `fflate` for JPEG and PNG page encoding without pulling external PDF libraries.
 - `src/export/presentation-primitives.ts` converts registered asset primitives
   and resolved decoration geometry into deterministic export-scene primitives.
 - `src/export/session.ts` owns one cancellable dialog session, scene/plan/SVG
   caches, generation invalidation, and stale-before-save checks.
 - `src/application/session.ts` owns transient state for one open mind-map tab.
+- `src/slideshow/slideshow.ts` owns framework-free Quick Presentation state,
+  source identity, immutable steps, and baseline cloning.
+- `src/slideshow/slideshow-plan.ts` creates deterministic overview/depth-first
+  routes from stable node IDs without reading the Vault or accessing the DOM.
+- `src/slideshow/slideshow-session.ts` owns one tab's route cursor, stale guard,
+  and explicit baseline-returning exit boundary.
+- `src/slideshow/slideshow-projection.ts` resolves one route step into a
+  temporary focus/depth interaction projection and viewport target.
+- `src/slideshow/deck.ts`, `deck-patch.ts`, `deck-history.ts`, and
+  `deck-reconcile.ts` own versioned saved-Deck data, revision-checked edits,
+  bounded in-memory history, locator capture, and conservative source
+  reconciliation without accessing Obsidian or the DOM.
+- `src/slideshow/slide-projection.ts`, `reveal-timeline.ts`, `camera.ts`, and
+  `motion-policy.ts` own immutable authored-page projection and deterministic,
+  reduced-motion-aware playback transitions.
+- `src/slideshow/large-map-guard.ts` bounds authored playback/export
+  projections while retaining a connected target context and never changing
+  the source tree.
+- `src/slideshow/speaker-session.ts` owns one tab's host-clocked presenter
+  timer, per-step autoplay, blackout, spotlight, and laser-pointer state.
+- `src/slideshow/deck-stage.ts` and `deck-export.ts` own presentation-only
+  stage geometry and bounded multi-page PDF, image-sequence, and local-video
+  artifacts. They never inspect the live renderer or Vault.
+- `src/application/persistence/slideshow-persistence.ts` owns normalized Deck
+  storage, path migration, and removal inside the serialized plugin-data
+  boundary.
 - `src/i18n/i18n.ts` owns the framework-free locale, translator, named
   interpolation, and number-formatting contract. Namespaced i18n catalog files
   contain product copy only; they must not import Obsidian or mutate state.
@@ -166,12 +201,19 @@ uses `MindBraid` and must not be coupled to those technical identifiers.
 - `src/i18n/capability-i18n.ts` creates display-only localized capability snapshots
   from stable registered IDs. It must preserve user-authored Style and Palette
   labels literally and must never change executable capability IDs or specs.
+- `src/ui/render-contract.ts` owns the immutable renderer-neutral render and
+  detached-capture scene input contract shared by frontend and renderer ports.
 - `src/ui/frontend.ts` is the complete replaceable UI boundary.
+- `src/ui/basic-style-preview.ts` renders pure DOM/SVG style and palette
+  preset preview cards and handles incremental grid diffing.
 - `src/ui/basic-frontend.ts` is the phase-one toolbar/status/canvas implementation;
   it owns library-editor state and event dispatch while delegating library DOM
   controls and control-to-draft parsing to `basic-presentation-library-editor`,
-  and owns the replaceable capability-driven export dialog adapter.
+  style/palette preview grids to `basic-style-preview`, and owns the replaceable
+  capability-driven export dialog adapter.
 - `src/ui/dom-svg-effects.ts` maps registered effects to the DOM/SVG adapter.
+- `src/ui/renderer-export-capture.ts` holds detached export-scene primitive and
+  resolved-color capture helpers shared with `DomSvgMindMapRenderer`.
 - `src/ui/renderer.ts` owns DOM/SVG rendering and canvas interactions. It must
   consume composed snapshots rather than switch on style/palette IDs, and it must not import
   from `obsidian`.
@@ -213,8 +255,10 @@ Node.js `fs`/`path`, or Electron APIs into model, parser, layout, or renderer.
   stale source mappings, and never create hidden metadata or background edits.
 - Copy may update the plugin's in-memory structured clipboard and attempt a
   plain-Markdown system clipboard write, but it must never modify a note.
-  Paste reads only the validated internal payload; do not imply that arbitrary
-  external clipboard Markdown is accepted.
+  Explicit paste prefers the validated internal payload. When the internal
+  clipboard is empty, the Obsidian host may read system clipboard text and
+  convert supported, size-bounded plain text or Markdown into a validated
+  branch payload before planning the source mutation.
 - Keep source history bounded and in memory. Undo/redo must verify the exact
   path, content, and revision before replacing source, and must not include
   root file renames unless a separate checked rename-history design is added.
@@ -252,6 +296,23 @@ Node.js `fs`/`path`, or Electron APIs into model, parser, layout, or renderer.
   sidebar UI; any Blob URL, bitmap, canvas, timer, and abort task must be
   released on success, failure, cancellation, view close, and plugin unload.
 - Parse only the file currently displayed by the mind-map controller.
+- Keep Quick Presentation routes per tab and bound to one source path/revision.
+  Playback must block source/presentation authoring, preserve pan/zoom, respect
+  large-map protection, and restore the normal interaction/viewport baseline
+  on explicit exit without persisting transient slideshow camera changes.
+- Persist a saved Deck only after an explicit Deck command. Store structural
+  locators rather than runtime IDs, reject stale store/deck/slide revisions,
+  and leave ambiguous or missing targets visibly orphaned. Saved-Deck playback,
+  presenter tools, stage appearance, and export remain read-only with respect
+  to Markdown and document presentation annotations.
+- Treat Deck reconciliation performed for a frame, playback, preview, or export
+  as a detached read-only projection. Persist reconciled locators only inside
+  the same serialized transaction as an explicit Deck command. Bound reveal
+  stages and cumulative visible-node references; reject an over-limit target
+  path instead of substituting a semantically different overview.
+- Keep Quick and authored playback on the same replaceable frontend/renderer
+  ports. Page ratios, chrome, camera alignment, reveal timing, and transitions
+  must not select or mutate a document Style, Palette, layout, or viewport.
 - Debounce repeated content changes at approximately 250 ms.
 - Preserve 0-based source line mappings and never use node text as an ID.
 - Filter collapsed descendants before creating their DOM or SVG elements.

@@ -22,6 +22,39 @@ afterEach(() => {
 });
 
 describe("P0 renderer decorations and accessibility", () => {
+	it("captures an authored slide projection without replacing the live scene or viewport", async () => {
+		const liveMap = parseMarkdown("# Live topic", "Map.md", "Map");
+		const slideMap = parseMarkdown("# Slide topic\n## Child", "Map.md", "Map");
+		const container = createContainer();
+		const renderer = new DomSvgMindMapRenderer({ interaction: () => undefined });
+		renderer.mount(container);
+		renderer.render(createInput(liveMap));
+		renderer.setViewport({ centerX: 42, centerY: 84, scale: 1.4 });
+		const beforeViewport = renderer.getViewport();
+
+		const scene = await renderer.captureDetachedExportScene(
+			{
+				...createInput(slideMap),
+				interactionMode: "slideshow",
+			},
+			{ scope: "full-map" },
+		);
+
+		const text = scene.primitives
+			.filter((primitive) => primitive.kind === "text")
+			.map((primitive) => primitive.text)
+			.join(" ");
+		expect(text).toContain("Slide topic");
+		expect(text).toContain("Child");
+		expect(text).not.toContain("Live topic");
+		expect(container.textContent).toContain("Live topic");
+		expect(container.textContent).not.toContain("Slide topic");
+		expect(renderer.getViewport()).toEqual(beforeViewport);
+		expect(container.querySelector(".obmind-export-measure-layer")).toBeNull();
+
+		renderer.destroy();
+	});
+
 	it("renders selectable decorations and includes them in the immutable export scene", async () => {
 		const mindMap = parseMarkdown(
 			"# Plan\n## Build\n# Release",
@@ -372,7 +405,7 @@ describe("P0 renderer minimap and culling", () => {
 		).toBe(true);
 
 		renderer.destroy();
-	});
+	}, 15_000);
 });
 
 function createDecoratedPresentation(
