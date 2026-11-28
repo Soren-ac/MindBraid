@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MindBraid 中文图文宣传</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1d1d27;
+      --muted: #656473;
+      --paper: #f7f5f1;
+      --paper-strong: #fffdf9;
+      --purple: #7647ee;
+      --purple-soft: #ebe3ff;
+      --orange: #dd7047;
+      --mint: #88a48f;
+      --line: rgba(29, 29, 39, 0.11);
+      --shadow: 0 30px 90px rgba(48, 39, 75, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      background: #d8d5df;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+        "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+      color: var(--ink);
+      text-rendering: geometricPrecision;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: grid;
+      justify-content: center;
+      gap: 48px;
+      padding: 48px;
+    }
+
+    .promo-card {
+      position: relative;
+      width: 1242px;
+      height: 1656px;
+      overflow: hidden;
+      isolation: isolate;
+      background:
+        radial-gradient(circle at 94% 0%, rgba(118, 71, 238, 0.11), transparent 28%),
+        radial-gradient(circle at 2% 96%, rgba(221, 112, 71, 0.08), transparent 28%),
+        var(--paper);
+    }
+
+    .promo-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      opacity: 0.26;
+      background-image:
+        linear-gradient(rgba(29, 29, 39, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(29, 29, 39, 0.035) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: linear-gradient(to bottom, transparent 0%, #000 20%, #000 82%, transparent 100%);
+    }
+
+    .card-inner {
+      height: 100%;
+      padding: 66px 72px 58px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex: 0 0 auto;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 24px;
+      font-weight: 720;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img { width: 42px; height: 42px; }
+
+    .page-index {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--purple);
+      letter-spacing: 0.12em;
+    }
+
+    .eyebrow {
+      margin-top: 67px;
+      font-size: 22px;
+      line-height: 1;
+      font-weight: 760;
+      color: var(--purple);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 22px 0 0;
+      max-width: 1040px;
+      font-size: 76px;
+      line-height: 1.13;
+      letter-spacing: -0.055em;
+      font-weight: 820;
+    }
+
+    h1 .accent { color: var(--purple); }
+
+    .lede {
+      margin: 30px 0 0;
+      max-width: 940px;
+      font-size: 30px;
+      line-height: 1.55;
+      color: var(--muted);
+      font-weight: 470;
+      letter-spacing: -0.01em;
+    }
+
+    .visual {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(29, 29, 39, 0.1);
+      border-radius: 36px;
+      background: #fff;
+      box-shadow: var(--shadow);
+    }
+
+    .visual img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+    }
+
+    .visual-contain img { object-fit: contain; }
+
+    .browser-bar {
+      position: absolute;
+      top: 18px;
+      left: 22px;
+      right: 22px;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .browser-pill,
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 20px;
+      border: 1px solid rgba(29, 29, 39, 0.09);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(20px);
+      box-shadow: 0 10px 26px rgba(41, 36, 56, 0.12);
+      font-size: 17px;
+      font-weight: 690;
+      color: #373440;
+    }
+
+    .badge-purple {
+      color: #6035cf;
+      background: rgba(243, 238, 255, 0.92);
+      border-color: rgba(118, 71, 238, 0.22);
+    }
+
+    .bottom-meta {
+      margin-top: auto;
+      padding-top: 34px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #73717f;
+      font-size: 18px;
+      font-weight: 620;
+      letter-spacing: 0.015em;
+    }
+
+    .bottom-meta strong { color: var(--ink); }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 52px;
+      padding: 0 20px;
+      border: 1px solid rgba(29, 29, 39, 0.1);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.7);
+      font-size: 20px;
+      font-weight: 690;
+      color: #454350;
+    }
+
+    .chip::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--purple);
+      box-shadow: 0 0 0 5px rgba(118, 71, 238, 0.12);
+    }
+
+    /* Card 1 */
+    .card-cover {
+      color: #f7f5ff;
+      background:
+        radial-gradient(circle at 72% 44%, rgba(118, 71, 238, 0.36), transparent 32%),
+        radial-gradient(circle at 18% 95%, rgba(225, 103, 72, 0.18), transparent 30%),
+        linear-gradient(150deg, #14131b 0%, #201b30 52%, #15141b 100%);
+    }
+
+    .card-cover::before {
+      opacity: 0.18;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    }
+
+    .card-cover .page-index { color: #a989ff; }
+    .card-cover .eyebrow { color: #a989ff; }
+    .card-cover h1 { font-size: 84px; max-width: 1020px; }
+    .card-cover .lede { color: rgba(247, 245, 255, 0.72); max-width: 900px; }
+
+    .cover-visual {
+      height: 775px;
+      margin-top: 62px;
+      border-color: rgba(255, 255, 255, 0.13);
+      background: #f8f6f2;
+      transform: perspective(1600px) rotateX(1.2deg) rotateY(-2.6deg);
+      transform-origin: 50% 50%;
+      box-shadow: 0 46px 120px rgba(0, 0, 0, 0.4), 0 0 80px rgba(118, 71, 238, 0.18);
+    }
+
+    .cover-visual img {
+      object-fit: cover;
+      object-position: 52% 50%;
+    }
+
+    .cover-visual::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.24);
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+    .card-cover .bottom-meta { color: rgba(247,245,255,.62); }
+    .card-cover .bottom-meta strong { color: #fff; }
+
+    /* Card 2 */
+    .mapping-visual { height: 700px; margin-top: 54px; background: #171717; }
+    .mapping-visual img { object-position: 50% 50%; }
+
+    .mapping-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 28px;
+    }
+
+    .info-card {
+      min-height: 150px;
+      padding: 26px 28px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.64);
+    }
+
+    .info-card strong {
+      display: block;
+      font-size: 24px;
+      line-height: 1.25;
+      letter-spacing: -0.025em;
+    }
+
+    .info-card span {
+      display: block;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 19px;
+      line-height: 1.45;
+    }
+
+    /* Card 3 */
+    .edit-visual { height: 660px; margin-top: 50px; }
+    .edit-visual img { object-position: 66% 50%; transform: scale(1.08); }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 28px;
+    }
+
+    .step {
+      min-height: 132px;
+      padding: 20px 22px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(255,255,255,.68);
+    }
+
+    .step-num {
+      color: var(--purple);
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: .1em;
+    }
+
+    .step strong {
+      display: block;
+      margin-top: 14px;
+      font-size: 22px;
+      line-height: 1.3;
+    }
+
+    .keyboard-row {
+      display: flex;
+      justify-content: center;
+      gap: 26px;
+      margin-top: 30px;
+    }
+
+    .key-action {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 22px;
+      font-weight: 650;
+      color: var(--muted);
+    }
+
+    kbd {
+      min-width: 98px;
+      padding: 13px 18px;
+      border: 1px solid rgba(29,29,39,.15);
+      border-bottom-width: 4px;
+      border-radius: 15px;
+      background: #fff;
+      color: var(--ink);
+      text-align: center;
+      font: inherit;
+      font-weight: 780;
+      box-shadow: 0 9px 24px rgba(46,41,61,.09);
+    }
+
+    /* Card 4 */
+    .structure-stage {
+      position: relative;
+      height: 720px;
+      margin-top: 50px;
+      overflow: hidden;
+      border-radius: 36px;
+      background: #fbf9f5;
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+    }
+
+    .structure-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    .drag-label {
+      position: absolute;
+      z-index: 2;
+      padding: 16px 22px;
+      border-radius: 16px;
+      background: #1d1c24;
+      color: #fff;
+      font-size: 20px;
+      font-weight: 720;
+      box-shadow: 0 16px 38px rgba(0,0,0,.2);
+    }
+
+    .drag-label.real {
+      left: 24px;
+      bottom: 24px;
+      background: rgba(29,28,36,.9);
+      backdrop-filter: blur(12px);
+    }
+
+    .structure-notes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 26px;
+    }
+
+    /* Card 5 */
+    .focus-grid {
+      display: grid;
+      grid-template-columns: 1.58fr .72fr;
+      gap: 20px;
+      height: 700px;
+      margin-top: 48px;
+    }
+
+    .focus-main { background: #fbf9f5; }
+    .focus-main img { object-fit: contain; transform: scale(1.3); }
+    .focus-side { background: #1e1f22; }
+    .focus-side img { object-fit: cover; object-position: 50% 2%; }
+
+    .count-callout {
+      position: absolute;
+      top: 51%;
+      left: 54%;
+      width: 86px;
+      height: 86px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #fff5e6;
+      border: 3px solid #e39a37;
+      color: #c66d16;
+      font-size: 32px;
+      font-weight: 820;
+      box-shadow: 0 12px 30px rgba(187,111,26,.19);
+    }
+
+    .feature-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 25px;
+    }
+
+    .feature-pill {
+      min-height: 96px;
+      padding: 18px 10px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: rgba(255,255,255,.68);
+      font-size: 21px;
+      font-weight: 720;
+    }
+
+    /* Card 6 */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      height: 640px;
+      margin-top: 45px;
+    }
+
+    .compare {
+      position: relative;
+      overflow: hidden;
+      border-radius: 30px;
+      border: 1px solid var(--line);
+      background: #fff;
+      box-shadow: 0 24px 58px rgba(47,42,61,.12);
+    }
+
+    .compare img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 54% 50%;
+    }
+
+    .compare-label {
+      position: absolute;
+      left: 20px;
+      bottom: 20px;
+      padding: 13px 18px;
+      border-radius: 999px;
+      background: rgba(21,21,27,.84);
+      color: #fff;
+      backdrop-filter: blur(16px);
+      font-size: 18px;
+      font-weight: 720;
+    }
+
+    .formula {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      align-items: center;
+      gap: 14px;
+      margin-top: 28px;
+    }
+
+    .axis {
+      min-height: 104px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(118,71,238,.18);
+      border-radius: 24px;
+      background: var(--purple-soft);
+      color: #5530b2;
+      font-size: 24px;
+      font-weight: 780;
+    }
+
+    .times { color: #8c8996; font-size: 32px; font-weight: 500; }
+
+    /* Card 7 */
+    .presentation-visual {
+      height: 670px;
+      margin-top: 50px;
+      background: #11150f;
+    }
+
+    .presentation-visual img { object-position: 50% 50%; }
+
+    .speaker-inset {
+      position: absolute;
+      right: 28px;
+      bottom: 28px;
+      width: 430px;
+      height: 258px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,.2);
+      border-radius: 20px;
+      box-shadow: 0 22px 60px rgba(0,0,0,.42);
+    }
+
+    .speaker-inset img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 78% 8%;
+    }
+
+    .presentation-points {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 26px;
+    }
+
+    /* Card 8 */
+    .card-cta {
+      color: #f7f5ff;
+      background:
+        radial-gradient(circle at 50% 34%, rgba(118,71,238,.35), transparent 33%),
+        radial-gradient(circle at 0% 100%, rgba(221,112,71,.15), transparent 30%),
+        #15141b;
+    }
+
+    .card-cta::before {
+      opacity: .14;
+      background-image:
+        linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px);
+    }
+
+    .card-cta .page-index { color: #a989ff; }
+
+    .cta-center {
+      margin: auto 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .cta-logo {
+      width: 160px;
+      height: 160px;
+      filter: drop-shadow(0 26px 60px rgba(118,71,238,.34));
+    }
+
+    .cta-center h1 {
+      margin-top: 44px;
+      font-size: 90px;
+      letter-spacing: -0.055em;
+    }
+
+    .cta-center .lede {
+      max-width: 860px;
+      color: rgba(247,245,255,.72);
+    }
+
+    .trust-row {
+      display: flex;
+      gap: 14px;
+      margin-top: 44px;
+    }
+
+    .trust {
+      padding: 15px 20px;
+      border: 1px solid rgba(255,255,255,.13);
+      border-radius: 999px;
+      background: rgba(255,255,255,.06);
+      color: rgba(255,255,255,.78);
+      font-size: 18px;
+      font-weight: 680;
+    }
+
+    .install-box {
+      width: 100%;
+      margin-top: 64px;
+      padding: 35px 42px;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 30px;
+      background: rgba(255,255,255,.07);
+      box-shadow: 0 28px 80px rgba(0,0,0,.25);
+      backdrop-filter: blur(18px);
+    }
+
+    .install-caption {
+      font-size: 18px;
+      color: rgba(255,255,255,.54);
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .install-path {
+      margin-top: 16px;
+      font-size: 28px;
+      line-height: 1.5;
+      font-weight: 720;
+      letter-spacing: -0.02em;
+    }
+
+    .search-word {
+      display: inline-flex;
+      margin: 0 8px;
+      padding: 3px 14px;
+      border-radius: 12px;
+      background: var(--purple);
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <section class="promo-card card-cover" data-name="01-cover">
+    <div class="card-inner">
+      <header class="topbar">
+        <div class="brand"><img src="../../../readme/obmind-logo.svg" alt=""><span>MindBraid</span></div>
+        <div class="page-index">01 / 08</div>
+      </header>
+      <div class="eyebrow">MindBraid for Obsidian</div>
+      <h1>把 Markdown，<br><span class="accent">编织成思维导图。</span></h1>
+      <p class="lede">在 Obsidian 里看见结构、直接编辑、自由组织。内容始终保留在你的 Markdown 中。</p>
+      <div class="visual cover-visual">
+        <img src="../../../readme/showcase-pencil-map.png" alt="MindBraid 铅笔手绘脑图">
+        <div class="browser-bar">
+          <span class="browser-pill">Markdown 原生</span>
+          <span class="browser-pill badge-purple">可直接编辑</span>
+        </div>
+      </div>
+      <footer class="bottom-meta"><span>一份内容 · 两种思考方式</span><strong>向右滑动 →</strong></footer>
+    </div>
+  </section>
+
+  <section class="promo-card" data-name="02-markdown-native">
+    <div class="card-inner">
+      <header class="topbar">
+        <div class="brand"><img src="../../../readme/obmind-logo.svg" alt=""><span>MindBraid</span></div>
+        <div class="page-index">02 / 08</div>
+      </header>
+      <div class="eyebrow">Markdown-native</div>
+      <h1>标题成为主题，<br><span class="accent">列表成为分支。</span></h1>
+      <p class="lede">不是复制到另一份脑图文件。MindBraid 直接把当前笔记的结构呈现在同一个工作区中。</p>
+      <div class="visual mapping-visual">
+        <img src="../../../readme/markdown-to-map.png" alt="Markdown 与脑图并排">
+        <div class="browser-bar">
+          <span class="browser-pill">同一份 Markdown</span>
+          <span class="browser-pill badge-purple">两种视角</span>
+        </div>
+      </div>
+      <div class="mapping-grid">
+        <div class="info-card"><strong>继续写，导图自动更新</strong><span>只解析当前需要显示的笔记，不扫描整个 Vault。</span></div>
+        <div class="info-card"><strong>只提取真正的结构</strong><span>YAML、普通正文和代码块不会被误识别为节点。</span></div>
+      </div>
+      <footer class="bottom-meta"><span>Markdown stays the source of truth.</span><strong>MindBraid</strong></footer>
+    </div>
+  </section>
+
+  <section class="promo-card" data-name="03-edit-in-place">
+    <div class="card-inner">
+      <header class="topbar">
+        <div class="brand"><img src="../../../readme/obmind-logo.svg" alt=""><span>MindBraid</span></div>
+        <div class="page-index">03 / 08</div>
+      </header>
+      <div class="eyebrow">Edit in context</div>
+      <h1>不只是“看图”，<br><span class="accent">直接在节点里工作。</span></h1>
+      <p class="lede">选择、编辑、创建都发生在当前思路附近，不必在脑图和编辑器之间反复寻找位置。</p>
+      <div class="visual edit-visual">
+        <img src="../../../../tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/inline-topic-editor.png" alt="节点内编辑">
+        <div class="browser-bar"><span class="browser-pill badge-purple">编辑框就在节点内部</span></div>
+      </div>
+      <div class="steps">
+        <div class="step"><span class="step-num">01 SELECT</span><strong>单击节点<br>先完成选择</strong></div>
+        <div class="step"><span class="step-num">02 EDIT</span><strong>再次点击或双击<br>进入节点内编辑</strong></div>
+        <div class="step"><span class="step-num">03 EXTEND</span><strong>提交之后<br>继续展开结构</strong></div>
+      </div>
+      <div class="keyboard-row">
+        <div class="key-action"><kbd>Tab</kbd><span>新建子主题</span></div>
+        <div class="key-action"><kbd>Enter</kbd><span>新建同级主题</span></div>
+      </div>
+      <footer class="bottom-meta"><span>显式操作才会更新 Markdown</span><strong>03</strong></footer>
+    </div>
+  </section>
+
+  <section class="promo-card" data-name="04-restructure">
+    <div class="card-inner">
+      <header class="topbar">
+        <div class="brand"><img src="../../../readme/obmind-logo.svg" alt=""><span>MindBraid</span></div>
+        <div class="page-index">04 / 08</div>
+      </header>
+      <div class="eyebrow">Reshape your outline</div>
+      <h1>想法改变时，<br><span class="accent">结构也可以跟着移动。</span></h1>
+      <p class="lede">拖动一个主题，重新安排顺序，或把整个分支放到新的父主题下。</p>
+      <div class="structure-stage">
+        <img src="../04-drag-preview-real.png" alt="MindBraid 节点拖拽落点预览">
+        <span class="drag-label real">真实拖拽状态 · 释放前预览落点</span>
+      </div>
+      <div class="structure-notes">
+        <div class="info-card"><strong>同级重排</strong><span>放到相邻主题之前或之后。</span></div>
+        <div class="info-card"><strong>调整父子关系</strong><span>拖到另一个主题下成为子主题。</span></div>
+        <div class="info-card"><strong>预览后再提交</strong><span>松开鼠标之前先确认落点。</span></div>
+      </div>
+      <footer class="bottom-meta"><span>Drag · Preview · Drop</span><strong>04</strong></footer>
+    </div>
+  </section>
+
+  <section class="promo-card" data-name="05-focus-navigation">
+    <div class="card-inner">
+      <header class="topbar">
+        <div class="brand"><img src="../../../readme/obmind-logo.svg" alt=""><span>MindBraid</span></div>
+        <div class="page-index">05 / 08</div>
+      </header>
+      <div class="eyebrow">Navigate large maps</div>
+      <h1>复杂笔记，<br><span class="accent">也不会迷失在大图里。</span></h1>
+      <p class="lede">收起暂时不需要的内容，搜索目标主题，聚焦一个分支，再用小地图回到全局。</p>
+      <div class="focus-grid">
+        <div class="visual focus-main">
+          <img src="../../../../tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/collapsed-disclosure-count.png" alt="折叠分支数量">
+          <span class="count-callout">4</span>
+        </div>
+        <div class="visual focus-side">
+          <img src="../../../../tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/sidebar-layout.png" alt="布局与导航侧栏">
+        </div>
+      </div>
+      <div class="feature-bar">
+        <div class="feature-pill">折叠<br>隐藏数量</div>
+        <div class="feature-pill">搜索<br>匹配主题</div>
+        <div class="feature-pill">聚焦<br>当前分支</div>
+        <div class="feature-pill">小地图<br>定位视野</div>
+      </div>
+      <footer class="bottom-meta"><span>只看现在需要的内容</span><strong>05</strong></footer>
+    </div>
+  </section>
+
+  <section class="promo-card" data-name="06-style-palette-layout">
+    <div class="card-inner">
+      <header class="topbar">
+        <div class="brand"><img src="../../../readme/obmind-logo.svg" alt=""><span>MindBraid</span></div>
+        <div class="page-index">06 / 08</div>
+      </header>
+      <div class="eyebrow">Independent appearance axes</div>
+      <h1>样式不等于配色，<br><span class="accent">表达方式由你组合。</span></h1>
+      <p class="lede">Palette 只负责颜色，Style 负责形状与视觉语言，Layout 决定结构展开方式。</p>
+      <div class="compare-grid">
+        <div class="compare">
+          <img src="../../../../tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/light-colorful-spectrum.png" alt="多彩圆角浅色脑图">
+          <span class="compare-label">Colorful × Spectrum</span>
+        </div>
+        <div class="compare">
+          <img src="../../../../tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/dark-pencil-morandi.png" alt="铅笔手绘莫兰迪脑图">
+          <span class="compare-label">Pencil × Morandi</span>
+        </div>
+      </div>
+      <div class="formula">
+        <div class="axis">Style<br><small>形状与质感</small></div><span class="times">×</span>
+        <div class="axis">Palette<br><small>只改变颜色</small></div><span class="times">×</span>
+        <div class="axis">Layout<br><small>结构展开方向</small></div>
+      </div>
+      <footer class="bottom-meta"><span>改变表达，不改变内容</span><strong>06</strong></footer>
+    </div>
+  </section>
+
+  <section class="promo-card" data-name="07-presentation">
+    <div class="card-inner">
+      <header class="topbar">
+        <div class="brand"><img src="../../../readme/obmind-logo.svg" alt=""><span>MindBraid</span></div>
+        <div class="page-index">07 / 08</div>
+      </header>
+      <div class="eyebrow">From thinking to presenting</div>
+      <h1>从整理一张导图，<br><span class="accent">到讲清一条思路。</span></h1>
+      <p class="lede">快速演示沿着当前结构逐步展开；需要复用时，也可以保存自己的演示路线。</p>
+      <div class="visual presentation-visual">
+        <img src="../../../../tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/presentation-overview-controls.png" alt="MindBraid 快速演示">
+        <div class="speaker-inset">
+          <img src="../../../../tests/visual/__screenshots__/mindbraid.visual.spec.ts/chromium-macos/presentation-speaker-spotlight.png" alt="MindBraid 演讲者视图">
+        </div>
+        <div class="browser-bar"><span class="browser-pill badge-purple">Quick Presentation</span></div>
+      </div>
+      <div class="presentation-points">
+        <div class="info-card"><strong>按结构播放</strong><span>从全局到分支，逐步讲清层级。</span></div>
+        <div class="info-card"><strong>讲者工具</strong><span>计时、聚光灯和激光指示。</span></div>
+        <div class="info-card"><strong>导出分享</strong><span>SVG、PNG、JPG 与 PDF。</span></div>
+      </div>
+      <footer class="bottom-meta"><span>Presentation 是只读的临时视图</span><strong>07</strong></footer>
+    </div>
+  </section>
+
+  <section class="promo-card card-cta" data-name="08-cta">
+    <div class="card-inner">
+      <header class="topbar">
+        <div class="brand"><img src="../../../readme/obmind-logo.svg" alt=""><span>MindBraid</span></div>
+        <div class="page-index">08 / 08</div>
+      </header>
+      <div class="cta-center">
+        <img class="cta-logo" src="../../../readme/obmind-logo.svg" alt="MindBraid logo">
+        <h1>Markdown 保持开放，<br><span class="accent">思考变得可见。</span></h1>
+        <p class="lede">本地运行，只处理当前需要显示的笔记。没有网络请求，也不包含遥测。</p>
+        <div class="trust-row">
+          <span class="trust">Local-first</span>
+          <span class="trust">No vault scan</span>
+          <span class="trust">No telemetry</span>
+          <span class="trust">Desktop</span>
+        </div>
+        <div class="install-box">
+          <div class="install-caption">Install from Obsidian</div>
+          <div class="install-path">设置 → 第三方插件市场 → 搜索 <span class="search-word">MindBraid</span></div>
+        </div>
+      </div>
+      <footer class="bottom-meta"><span>MindBraid for Obsidian</span><strong>现在就试试</strong></footer>
+    </div>
+  </section>
+</body>
+</html>
