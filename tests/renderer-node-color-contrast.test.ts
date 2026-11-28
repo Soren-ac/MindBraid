@@ -101,45 +101,48 @@ afterEach(() => {
 	document.body.replaceChildren();
 });
 
-describe("built-in node color contrast", () => {
-	it(
-		"keeps default topic text above the minimum contrast threshold for every style, palette, and scheme",
-		{ timeout: 30_000 },
-		() => {
-			const composition = BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION;
-			expect(composition.capabilities.styles).toHaveLength(13);
-			expect(composition.capabilities.palettes).toHaveLength(14);
+const { capabilities } = BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION;
+const colorSchemes: readonly MindMapColorScheme[] = ["light", "dark"];
+const contrastCases = colorSchemes.flatMap((colorScheme) =>
+	capabilities.styles.map(({ id: styleId }) => ({ colorScheme, styleId })),
+);
 
+describe("built-in node color contrast", () => {
+	it("covers every built-in style and palette", () => {
+		expect(capabilities.styles).toHaveLength(13);
+		expect(capabilities.palettes).toHaveLength(14);
+	});
+
+	it.each(contrastCases)(
+		"keeps default topic text legible for $styleId in $colorScheme mode",
+		{ timeout: 30_000 },
+		async ({ colorScheme, styleId }) => {
 			const violations: string[] = [];
-			for (const colorScheme of ["light", "dark"] as const) {
-				for (const style of composition.capabilities.styles) {
-					for (const palette of composition.capabilities.palettes) {
-						const minimumContrast = CONTRAST_SAFE_PALETTE_IDS.has(
-							palette.id,
-						)
-							? MINIMUM_NEW_PALETTE_TOPIC_TEXT_CONTRAST
-							: MINIMUM_LEGACY_TOPIC_TEXT_CONTRAST;
-						for (const topic of renderBuiltInTopicColorSamples(
-							style.id,
-							palette.id,
-							colorScheme,
-						)) {
-							const contrast = contrastRatio(topic.text, topic.background);
-							if (contrast < minimumContrast) {
-								violations.push(
-									[
-										`${style.id}/${palette.id}/${colorScheme}/${topic.role}`,
-										`contrast ${contrast.toFixed(2)}`,
-										`minimum ${minimumContrast.toFixed(1)}`,
-										`shape ${topic.shape ?? "default"}`,
-										`text ${topic.textCss}`,
-										`fill ${topic.fillCss}`,
-									].join("; "),
-								);
-							}
-						}
+			for (const palette of capabilities.palettes) {
+				const minimumContrast = CONTRAST_SAFE_PALETTE_IDS.has(palette.id)
+					? MINIMUM_NEW_PALETTE_TOPIC_TEXT_CONTRAST
+					: MINIMUM_LEGACY_TOPIC_TEXT_CONTRAST;
+				for (const topic of renderBuiltInTopicColorSamples(
+					styleId,
+					palette.id,
+					colorScheme,
+				)) {
+					const contrast = contrastRatio(topic.text, topic.background);
+					if (contrast < minimumContrast) {
+						violations.push(
+							[
+								`${styleId}/${palette.id}/${colorScheme}/${topic.role}`,
+								`contrast ${contrast.toFixed(2)}`,
+								`minimum ${minimumContrast.toFixed(1)}`,
+								`shape ${topic.shape ?? "default"}`,
+								`text ${topic.textCss}`,
+								`fill ${topic.fillCss}`,
+							].join("; "),
+						);
 					}
 				}
+				// Let Happy DOM finish cleanup for the destroyed renderer before mounting another.
+				await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
 			}
 
 			expect(violations).toEqual([]);
