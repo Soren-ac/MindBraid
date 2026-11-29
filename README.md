@@ -23,7 +23,7 @@ MindBraid gives it a focused visual workspace without sending your notes anywher
 Turn an active Markdown note into an editable map, open supporting notes from
 their topics, and present the same map with speaker notes and staged reveals.
 
-![A product strategy map in Editorial Serif with the Song Celadon palette](assets/readme/showcase-0.1.5-overview.png)
+[![MindBraid feature overview showing Markdown editing, rich nodes, styling, presentation, and export](assets/readme/mindbraid-overview.png)](assets/readme/mindbraid-overview.png)
 
 [See the 0.1.5 release notes](https://github.com/Soren-ac/MindBraid/releases/tag/0.1.5).
 
