@@ -29,7 +29,7 @@ jobs:
           rm -rf dist
           mkdir -p dist/assets/readme
           cp promo-site/index.html promo-site/style.css dist/
-          cp assets/readme/obmind-logo.svg assets/readme/markdown-to-map.png assets/readme/showcase-0.1.5-*.png dist/assets/readme/
+          cp assets/readme/obmind-logo.svg assets/readme/mindbraid-overview.zh-CN.png assets/readme/mindbraid-overview.png assets/readme/markdown-to-map.png assets/readme/showcase-pencil-map.png assets/readme/showcase-0.1.5-*.png dist/assets/readme/
           touch dist/.nojekyll
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -1,67 +1,2690 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="MindBraid 是为 Obsidian 打造的 Markdown 思维导图插件，将当前笔记变成可编辑的导图，在节点旁阅读关联正文，或从原图创建演示文稿。">
-  <meta name="theme-color" content="#151515"><meta property="og:type" content="website"><meta property="og:title" content="MindBraid · 一份笔记，不止一种形状"><meta property="og:description" content="把 Markdown 变成可以继续编辑的思维导图。在节点旁阅读关联正文，再用同一张图制作带演讲备注的演示文稿。"><meta property="og:image" content="https://soren-ac.github.io/MindBraid/assets/readme/showcase-0.1.5-overview.png"><meta name="twitter:card" content="summary_large_image"><title>MindBraid · 一份笔记，不止一种形状</title>
-  <link rel="icon" href="./assets/readme/obmind-logo.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f3ec">
+  <meta name="description" content="MindBraid 是为 Obsidian 打造的 Markdown 原生思维导图插件：实时双向同步、8 种结构布局、13 套样式 × 14 组配色、无重叠编组摘要、演讲模式与 7 种格式导出，100% 本地运行。">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="MindBraid · 一份笔记，长出思考的完整脉络">
+  <meta property="og:description" content="将正在书写的 Markdown 实时展开为可编辑思维导图：8 种结构、13×14 视觉美学、智能编组与摘要、演讲演示文稿与 7 种本地导出。">
+  <meta property="og:image" content="https://soren-ac.github.io/MindBraid/assets/readme/mindbraid-overview.zh-CN.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>MindBraid · 一份笔记，长出思考的完整脉络</title>
+  <link rel="icon" href="./assets/readme/obmind-logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <div class="obmind-progress" aria-hidden="true"></div>
-  <header class="obmind-nav"><a class="obmind-logo" href="#top"><img src="./assets/readme/obmind-logo.svg" alt="" width="30" height="30"><span>MindBraid</span></a><nav aria-label="主要导航"><a href="#product">产品</a><a href="#workflow">工作方式</a><a href="#install">安装</a></nav><a class="obmind-nav-cta" href="https://github.com/Soren-ac/MindBraid" target="_blank" rel="noopener noreferrer">GitHub <span>↗</span></a></header>
+  <div class="mb-progress" aria-hidden="true"></div>
+
+  <!-- Sticky Editorial Masthead -->
+  <header class="mb-header" id="site-header">
+    <div class="mb-header-inner">
+      <a class="mb-brand" href="#top">
+        <img src="./assets/readme/obmind-logo.svg" alt="" width="28" height="28">
+        <span class="mb-brand-name">MindBraid</span>
+        <span class="mb-version-pill">v0.1.6</span>
+      </a>
+
+      <nav class="mb-nav" aria-label="主导航">
+        <a href="#studio" data-i18n="nav.studio">交互工坊</a>
+        <a href="#gallery" data-i18n="nav.gallery">实机画廊</a>
+        <a href="#layouts" data-i18n="nav.layouts">八种结构</a>
+        <a href="#manifesto" data-i18n="nav.local">本地原则</a>
+        <a href="#install" data-i18n="nav.install">安装</a>
+      </nav>
+
+      <div class="mb-header-actions">
+        <button class="mb-tool-btn" id="lang-toggle" type="button" aria-label="切换语言 / Switch language">EN</button>
+        <button class="mb-tool-btn" id="theme-toggle" type="button" aria-pressed="false" aria-label="切换和纸与墨砚外观">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+          <span id="theme-label" data-i18n="theme.dark">墨砚</span>
+        </button>
+        <a class="mb-header-cta" href="https://github.com/Soren-ac/MindBraid" target="_blank" rel="noopener noreferrer">
+          <span>GitHub</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
   <main>
-    <section class="obmind-hero" id="top"><div class="obmind-hero-grid"><div class="obmind-hero-copy obmind-reveal"><p class="obmind-overline"><span class="obmind-overline-dot"></span> MIND MAP FOR OBSIDIAN</p><h1>一份笔记，<br><em>不止一种形状。</em></h1><p class="obmind-hero-lead">MindBraid 把 Markdown 的标题与列表，变成一张可以继续编辑的思维导图。在节点旁阅读关联正文，再用同一张图制作带演讲备注的演示文稿。</p><div class="obmind-hero-actions"><a class="obmind-button obmind-button-solid" href="#install">安装 MindBraid <span>↗</span></a><a class="obmind-text-link" href="#product">先看产品 <span>↓</span></a></div><p class="obmind-hero-note">0.1.5　·　Obsidian 桌面端　·　本地运行</p></div><div class="obmind-hero-product obmind-reveal"><div class="obmind-product-top"><span class="obmind-window-dots"><i></i><i></i><i></i></span><span>MindBraid / 当前笔记</span><span class="obmind-product-status"><b></b> LOCAL</span></div><img src="./assets/readme/showcase-0.1.5-overview.png" alt="书卷宋韵样式和宋瓷天青配色展示产品策略导图" width="1200" height="800"><div class="obmind-product-foot"><span>书卷宋韵样式与宋瓷天青配色</span></div></div></div><div class="obmind-hero-scroll" aria-hidden="true"><span>向下探索</span><i></i></div></section>
-    <section class="obmind-proof" aria-label="产品特性"><div><strong>01</strong><span>写作仍然是写作</span></div><div><strong>02</strong><span>结构变得可见</span></div><div><strong>03</strong><span>内容始终在本地</span></div><div><strong>04</strong><span>演示无需另起一份</span></div></section>
-    <section class="obmind-section obmind-product-section" id="product"><div class="obmind-section-intro obmind-reveal"><p class="obmind-overline">01 / PRODUCT VIEW</p><h2>从文字出发，<br><em>看见它们如何连接。</em></h2><p>课程笔记、研究提纲、项目规划。<br>当结构被看见，下一步就更容易决定。</p></div><div class="obmind-demo obmind-reveal"><div class="obmind-demo-nav" role="tablist" aria-label="产品体验"><p class="obmind-demo-label">浏览功能</p><button class="obmind-demo-tab" id="tab-structure" role="tab" aria-selected="true" aria-controls="experience-panel" data-scene="structure"><span>01</span><b>看清结构</b><small>Markdown → 脑图</small><i>↗</i></button><button class="obmind-demo-tab" id="tab-appearance" role="tab" aria-selected="false" aria-controls="experience-panel" tabindex="-1" data-scene="appearance"><span>02</span><b>调整外观</b><small>13 种样式 · 14 套配色</small><i>↗</i></button><button class="obmind-demo-tab" id="tab-notes" role="tab" aria-selected="false" aria-controls="experience-panel" tabindex="-1" data-scene="notes"><span>03</span><b>阅读正文</b><small>在节点旁查阅上下文</small><i>↗</i></button><button class="obmind-demo-tab" id="tab-deck" role="tab" aria-selected="false" aria-controls="experience-panel" tabindex="-1" data-scene="deck"><span>04</span><b>编辑演示文稿</b><small>逐页编排内容</small><i>↗</i></button><button class="obmind-demo-tab" id="tab-present" role="tab" aria-selected="false" aria-controls="experience-panel" tabindex="-1" data-scene="present"><span>05</span><b>播放演示</b><small>演讲备注与聚光灯</small><i>↗</i></button><div class="obmind-demo-rule"><i></i></div></div><div class="obmind-demo-panel" id="experience-panel" role="tabpanel" aria-labelledby="tab-structure" tabindex="0"><div class="obmind-demo-image-wrap"><img id="scene-image" src="./assets/readme/markdown-to-map.png" width="1366" height="736" alt="Obsidian 中同一份 Markdown 与 MindBraid 脑图并排显示" loading="lazy"></div><div class="obmind-demo-caption"><h3 id="scene-title">一份内容，两种思考方式。</h3><p id="scene-description">标题成为主题，嵌套列表成为分支。继续写作，脑图随当前笔记刷新。</p></div></div></div></section>
-    <section class="obmind-workflow" id="workflow"><div class="obmind-section obmind-workflow-inner"><div class="obmind-section-intro obmind-reveal"><p class="obmind-overline">02 / IN THE FLOW</p><h2>整理不是收尾。<br><em>它是思考的一部分。</em></h2><p>每个动作都紧贴当前内容，<br>不把你从思路里拽出来。</p></div><div class="obmind-flow-list"><article class="obmind-flow-row obmind-reveal"><div class="obmind-flow-index">01</div><div class="obmind-flow-copy"><p class="obmind-flow-kicker">EDIT IN PLACE</p><h3>想到哪里，<br>就写在哪里。</h3><p>直接在节点内编辑，Tab 创建子主题，Enter 创建同级主题。结构随着你的文字一起生长。</p></div><div class="obmind-flow-visual obmind-edit-visual"><div class="obmind-edit-node">一个新的想法<span></span></div><div class="obmind-edit-keys"><kbd>Tab</kbd><span>子主题</span><kbd>↵</kbd><span>同级主题</span></div></div></article><article class="obmind-flow-row obmind-reveal"><div class="obmind-flow-index">02</div><div class="obmind-flow-copy"><p class="obmind-flow-kicker">REARRANGE</p><h3>换个位置，<br>思路就顺了。</h3><p>拖动整个分支，调整顺序或父子关系。松手之前，先看清它将落在哪里。</p></div><div class="obmind-flow-visual obmind-rearrange-visual"><div class="obmind-flow-toolbar"><span>Find topics</span><span>↶　↷　⌗　⌄　⌃　<b>▷</b></span></div><div class="obmind-flow-node obmind-node-main">项目计划</div><div class="obmind-flow-node obmind-node-one">发现问题</div><div class="obmind-flow-node obmind-node-two">整理线索</div><div class="obmind-flow-node obmind-node-three">拖动预览</div><div class="obmind-flow-drop">放在这里</div></div></article><article class="obmind-flow-row obmind-reveal"><div class="obmind-flow-index">03</div><div class="obmind-flow-copy"><p class="obmind-flow-kicker">FOCUS & PRESENT</p><h3>全局很大，<br>注意力可以很小。</h3><p>折叠、搜索或聚焦分支。临时讲解可以直接启动快速演示，反复使用的讲解可以保存为演示文稿。播放不会改写原文。</p></div><div class="obmind-flow-visual obmind-focus-visual"><span>FOCUS ON</span><strong>核心问题</strong><i></i><small>3 / 12 topics in view</small></div></article></div></div></section>
-    <section class="obmind-local"><div class="obmind-local-grid"><div class="obmind-local-copy obmind-reveal"><p class="obmind-overline">03 / YOUR CONTENT</p><h2>思路尽管展开。<br><em>笔记，安心留在本地。</em></h2></div><div class="obmind-local-points obmind-reveal"><div><strong>只解析当前笔记</strong><p>不扫描整个 Vault，不把你的内容发送到云端。</p></div><div><strong>明确动作才会写入</strong><p>选择、折叠、缩放与演示保持只读。</p></div><div><strong>Markdown 仍是源文件</strong><p>你始终拥有内容本身，MindBraid 只是另一种视角。</p></div></div></div></section>
-    <section class="obmind-install" id="install"><div class="obmind-install-inner obmind-reveal"><img src="./assets/readme/obmind-logo.svg" alt="" width="56" height="56"><p class="obmind-overline">NEXT IDEA, NEW PERSPECTIVE.</p><h2>下一份笔记，<br><em>试着展开来看。</em></h2><p>在桌面版 Obsidian 打开<strong>设置 → 第三方插件 → 浏览</strong>，搜索 MindBraid 并安装。也可从 GitHub 下载安装文件。</p><div class="obmind-hero-actions"><a class="obmind-button obmind-button-light" href="https://community.obsidian.md/plugins/obmind" target="_blank" rel="noopener noreferrer">打开 Obsidian 插件页 <span>↗</span></a><a class="obmind-button obmind-button-ghost" href="https://github.com/Soren-ac/MindBraid/releases/tag/0.1.5" target="_blank" rel="noopener noreferrer">GitHub 发布说明</a></div><small>当前版本 0.1.5　·　适用于 Obsidian 1.7.2 及以上桌面版本</small></div></section>
-  </main><footer class="obmind-footer"><a class="obmind-logo" href="#top"><img src="./assets/readme/obmind-logo.svg" alt="" width="26" height="26"><span>MindBraid</span></a><span>让笔记成为思考的另一种形状。</span><a href="https://github.com/Soren-ac/MindBraid" target="_blank" rel="noopener noreferrer">GitHub ↗</a></footer>
+    <!-- Movement 1: Editorial Hero + Museum Plate Stage -->
+    <section class="mb-hero" id="top">
+      <div class="mb-container">
+        <div class="mb-hero-copy">
+          <p class="mb-eyebrow">
+            <span class="mb-eyebrow-dot" aria-hidden="true"></span>
+            <span data-i18n="hero.eyebrow">FOR OBSIDIAN DESKTOP · v0.1.6 · LOCAL-FIRST</span>
+          </p>
+          <h1>
+            <span data-i18n="hero.title1">一份笔记，</span><br>
+            <em data-i18n="hero.title2">长出思考的完整脉络。</em>
+          </h1>
+          <p class="mb-hero-lead" data-i18n="hero.lead">
+            MindBraid 把你正在书写的 Markdown 标题与列表，实时编织为可就地编辑、可拖拽重组、可直接演示的思维导图。Markdown 始终是唯一源文件。
+          </p>
+          <div class="mb-actions">
+            <a class="mb-btn mb-btn--solid" href="#install">
+              <span data-i18n="hero.ctaPrimary">安装 MindBraid</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+            <a class="mb-btn mb-btn--ghost" href="#studio">
+              <span data-i18n="hero.ctaSecondary">进入实时交互工坊</span>
+              <span aria-hidden="true">↓</span>
+            </a>
+          </div>
+          <p class="mb-hero-specs" data-i18n="hero.specs">
+            8 种结构布局 · 13 套样式 × 14 组配色 · 智能编组与摘要 · 演讲解说与 7 种本地导出
+          </p>
+        </div>
+
+        <div class="mb-hero-stage">
+          <div class="mb-plate-bar">
+            <div class="mb-plate-meta">
+              <span class="mb-plate-num" id="hero-plate-num">PLATE 01</span>
+              <span id="hero-plate-caption">MindBraid 全貌总览 — 富文本节点、双向同步与演示导出</span>
+            </div>
+            <div class="mb-plate-tabs" role="tablist" aria-label="图版切换">
+              <button class="mb-plate-tab" type="button" role="tab" aria-selected="true" data-hero-plate="0" data-i18n="hero.plate0">全览图</button>
+              <button class="mb-plate-tab" type="button" role="tab" aria-selected="false" data-hero-plate="1" data-i18n="hero.plate1">书卷宋韵</button>
+              <button class="mb-plate-tab" type="button" role="tab" aria-selected="false" data-hero-plate="2" data-i18n="hero.plate2">铅笔手绘</button>
+            </div>
+            <button class="mb-zoom-btn" id="hero-zoom-btn" type="button">
+              <span data-i18n="common.inspect">放大检视</span>
+              <span aria-hidden="true">⤢</span>
+            </button>
+          </div>
+          <div class="mb-plate-viewport" id="hero-plate-viewport" data-matte="paper" role="button" tabindex="0" aria-label="放大查看当前图版">
+            <img id="hero-plate-img" src="./assets/readme/mindbraid-overview.zh-CN.png" alt="MindBraid 思维导图全貌图，展示富文本节点、公式、高亮与样式预览" width="3510" height="1788">
+          </div>
+        </div>
+
+        <div class="mb-hero-facts" aria-label="核心特性摘要">
+          <div class="mb-fact">
+            <strong data-i18n="facts.t1">写作仍然是写作</strong>
+            <span data-i18n="facts.d1">直接解析标题与嵌套列表，不注入隐藏元数据</span>
+          </div>
+          <div class="mb-fact">
+            <strong data-i18n="facts.t2">外观与结构解耦</strong>
+            <span data-i18n="facts.d2">8 种布局 × 13 套样式 × 14 组配色自由组合</span>
+          </div>
+          <div class="mb-fact">
+            <strong data-i18n="facts.t3">编组与摘要不重叠</strong>
+            <span data-i18n="facts.d3">布局引擎预留边界与概要空间，Ctrl+G / Ctrl+] 切换</span>
+          </div>
+          <div class="mb-fact">
+            <strong data-i18n="facts.t4">纯本地零遥测</strong>
+            <span data-i18n="facts.d4">只解析当前笔记，绝不扫描全库或发起网络请求</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Movement 2: Live Interactive MindBraid Studio -->
+    <section class="mb-section mb-reveal" id="studio">
+      <div class="mb-container">
+        <div class="mb-section-head">
+          <p class="mb-eyebrow">
+            <span class="mb-eyebrow-dot" aria-hidden="true"></span>
+            <span>01 / INTERACTIVE STUDIO</span>
+          </p>
+          <h2>
+            <span data-i18n="studio.title1">同一份 Markdown，</span><br>
+            <em data-i18n="studio.title2">秒切结构与气韵。</em>
+          </h2>
+          <p class="mb-section-lead" data-i18n="studio.lead">
+            下方并非静态截图，而是可实时切换的工作台演示。试着切换 5 种结构布局、4 套真实配色样式，点击左侧源码行或开启「编组 / 摘要 / 节点正文」。
+          </p>
+        </div>
+
+        <div class="mb-studio-shell" aria-label="MindBraid 交互体验工作台">
+          <!-- Studio Top Bar -->
+          <div class="mb-studio-bar">
+            <div class="mb-studio-group" role="group" aria-label="布局引擎">
+              <span class="mb-studio-group-label" data-i18n="studio.layoutLabel">结构</span>
+              <button class="mb-pill-btn is-active" type="button" data-studio-layout="bilateral" aria-pressed="true" data-i18n="layout.bilateral">双向导图</button>
+              <button class="mb-pill-btn" type="button" data-studio-layout="tree" aria-pressed="false" data-i18n="layout.tree">逻辑树图</button>
+              <button class="mb-pill-btn" type="button" data-studio-layout="org" aria-pressed="false" data-i18n="layout.org">组织架构</button>
+              <button class="mb-pill-btn" type="button" data-studio-layout="timeline" aria-pressed="false" data-i18n="layout.timeline">时间轴</button>
+              <button class="mb-pill-btn" type="button" data-studio-layout="fishbone" aria-pressed="false" data-i18n="layout.fishbone">鱼骨图</button>
+            </div>
+
+            <div class="mb-studio-group" role="group" aria-label="样式与配色">
+              <span class="mb-studio-group-label" data-i18n="studio.themeLabel">风韵</span>
+              <button class="mb-pill-btn is-active" type="button" data-studio-theme="song-celadon" aria-pressed="true">
+                <span class="mb-theme-dots" aria-hidden="true"><i style="background:#FAF7F0"></i><i style="background:#2F6663"></i></span>
+                <span data-i18n="themePreset.celadon">书卷宋韵</span>
+              </button>
+              <button class="mb-pill-btn" type="button" data-studio-theme="studio-pastel" aria-pressed="false">
+                <span class="mb-theme-dots" aria-hidden="true"><i style="background:#FDFBF7"></i><i style="background:#A84E0E"></i></span>
+                <span data-i18n="themePreset.pastel">白板贴纸</span>
+              </button>
+              <button class="mb-pill-btn" type="button" data-studio-theme="pencil-kyoto" aria-pressed="false">
+                <span class="mb-theme-dots" aria-hidden="true"><i style="background:#FAF8F2"></i><i style="background:#3D633E"></i></span>
+                <span data-i18n="themePreset.pencil">铅笔手绘</span>
+              </button>
+              <button class="mb-pill-btn" type="button" data-studio-theme="linear-dusk" aria-pressed="false">
+                <span class="mb-theme-dots" aria-hidden="true"><i style="background:#0E1014"></i><i style="background:#8E99FF"></i></span>
+                <span data-i18n="themePreset.dusk">线性暗夜</span>
+              </button>
+            </div>
+
+            <div class="mb-studio-group" role="group" aria-label="装饰与正文">
+              <button class="mb-pill-btn is-active" type="button" id="toggle-boundary" aria-pressed="true" data-i18n="studio.toggleBoundary">编组 ⌘G</button>
+              <button class="mb-pill-btn is-active" type="button" id="toggle-summary" aria-pressed="true" data-i18n="studio.toggleSummary">摘要 ⌘]</button>
+              <button class="mb-pill-btn" type="button" id="toggle-note" aria-pressed="false" data-i18n="studio.toggleNote">节点正文</button>
+            </div>
+          </div>
+
+          <!-- Split Markdown & Live SVG Canvas -->
+          <div class="mb-studio-workspace">
+            <div class="mb-md-pane">
+              <div class="mb-md-top">
+                <div class="mb-preset-tabs" role="tablist" aria-label="示例笔记">
+                  <button class="mb-preset-btn" type="button" role="tab" aria-selected="true" data-preset="strategy" data-i18n="preset.strategy">产品策略.md</button>
+                  <button class="mb-preset-btn" type="button" role="tab" aria-selected="false" data-preset="reading" data-i18n="preset.reading">读书笔记.md</button>
+                  <button class="mb-preset-btn" type="button" role="tab" aria-selected="false" data-preset="retro" data-i18n="preset.retro">根因复盘.md</button>
+                </div>
+                <span class="mb-live-badge" data-i18n="studio.liveSync">CURSOR SYNC</span>
+              </div>
+              <div class="mb-md-lines" id="studio-md-lines" aria-label="Markdown 源码交互区"></div>
+              <div class="mb-md-foot">
+                <span data-i18n="studio.mdHint">点击源码任意行，与右侧节点双向定位</span>
+                <span>ATX · List · Task</span>
+              </div>
+            </div>
+
+            <div class="mb-canvas-pane" id="studio-canvas-pane" data-canvas-mode="light">
+              <div class="mb-canvas-stage">
+                <svg class="mb-studio-svg" id="studio-svg" viewBox="0 0 820 500" role="img" aria-label="MindBraid 交互导图画布"></svg>
+
+                <div class="mb-note-popover" id="studio-note-popover" hidden>
+                  <div class="mb-note-pop-head">
+                    <span class="mb-note-pop-title" id="note-pop-title">发现核心痛点</span>
+                    <button class="mb-note-pop-close" id="note-pop-close" type="button" aria-label="关闭正文浮层">×</button>
+                  </div>
+                  <p class="mb-note-pop-body" id="note-pop-body"></p>
+                  <div class="mb-note-callout">
+                    <strong id="note-pop-callout-label">TIP · OBSIDIAN CALLOUT</strong>
+                    <span id="note-pop-callout-text"></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mb-canvas-foot">
+                <span id="canvas-breadcrumb">MindBraid · 双向导图</span>
+                <span id="canvas-meta-right">Style × Palette · No Hidden Metadata</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Movement 3: Real Obsidian Workspace Gallery -->
+    <section class="mb-section mb-section--recess mb-reveal" id="gallery">
+      <div class="mb-container">
+        <div class="mb-section-head">
+          <p class="mb-eyebrow">
+            <span class="mb-eyebrow-dot" aria-hidden="true"></span>
+            <span>02 / REAL OBSIDIAN WORKSPACE</span>
+          </p>
+          <h2>
+            <span data-i18n="gallery.title1">在真实笔记里工作，</span><br>
+            <em data-i18n="gallery.title2">每一步都贴合思路。</em>
+          </h2>
+          <p class="mb-section-lead" data-i18n="gallery.lead">
+            以下是 MindBraid 在桌面版 Obsidian 中的真实运行画面：分栏光标跟随、独立外观面板、节点正文浮层、铅笔手绘、演示编排与全屏聚光灯讲演。
+          </p>
+        </div>
+
+        <div class="mb-gallery-tabs" role="tablist" aria-label="真实界面截图">
+          <button class="mb-gallery-tab" id="gtab-0" type="button" role="tab" aria-selected="true" aria-controls="gallery-panel" data-gallery="0">
+            <span class="mb-gallery-tab-num">01</span>
+            <span class="mb-gallery-tab-title" data-i18n="gal.t0">双栏同步</span>
+            <span class="mb-gallery-tab-sub" data-i18n="gal.s0">源码与导图并行</span>
+          </button>
+          <button class="mb-gallery-tab" id="gtab-1" type="button" role="tab" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-gallery="1">
+            <span class="mb-gallery-tab-num">02</span>
+            <span class="mb-gallery-tab-title" data-i18n="gal.t1">外观工坊</span>
+            <span class="mb-gallery-tab-sub" data-i18n="gal.s1">13 样式 × 14 配色</span>
+          </button>
+          <button class="mb-gallery-tab" id="gtab-2" type="button" role="tab" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-gallery="2">
+            <span class="mb-gallery-tab-num">03</span>
+            <span class="mb-gallery-tab-title" data-i18n="gal.t2">节点正文</span>
+            <span class="mb-gallery-tab-sub" data-i18n="gal.s2">段落与 Callout 就地读</span>
+          </button>
+          <button class="mb-gallery-tab" id="gtab-3" type="button" role="tab" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-gallery="3">
+            <span class="mb-gallery-tab-num">04</span>
+            <span class="mb-gallery-tab-title" data-i18n="gal.t3">铅笔手绘</span>
+            <span class="mb-gallery-tab-sub" data-i18n="gal.s3">真实手绘铅笔质感</span>
+          </button>
+          <button class="mb-gallery-tab" id="gtab-4" type="button" role="tab" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-gallery="4">
+            <span class="mb-gallery-tab-num">05</span>
+            <span class="mb-gallery-tab-title" data-i18n="gal.t4">演示编排</span>
+            <span class="mb-gallery-tab-sub" data-i18n="gal.s4">保存专场文稿与备注</span>
+          </button>
+          <button class="mb-gallery-tab" id="gtab-5" type="button" role="tab" aria-selected="false" aria-controls="gallery-panel" tabindex="-1" data-gallery="5">
+            <span class="mb-gallery-tab-num">06</span>
+            <span class="mb-gallery-tab-title" data-i18n="gal.t5">聚光灯演说</span>
+            <span class="mb-gallery-tab-sub" data-i18n="gal.s5">计时器、激光笔与导出</span>
+          </button>
+        </div>
+
+        <div class="mb-gallery-frame" id="gallery-panel" role="tabpanel" aria-labelledby="gtab-0">
+          <div class="mb-gallery-stage" id="gallery-stage" data-matte="dark" role="button" tabindex="0" aria-label="点击放大当前屏幕截图">
+            <img id="gallery-img" src="./assets/readme/markdown-to-map.png" alt="Obsidian 中 Markdown 编辑器与 MindBraid 脑图左右分栏联动" width="1366" height="736" loading="lazy">
+          </div>
+          <div class="mb-gallery-caption">
+            <div>
+              <h3 id="gallery-title">一份 Markdown 原文，两种互不打扰的思考视角</h3>
+              <p id="gallery-desc">左侧专注连续撰写，右侧瞬间理清层级全貌；支持双向光标跳转与约 250ms 防抖同步。</p>
+            </div>
+            <button class="mb-zoom-btn" id="gallery-zoom-btn" type="button">
+              <span data-i18n="common.inspect">放大检视</span>
+              <span aria-hidden="true">⤢</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Movement 4: Eight Structures Specimen Sheet -->
+    <section class="mb-section mb-reveal" id="layouts">
+      <div class="mb-container">
+        <div class="mb-section-head">
+          <p class="mb-eyebrow">
+            <span class="mb-eyebrow-dot" aria-hidden="true"></span>
+            <span>03 / EIGHT LAYOUT ENGINES</span>
+          </p>
+          <h2>
+            <span data-i18n="layouts.title1">八种结构图谱，</span><br>
+            <em data-i18n="layouts.title2">按逻辑自然换形。</em>
+          </h2>
+          <p class="mb-section-lead" data-i18n="layouts.lead">
+            无需另建文件或重新输入内容。无论你是发散头脑风暴、梳理因果归因，还是整理时间里程碑与二维矩阵，只需切换布局引擎即可重排整棵树。
+          </p>
+        </div>
+
+        <div class="mb-specimen-grid">
+          <article class="mb-specimen-card">
+            <div class="mb-specimen-top">
+              <span class="mb-specimen-id">01</span>
+              <span class="mb-specimen-tag">DEFAULT</span>
+            </div>
+            <div class="mb-specimen-diagram" aria-hidden="true">
+              <svg viewBox="0 0 180 86">
+                <path d="M90 43 C66 43 60 22 36 22 M90 43 C66 43 60 64 36 64 M90 43 C114 43 120 22 144 22 M90 43 C114 43 120 64 144 64" fill="none" stroke="var(--ink-muted)" stroke-width="1.4"/>
+                <rect x="74" y="33" width="32" height="20" rx="5" fill="var(--accent-celadon)"/>
+                <rect x="12" y="15" width="24" height="14" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="12" y="57" width="24" height="14" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="144" y="15" width="24" height="14" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="144" y="57" width="24" height="14" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+              </svg>
+            </div>
+            <h3 data-i18n="spec.n1">双向导图</h3>
+            <p class="mb-specimen-en">Bilateral Balanced</p>
+            <p class="mb-specimen-desc" data-i18n="spec.d1">自动均衡左右两侧分支重心，最适合阅读笔记、会议纪要与全貌梳理。</p>
+            <button class="mb-specimen-try" type="button" data-jump-layout="bilateral" data-i18n="spec.try">在工坊试玩 →</button>
+          </article>
+
+          <article class="mb-specimen-card">
+            <div class="mb-specimen-top">
+              <span class="mb-specimen-id">02</span>
+              <span class="mb-specimen-tag">4 DIRS</span>
+            </div>
+            <div class="mb-specimen-diagram" aria-hidden="true">
+              <svg viewBox="0 0 180 86">
+                <path d="M44 43 C68 43 68 20 92 20 M44 43 C68 43 68 66 92 66 M124 20 H142 M124 66 H142" fill="none" stroke="var(--ink-muted)" stroke-width="1.4"/>
+                <rect x="14" y="33" width="30" height="20" rx="5" fill="var(--accent-celadon)"/>
+                <rect x="92" y="12" width="32" height="16" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="92" y="58" width="32" height="16" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="142" y="13" width="26" height="14" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="142" y="59" width="26" height="14" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+              </svg>
+            </div>
+            <h3 data-i18n="spec.n2">逻辑树图</h3>
+            <p class="mb-specimen-en">Logic Tree (R/L/D/U)</p>
+            <p class="mb-specimen-desc" data-i18n="spec.d2">单向递进展开，支持右、左、下、上四个生长方向与紧凑度调节。</p>
+            <button class="mb-specimen-try" type="button" data-jump-layout="tree" data-i18n="spec.try">在工坊试玩 →</button>
+          </article>
+
+          <article class="mb-specimen-card">
+            <div class="mb-specimen-top">
+              <span class="mb-specimen-id">03</span>
+              <span class="mb-specimen-tag">HIERARCHY</span>
+            </div>
+            <div class="mb-specimen-diagram" aria-hidden="true">
+              <svg viewBox="0 0 180 86">
+                <path d="M90 27 V40 M42 40 H138 M42 40 V54 M90 40 V54 M138 40 V54" fill="none" stroke="var(--ink-muted)" stroke-width="1.4"/>
+                <rect x="70" y="9" width="40" height="18" rx="4" fill="var(--accent-celadon)"/>
+                <rect x="24" y="54" width="36" height="18" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="72" y="54" width="36" height="18" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="120" y="54" width="36" height="18" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+              </svg>
+            </div>
+            <h3 data-i18n="spec.n3">组织架构</h3>
+            <p class="mb-specimen-en">Org Chart</p>
+            <p class="mb-specimen-desc" data-i18n="spec.d3">横平竖直的正交拐角连接，清晰表达组织汇报线与系统模块分层。</p>
+            <button class="mb-specimen-try" type="button" data-jump-layout="org" data-i18n="spec.try">在工坊试玩 →</button>
+          </article>
+
+          <article class="mb-specimen-card">
+            <div class="mb-specimen-top">
+              <span class="mb-specimen-id">04</span>
+              <span class="mb-specimen-tag">CAUSAL</span>
+            </div>
+            <div class="mb-specimen-diagram" aria-hidden="true">
+              <svg viewBox="0 0 180 86">
+                <path d="M18 43 H132 M56 16 L78 43 M102 16 L124 43 M56 70 L78 43 M102 70 L124 43" fill="none" stroke="var(--ink-muted)" stroke-width="1.4"/>
+                <rect x="132" y="33" width="34" height="20" rx="5" fill="var(--accent-celadon)"/>
+                <rect x="34" y="10" width="28" height="12" rx="3" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="80" y="10" width="28" height="12" rx="3" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="34" y="64" width="28" height="12" rx="3" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="80" y="64" width="28" height="12" rx="3" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+              </svg>
+            </div>
+            <h3 data-i18n="spec.n4">鱼骨因果</h3>
+            <p class="mb-specimen-en">Fishbone / Ishikawa</p>
+            <p class="mb-specimen-desc" data-i18n="spec.d4">主脊直指结果，45° 斜骨拆解归因，专用于问题复盘、排障与架构诊断。</p>
+            <button class="mb-specimen-try" type="button" data-jump-layout="fishbone" data-i18n="spec.try">在工坊试玩 →</button>
+          </article>
+
+          <article class="mb-specimen-card">
+            <div class="mb-specimen-top">
+              <span class="mb-specimen-id">05</span>
+              <span class="mb-specimen-tag">SEQUENCE</span>
+            </div>
+            <div class="mb-specimen-diagram" aria-hidden="true">
+              <svg viewBox="0 0 180 86">
+                <line x1="20" y1="43" x2="162" y2="43" stroke="var(--ink-muted)" stroke-width="1.5"/>
+                <line x1="62" y1="43" x2="62" y2="26" stroke="var(--ink-muted)" stroke-width="1.3"/>
+                <line x1="104" y1="43" x2="104" y2="60" stroke="var(--ink-muted)" stroke-width="1.3"/>
+                <line x1="146" y1="43" x2="146" y2="26" stroke="var(--ink-muted)" stroke-width="1.3"/>
+                <circle cx="24" cy="43" r="8" fill="var(--accent-celadon)"/>
+                <circle cx="62" cy="43" r="3.5" fill="var(--accent-cinnabar)"/>
+                <circle cx="104" cy="43" r="3.5" fill="var(--accent-cinnabar)"/>
+                <circle cx="146" cy="43" r="3.5" fill="var(--accent-cinnabar)"/>
+                <rect x="44" y="11" width="36" height="15" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="86" y="60" width="36" height="15" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <rect x="128" y="11" width="36" height="15" rx="4" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+              </svg>
+            </div>
+            <h3 data-i18n="spec.n5">时间轴</h3>
+            <p class="mb-specimen-en">Timeline</p>
+            <p class="mb-specimen-desc" data-i18n="spec.d5">上下错落的节点沿主时间脊排布，清晰呈现路线图、历史沿革与版本计划。</p>
+            <button class="mb-specimen-try" type="button" data-jump-layout="timeline" data-i18n="spec.try">在工坊试玩 →</button>
+          </article>
+
+          <article class="mb-specimen-card">
+            <div class="mb-specimen-top">
+              <span class="mb-specimen-id">06</span>
+              <span class="mb-specimen-tag">OUTLINE</span>
+            </div>
+            <div class="mb-specimen-diagram" aria-hidden="true">
+              <svg viewBox="0 0 180 86">
+                <path d="M52 43 C64 43 62 18 74 18 M62 43 H74 M52 43 C64 43 62 68 74 68" fill="none" stroke="var(--ink-muted)" stroke-width="1.5"/>
+                <rect x="16" y="33" width="34" height="20" rx="4" fill="var(--accent-celadon)"/>
+                <line x1="78" y1="18" x2="156" y2="18" stroke="var(--ink-primary)" stroke-width="2" stroke-linecap="round"/>
+                <line x1="78" y1="43" x2="138" y2="43" stroke="var(--ink-secondary)" stroke-width="2" stroke-linecap="round"/>
+                <line x1="78" y1="68" x2="148" y2="68" stroke="var(--ink-secondary)" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <h3 data-i18n="spec.n6">括号大纲</h3>
+            <p class="mb-specimen-en">Outline Brace</p>
+            <p class="mb-specimen-desc" data-i18n="spec.d6">花括号收束并列要点，保留大纲阅读密度与清晰归类层次。</p>
+          </article>
+
+          <article class="mb-specimen-card">
+            <div class="mb-specimen-top">
+              <span class="mb-specimen-id">07</span>
+              <span class="mb-specimen-tag">GRID</span>
+            </div>
+            <div class="mb-specimen-diagram" aria-hidden="true">
+              <svg viewBox="0 0 180 86">
+                <rect x="18" y="13" width="144" height="60" rx="6" fill="none" stroke="var(--hairline-strong)"/>
+                <line x1="66" y1="13" x2="66" y2="73" stroke="var(--hairline-strong)"/>
+                <line x1="114" y1="13" x2="114" y2="73" stroke="var(--hairline-strong)"/>
+                <line x1="18" y1="33" x2="162" y2="33" stroke="var(--hairline-strong)"/>
+                <rect x="24" y="18" width="36" height="10" rx="3" fill="var(--accent-celadon)"/>
+                <rect x="72" y="18" width="36" height="10" rx="3" fill="var(--ink-muted)" opacity="0.45"/>
+                <rect x="120" y="18" width="36" height="10" rx="3" fill="var(--ink-muted)" opacity="0.45"/>
+                <rect x="24" y="42" width="36" height="22" rx="3" fill="var(--bg-panel)"/>
+                <rect x="72" y="42" width="36" height="22" rx="3" fill="var(--bg-panel)"/>
+                <rect x="120" y="42" width="36" height="22" rx="3" fill="var(--bg-panel)"/>
+              </svg>
+            </div>
+            <h3 data-i18n="spec.n7">二维矩阵</h3>
+            <p class="mb-specimen-en">Matrix Table</p>
+            <p class="mb-specimen-desc" data-i18n="spec.d7">把主分支自然落入多栏对比网格，适合产品竞品分析与能力清单。</p>
+          </article>
+
+          <article class="mb-specimen-card">
+            <div class="mb-specimen-top">
+              <span class="mb-specimen-id">08</span>
+              <span class="mb-specimen-tag">RADIAL</span>
+            </div>
+            <div class="mb-specimen-diagram" aria-hidden="true">
+              <svg viewBox="0 0 180 86">
+                <circle cx="90" cy="43" r="30" fill="none" stroke="var(--hairline-strong)" stroke-dasharray="3 3"/>
+                <line x1="90" y1="43" x2="90" y2="12" stroke="var(--ink-muted)" stroke-width="1.3"/>
+                <line x1="90" y1="43" x2="122" y2="27" stroke="var(--ink-muted)" stroke-width="1.3"/>
+                <line x1="90" y1="43" x2="120" y2="62" stroke="var(--ink-muted)" stroke-width="1.3"/>
+                <line x1="90" y1="43" x2="60" y2="62" stroke="var(--ink-muted)" stroke-width="1.3"/>
+                <line x1="90" y1="43" x2="58" y2="27" stroke="var(--ink-muted)" stroke-width="1.3"/>
+                <circle cx="90" cy="43" r="10" fill="var(--accent-celadon)"/>
+                <circle cx="90" cy="12" r="4" fill="var(--accent-cinnabar)"/>
+                <circle cx="122" cy="27" r="4" fill="var(--bg-elevated)" stroke="var(--ink-muted)"/>
+                <circle cx="120" cy="62" r="4" fill="var(--bg-elevated)" stroke="var(--ink-muted)"/>
+                <circle cx="60" cy="62" r="4" fill="var(--bg-elevated)" stroke="var(--ink-muted)"/>
+                <circle cx="58" cy="27" r="4" fill="var(--bg-elevated)" stroke="var(--ink-muted)"/>
+              </svg>
+            </div>
+            <h3 data-i18n="spec.n8">放射发散</h3>
+            <p class="mb-specimen-en">Radial Orbit</p>
+            <p class="mb-specimen-desc" data-i18n="spec.d8">围绕核心命题向四周辐射展开，快速收集灵感关联与概念发散。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Movement 5: Craftsmanship & Capabilities Bento -->
+    <section class="mb-section mb-section--recess mb-reveal" id="craft">
+      <div class="mb-container">
+        <div class="mb-section-head">
+          <p class="mb-eyebrow">
+            <span class="mb-eyebrow-dot" aria-hidden="true"></span>
+            <span>04 / CRAFTSMANSHIP &amp; CAPABILITIES</span>
+          </p>
+          <h2>
+            <span data-i18n="craft.title1">克制的细节，</span><br>
+            <em data-i18n="craft.title2">支撑高频思考。</em>
+          </h2>
+          <p class="mb-section-lead" data-i18n="craft.lead">
+            从快捷键编排、无重叠编组摘要到独立双撤销栈，每一处功能都围绕“不打断思路”打磨。
+          </p>
+        </div>
+
+        <div class="mb-bento">
+          <!-- Wide Card: Keyboard Flow -->
+          <article class="mb-card mb-card--span4">
+            <span class="mb-card-kicker">KEYBOARD CRAFT</span>
+            <h3 data-i18n="craft.kbdTitle">双手不离开键盘，完成整棵树的生长与重构</h3>
+            <p class="mb-card-desc" data-i18n="craft.kbdDesc">
+              就地编辑直接写回对应 Markdown 行，方向键按屏幕真实几何位置导航，缩放与聚焦互不修改源码。按 ? 随时呼出快捷键速查。
+            </p>
+            <div class="mb-kbd-grid">
+              <div class="mb-kbd-row">
+                <span data-i18n="kbd.child">新建子主题并进入编辑</span>
+                <span class="mb-kbd-keys"><kbd>Tab</kbd></span>
+              </div>
+              <div class="mb-kbd-row">
+                <span data-i18n="kbd.sibling">新建同级主题</span>
+                <span class="mb-kbd-keys"><kbd>Enter</kbd></span>
+              </div>
+              <div class="mb-kbd-row">
+                <span data-i18n="kbd.edit">就地行内编辑节点文字</span>
+                <span class="mb-kbd-keys"><kbd>F2</kbd><kbd>Space</kbd></span>
+              </div>
+              <div class="mb-kbd-row">
+                <span data-i18n="kbd.group">编组 / 取消分支边框</span>
+                <span class="mb-kbd-keys"><kbd>Ctrl/⌘</kbd><kbd>G</kbd></span>
+              </div>
+              <div class="mb-kbd-row">
+                <span data-i18n="kbd.summary">添加 / 移除分支摘要</span>
+                <span class="mb-kbd-keys"><kbd>Ctrl/⌘</kbd><kbd>]</kbd></span>
+              </div>
+              <div class="mb-kbd-row">
+                <span data-i18n="kbd.fold">展开层深与全局聚焦</span>
+                <span class="mb-kbd-keys"><kbd>Alt</kbd><kbd>1/2/3/0</kbd></span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card: Non-overlapping Boundary & Summary -->
+          <article class="mb-card mb-card--span2">
+            <span class="mb-card-kicker">DECORATIONS</span>
+            <h3 data-i18n="craft.decTitle">智能编组与外置摘要</h3>
+            <p class="mb-card-desc" data-i18n="craft.decDesc">
+              全部 8 种布局预留边框内距、外置摘要支架避让相邻分支，点空白处即收起浮层。
+            </p>
+            <div class="mb-dec-specimen" aria-hidden="true">
+              <svg viewBox="0 0 300 132">
+                <rect x="14" y="28" width="166" height="86" rx="10" fill="var(--accent-celadon-soft)" stroke="var(--accent-celadon)" stroke-width="1.4" stroke-dasharray="5 4"/>
+                <rect x="24" y="17" width="74" height="20" rx="10" fill="var(--accent-celadon)"/>
+                <text x="61" y="30.5" text-anchor="middle" font-size="10" fill="#fff" font-family="ui-monospace, monospace">⌘G GROUP</text>
+                <rect x="28" y="48" width="138" height="22" rx="6" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <text x="97" y="63" text-anchor="middle" font-size="11" fill="var(--ink-primary)">Discovery &amp; Notes</text>
+                <rect x="28" y="80" width="138" height="22" rx="6" fill="var(--bg-elevated)" stroke="var(--hairline-strong)"/>
+                <text x="97" y="95" text-anchor="middle" font-size="11" fill="var(--ink-primary)">Outline Structure</text>
+                <path d="M188 44 L198 44 L198 104 L188 104" fill="none" stroke="var(--accent-cinnabar)" stroke-width="2" stroke-linecap="round"/>
+                <text x="206" y="78" font-size="11" fill="var(--accent-cinnabar)" font-weight="600">Summary ⌘]</text>
+              </svg>
+            </div>
+          </article>
+
+          <!-- Card: Rich Visual Nodes -->
+          <article class="mb-card mb-card--span2">
+            <span class="mb-card-kicker">RICH MARKDOWN NODES</span>
+            <h3 data-i18n="craft.richTitle">公式、标签、高亮与双向链接</h3>
+            <p class="mb-card-desc" data-i18n="craft.richDesc">
+              行内 MathJax、待办清单、Obsidian 高亮与 Vault 内部链接原样呈现在画布上。
+            </p>
+            <div class="mb-rich-specimen">
+              <div class="mb-rich-row">
+                <span class="mb-rich-check" aria-hidden="true">✓</span>
+                <span class="mb-rich-hl">关键决策</span>
+                <span class="mb-rich-tag">#roadmap</span>
+              </div>
+              <div class="mb-rich-row">
+                <span>MathJax:</span>
+                <span class="mb-rich-math">E = mc²</span>
+                <span class="mb-rich-math">∑ xᵢ²</span>
+              </div>
+              <div class="mb-rich-row">
+                <span class="mb-rich-link">[[架构设计规范]]</span>
+                <span style="color:var(--ink-muted)">·</span>
+                <span data-i18n="craft.richNoteBadge">📄 附带节点正文</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card: Export & Import -->
+          <article class="mb-card mb-card--span2">
+            <span class="mb-card-kicker">EXPORT &amp; IMPORT</span>
+            <h3 data-i18n="craft.ioTitle">7 种导出 × 3 种迁移导入</h3>
+            <p class="mb-card-desc" data-i18n="craft.ioDesc">
+              点击时冻结不可变场景快照导出，不影响当前画布与折叠状态；导入支持先行只读预览再建新笔记。
+            </p>
+            <div class="mb-format-group">
+              <span class="mb-format-label" data-i18n="craft.exportLabel">EXPORT FORMATS</span>
+              <div class="mb-chip-wrap">
+                <span class="mb-chip mb-chip--accent" data-i18n="craft.copyPng">一键复制高清 PNG</span>
+                <span class="mb-chip">SVG</span>
+                <span class="mb-chip">PNG / JPG</span>
+                <span class="mb-chip" data-i18n="craft.pdfChip">PDF · 单页 / A4 拼接</span>
+                <span class="mb-chip">HTML</span>
+                <span class="mb-chip">XMind</span>
+                <span class="mb-chip">OPML</span>
+              </div>
+            </div>
+            <div class="mb-format-group">
+              <span class="mb-format-label" data-i18n="craft.importLabel">READ-ONLY PREVIEW IMPORT</span>
+              <div class="mb-chip-wrap">
+                <span class="mb-chip">.xmind</span>
+                <span class="mb-chip">.mind</span>
+                <span class="mb-chip">.mmap</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Card: Built for Obsidian -->
+          <article class="mb-card mb-card--span2">
+            <span class="mb-card-kicker">OBSIDIAN NATIVE</span>
+            <h3 data-i18n="craft.obsTitle">无缝嵌入你的知识工作流</h3>
+            <p class="mb-card-desc" data-i18n="craft.obsDesc">
+              严格遵循 Obsidian 桌面端公开 API 与自动明暗适配，保持轻量专注。
+            </p>
+            <div class="mb-obs-list">
+              <div class="mb-obs-item">
+                <strong data-i18n="craft.obs1t">代码块只读嵌入</strong>
+                <span><code>```mindbraid</code> <span data-i18n="craft.obs1d">在任意笔记正文中直接渲染内联导图</span></span>
+              </div>
+              <div class="mb-obs-item">
+                <strong data-i18n="craft.obs2t">分支提取为独立笔记</strong>
+                <span data-i18n="craft.obs2d">将复杂子树一键抽离为新文档并回写双向链接</span>
+              </div>
+              <div class="mb-obs-item">
+                <strong data-i18n="craft.obs3t">四种界面语言</strong>
+                <span>简体中文 · 繁體中文 · English · 日本語</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Movement 6: Local-First Contract Manifesto -->
+    <section class="mb-section mb-reveal" id="manifesto">
+      <div class="mb-container">
+        <div class="mb-manifesto-grid">
+          <div class="mb-manifesto-copy">
+            <p class="mb-eyebrow">
+              <span class="mb-eyebrow-dot" aria-hidden="true"></span>
+              <span>05 / LOCAL-FIRST CONTRACT</span>
+            </p>
+            <h2>
+              <span data-i18n="man.title1">思路尽管展开，</span><br>
+              <em data-i18n="man.title2">笔记永远留在你手里。</em>
+            </h2>
+            <p data-i18n="man.lead">
+              MindBraid 被设计成一个安静、可信的本地工具：它从不猜测你的意图去偷偷改写文档，也不在后台扫描或上传任何私有知识库数据。
+            </p>
+          </div>
+
+          <ol class="mb-principles">
+            <li class="mb-principle">
+              <span class="mb-principle-roman">I.</span>
+              <div>
+                <h3 data-i18n="man.p1t">仅解析当前活动笔记</h3>
+                <p data-i18n="man.p1d">打开或切换文档时只解析正在浏览的单篇 Markdown，启动与日常运行期间绝不扫描整个 Vault。</p>
+              </div>
+            </li>
+            <li class="mb-principle">
+              <span class="mb-principle-roman">II.</span>
+              <div>
+                <h3 data-i18n="man.p2t">零网络请求，零统计遥测</h3>
+                <p data-i18n="man.p2d">不连接外部服务、无账号体系、无埋点统计，也不加载远端字体或脚本资源。</p>
+              </div>
+            </li>
+            <li class="mb-principle">
+              <span class="mb-principle-roman">III.</span>
+              <div>
+                <h3 data-i18n="man.p3t">外观与演示与源码彻底隔离</h3>
+                <p data-i18n="man.p3d">样式、配色、节点位置、折叠、编组边框及演示文稿存放在插件独立数据区，绝不向 Markdown 注入隐藏 HTML 注释或私有属性。</p>
+              </div>
+            </li>
+            <li class="mb-principle">
+              <span class="mb-principle-roman">IV.</span>
+              <div>
+                <h3 data-i18n="man.p4t">明确动作写入 × 双重撤销边界</h3>
+                <p data-i18n="man.p4d">选择、聚焦、缩放、导出与放映保持严格只读；源码修改在写入前校验行号版本，并与外观历史各自维护独立撤销栈。</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Movement 7: Install Sanctuary -->
+    <section class="mb-sanctuary" id="install">
+      <div class="mb-container">
+        <div class="mb-install-head mb-reveal">
+          <img class="mb-install-logo" src="./assets/readme/obmind-logo.svg" alt="" width="52" height="52">
+          <p class="mb-eyebrow" style="justify-content:center">
+            <span class="mb-eyebrow-dot" aria-hidden="true"></span>
+            <span>NEXT NOTE, CLEARER STRUCTURE</span>
+          </p>
+          <h2>
+            <span data-i18n="ins.title1">下一份笔记，</span><br>
+            <em data-i18n="ins.title2">展开来看看它的全貌。</em>
+          </h2>
+          <p data-i18n="ins.lead">适用于 Obsidian 1.7.2 及以上桌面端。通过社区插件市场一键安装，或从 GitHub Releases 获取构建产物。</p>
+          <div class="mb-actions">
+            <a class="mb-btn mb-btn--sanctuary-solid" href="https://community.obsidian.md/plugins/obmind" target="_blank" rel="noopener noreferrer">
+              <span data-i18n="ins.ctaCommunity">打开 Obsidian 插件页</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+            <a class="mb-btn mb-btn--sanctuary-ghost" href="https://github.com/Soren-ac/MindBraid/releases" target="_blank" rel="noopener noreferrer">
+              <span data-i18n="ins.ctaGithub">查看 GitHub 发布页</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="mb-install-paths mb-reveal">
+          <div class="mb-install-box">
+            <div class="mb-install-box-head">
+              <h3 data-i18n="ins.path1Title">从 Obsidian 社区插件安装</h3>
+              <span class="mb-install-badge" data-i18n="ins.recommended">RECOMMENDED</span>
+            </div>
+            <ol class="mb-install-steps">
+              <li><span>01</span><div data-i18n="ins.p1s1">打开桌面端 Obsidian，进入 设置 → 第三方插件 → 浏览。</div></li>
+              <li><span>02</span><div data-i18n="ins.p1s2">搜索 MindBraid，点击安装并启用插件。</div></li>
+              <li><span>03</span><div data-i18n="ins.p1s3">打开任意 Markdown 笔记，点击左侧栏导图图标即可展开。</div></li>
+            </ol>
+          </div>
+
+          <div class="mb-install-box">
+            <div class="mb-install-box-head">
+              <h3 data-i18n="ins.path2Title">从 GitHub Release 手动安装</h3>
+              <span class="mb-install-badge">v0.1.6</span>
+            </div>
+            <ol class="mb-install-steps">
+              <li><span>01</span><div data-i18n="ins.p2s1">前往 GitHub 最新 Release 下载 main.js、manifest.json 与 styles.css。</div></li>
+              <li><span>02</span><div><span data-i18n="ins.p2s2">放入你的库目录：</span> <code>&lt;vault&gt;/.obsidian/plugins/obmind/</code></div></li>
+              <li><span>03</span><div data-i18n="ins.p2s3">重载 Obsidian，在第三方插件列表中启用 MindBraid。</div></li>
+            </ol>
+          </div>
+        </div>
+
+        <p class="mb-install-meta" data-i18n="ins.meta">
+          当前版本 0.1.6 · MIT 开源协议 · 支持 macOS / Windows / Linux 桌面版 Obsidian 1.7.2+
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="mb-footer">
+    <div class="mb-container mb-footer-inner">
+      <a class="mb-brand" href="#top">
+        <img src="./assets/readme/obmind-logo.svg" alt="" width="24" height="24">
+        <span class="mb-brand-name">MindBraid</span>
+      </a>
+      <span data-i18n="footer.motto">让 Markdown 笔记自然生长为可思考、可演说的结构图谱。</span>
+      <div class="mb-footer-links">
+        <a href="https://github.com/Soren-ac/MindBraid" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <a href="https://github.com/Soren-ac/MindBraid/issues" target="_blank" rel="noopener noreferrer" data-i18n="footer.issues">反馈问题 ↗</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Fullscreen Lightbox Modal -->
+  <div class="mb-lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-caption" hidden>
+    <div class="mb-lightbox-top">
+      <span class="mb-lightbox-counter" id="lightbox-counter">01 / 06</span>
+      <div class="mb-lightbox-controls">
+        <button class="mb-lightbox-btn" id="lightbox-prev" type="button" aria-label="上一张">←</button>
+        <button class="mb-lightbox-btn" id="lightbox-next" type="button" aria-label="下一张">→</button>
+        <button class="mb-lightbox-btn" id="lightbox-close" type="button" aria-label="关闭大图">Esc ×</button>
+      </div>
+    </div>
+    <div class="mb-lightbox-stage">
+      <img id="lightbox-img" src="./assets/readme/mindbraid-overview.zh-CN.png" alt="">
+    </div>
+    <p class="mb-lightbox-caption" id="lightbox-caption"></p>
+  </div>
+
   <script>
-  (()=>{
-    const scenes={
-      structure:{image:'./assets/readme/markdown-to-map.png',alt:'Obsidian 中同一份 Markdown 与 MindBraid 脑图并排显示',title:'一份内容，两种思考方式。',description:'标题成为主题，嵌套列表成为分支。继续写作，脑图随当前笔记刷新。'},
-      appearance:{image:'./assets/readme/showcase-0.1.5-appearance.png',alt:'白板贴纸样式的导图和独立的外观设置',title:'样式、配色、布局独立选择',description:'本版内置 13 种样式和 14 套配色，可分别调整字体、连接线和节点格式。'},
-      notes:{image:'./assets/readme/showcase-0.1.5-topic-notes.png',alt:'展开的节点正文显示访谈总结和提示块',title:'展开节点关联的 Markdown 正文',description:'点击节点旁的正文图标，就地查看段落、引用、提示块和围栏代码。'},
-      deck:{image:'./assets/readme/showcase-0.1.5-deck.png',alt:'演示侧栏展示幻灯片列表和当前页编辑器',title:'用导图分支组织幻灯片',description:'保存演示文稿，逐页编排主题、演讲备注、镜头或揭示方式。'},
-      present:{image:'./assets/readme/showcase-0.1.5-presenter.png',alt:'演示者界面展示聚光灯、计时器与演讲备注',title:'边讲解，边逐步展示分支',description:'支持全屏、聚光灯、激光笔和讲稿预览，可导出 PDF、图片序列或在支持的环境中导出 WebM。'}
-    };
-    const tabs=[...document.querySelectorAll('.obmind-demo-tab')],marker=document.querySelector('.obmind-demo-rule i'),panel=document.querySelector('#experience-panel'),image=document.querySelector('#scene-image'),title=document.querySelector('#scene-title'),description=document.querySelector('#scene-description');
-    let generation=0;
-    function selectTab(tab){
-      const scene=scenes[tab.dataset.scene],current=++generation;
-      tabs.forEach(t=>{const selected=t===tab;t.setAttribute('aria-selected',String(selected));t.tabIndex=selected?0:-1});
-      panel.setAttribute('aria-labelledby',tab.id);
-      marker.style.transform='translateY('+tabs.indexOf(tab)*100+'%)';
-      panel.setAttribute('aria-busy','true');
-      image.dataset.scene=tab.dataset.scene;
-      image.src=scene.image;
-      image.alt=scene.alt;
-      title.textContent=scene.title;
-      description.textContent=scene.description;
-      panel.classList.remove('obmind-swapping');
-      requestAnimationFrame(()=>current===generation&&panel.classList.add('obmind-swapping'));
-      const preload=new Image();
-      preload.onload=()=>{if(current===generation)panel.setAttribute('aria-busy','false')};
-      preload.onerror=()=>{if(current===generation)panel.setAttribute('aria-busy','false')};
-      preload.src=scene.image;
-    }
-    tabs.forEach((tab,index)=>{
-      tab.addEventListener('click',()=>selectTab(tab));
-      tab.addEventListener('keydown',event=>{
-        let next;
-        if(event.key==='ArrowRight'||event.key==='ArrowDown')next=(index+1)%tabs.length;
-        if(event.key==='ArrowLeft'||event.key==='ArrowUp')next=(index+tabs.length-1)%tabs.length;
-        if(event.key==='Home')next=0;
-        if(event.key==='End')next=tabs.length-1;
-        if(next===undefined)return;
-        event.preventDefault();tabs[next].focus();selectTab(tabs[next]);
-      });
-    });
-    if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('obmind-visible');observer.unobserve(e.target)}}),{threshold:.12});document.querySelectorAll('.obmind-reveal').forEach(el=>observer.observe(el))}else document.querySelectorAll('.obmind-reveal').forEach(el=>el.classList.add('obmind-visible'));
-    const progress=document.querySelector('.obmind-progress'),nav=document.querySelector('.obmind-nav');let ticking=false;
-    function onScroll(){const max=document.documentElement.scrollHeight-innerHeight;progress.style.transform='scaleX('+(max?scrollY/max:0)+')';nav.classList.toggle('obmind-nav-scrolled',scrollY>40);ticking=false}
-    addEventListener('scroll',()=>{if(!ticking){ticking=true;requestAnimationFrame(onScroll)}},{passive:true});onScroll();
-  })();
+    (() => {
+      "use strict";
+
+      /* ======================================================================
+         1. Bilingual Copy Catalog (zh-CN default / en)
+         ====================================================================== */
+      const COPY = {
+        zh: {
+          pageTitle: "MindBraid · 一份笔记，长出思考的完整脉络",
+          pageDesc: "MindBraid 是为 Obsidian 打造的 Markdown 原生思维导图插件：实时双向同步、8 种结构布局、13 套样式 × 14 组配色、无重叠编组摘要、演讲模式与 7 种格式导出，100% 本地运行。",
+          "nav.studio": "交互工坊",
+          "nav.gallery": "实机画廊",
+          "nav.layouts": "八种结构",
+          "nav.local": "本地原则",
+          "nav.install": "安装",
+          "theme.dark": "墨砚",
+          "theme.light": "和纸",
+          "hero.eyebrow": "FOR OBSIDIAN DESKTOP · v0.1.6 · LOCAL-FIRST",
+          "hero.title1": "一份笔记，",
+          "hero.title2": "长出思考的完整脉络。",
+          "hero.lead": "MindBraid 把你正在书写的 Markdown 标题与列表，实时编织为可就地编辑、可拖拽重组、可直接演示的思维导图。Markdown 始终是唯一源文件。",
+          "hero.ctaPrimary": "安装 MindBraid",
+          "hero.ctaSecondary": "进入实时交互工坊",
+          "hero.specs": "8 种结构布局 · 13 套样式 × 14 组配色 · 智能编组与摘要 · 演讲解说与 7 种本地导出",
+          "hero.plate0": "全览图",
+          "hero.plate1": "书卷宋韵",
+          "hero.plate2": "铅笔手绘",
+          "common.inspect": "放大检视",
+          "facts.t1": "写作仍然是写作",
+          "facts.d1": "直接解析标题与嵌套列表，不注入隐藏元数据",
+          "facts.t2": "外观与结构解耦",
+          "facts.d2": "8 种布局 × 13 套样式 × 14 组配色自由组合",
+          "facts.t3": "编组与摘要不重叠",
+          "facts.d3": "布局引擎预留边界与概要空间，Ctrl+G / Ctrl+] 切换",
+          "facts.t4": "纯本地零遥测",
+          "facts.d4": "只解析当前笔记，绝不扫描全库或发起网络请求",
+          "studio.title1": "同一份 Markdown，",
+          "studio.title2": "秒切结构与气韵。",
+          "studio.lead": "下方并非静态截图，而是可实时切换的工作台演示。试着切换 5 种结构布局、4 套真实配色样式，点击左侧源码行或开启「编组 / 摘要 / 节点正文」。",
+          "studio.layoutLabel": "结构",
+          "studio.themeLabel": "风韵",
+          "layout.bilateral": "双向导图",
+          "layout.tree": "逻辑树图",
+          "layout.org": "组织架构",
+          "layout.timeline": "时间轴",
+          "layout.fishbone": "鱼骨图",
+          "themePreset.celadon": "书卷宋韵",
+          "themePreset.pastel": "白板贴纸",
+          "themePreset.pencil": "铅笔手绘",
+          "themePreset.dusk": "线性暗夜",
+          "studio.toggleBoundary": "编组 ⌘G",
+          "studio.toggleSummary": "摘要 ⌘]",
+          "studio.toggleNote": "节点正文",
+          "preset.strategy": "产品策略.md",
+          "preset.reading": "读书笔记.md",
+          "preset.retro": "根因复盘.md",
+          "studio.liveSync": "双向同步",
+          "studio.mdHint": "点击源码任意行，与右侧节点双向定位",
+          "gallery.title1": "在真实笔记里工作，",
+          "gallery.title2": "每一步都贴合思路。",
+          "gallery.lead": "以下是 MindBraid 在桌面版 Obsidian 中的真实运行画面：分栏光标跟随、独立外观面板、节点正文浮层、铅笔手绘、演示编排与全屏聚光灯讲演。",
+          "gal.t0": "双栏同步",
+          "gal.s0": "源码与导图并行",
+          "gal.t1": "外观工坊",
+          "gal.s1": "13 样式 × 14 配色",
+          "gal.t2": "节点正文",
+          "gal.s2": "段落与 Callout 就地读",
+          "gal.t3": "铅笔手绘",
+          "gal.s3": "真实手绘铅笔质感",
+          "gal.t4": "演示编排",
+          "gal.s4": "保存专场文稿与备注",
+          "gal.t5": "聚光灯演说",
+          "gal.s5": "计时器、激光笔与导出",
+          "layouts.title1": "八种结构图谱，",
+          "layouts.title2": "按逻辑自然换形。",
+          "layouts.lead": "无需另建文件或重新输入内容。无论你是发散头脑风暴、梳理因果归因，还是整理时间里程碑与二维矩阵，只需切换布局引擎即可重排整棵树。",
+          "spec.n1": "双向导图",
+          "spec.d1": "自动均衡左右两侧分支重心，最适合阅读笔记、会议纪要与全貌梳理。",
+          "spec.n2": "逻辑树图",
+          "spec.d2": "单向递进展开，支持右、左、下、上四个生长方向与紧凑度调节。",
+          "spec.n3": "组织架构",
+          "spec.d3": "横平竖直的正交拐角连接，清晰表达组织汇报线与系统模块分层。",
+          "spec.n4": "鱼骨因果",
+          "spec.d4": "主脊直指结果，45° 斜骨拆解归因，专用于问题复盘、排障与架构诊断。",
+          "spec.n5": "时间轴",
+          "spec.d5": "上下错落的节点沿主时间脊排布，清晰呈现路线图、历史沿革与版本计划。",
+          "spec.n6": "括号大纲",
+          "spec.d6": "花括号收束并列要点，保留大纲阅读密度与清晰归类层次。",
+          "spec.n7": "二维矩阵",
+          "spec.d7": "把主分支自然落入多栏对比网格，适合产品竞品分析与能力清单。",
+          "spec.n8": "放射发散",
+          "spec.d8": "围绕核心命题向四周辐射展开，快速收集灵感关联与概念发散。",
+          "spec.try": "在工坊试玩 →",
+          "craft.title1": "克制的细节，",
+          "craft.title2": "支撑高频思考。",
+          "craft.lead": "从快捷键编排、无重叠编组摘要到独立双撤销栈，每一处功能都围绕“不打断思路”打磨。",
+          "craft.kbdTitle": "双手不离开键盘，完成整棵树的生长与重构",
+          "craft.kbdDesc": "就地编辑直接写回对应 Markdown 行，方向键按屏幕真实几何位置导航，缩放与聚焦互不修改源码。按 ? 随时呼出快捷键速查。",
+          "kbd.child": "新建子主题并进入编辑",
+          "kbd.sibling": "新建同级主题",
+          "kbd.edit": "就地行内编辑节点文字",
+          "kbd.group": "编组 / 取消分支边框",
+          "kbd.summary": "添加 / 移除分支摘要",
+          "kbd.fold": "展开层深与全局聚焦",
+          "craft.decTitle": "智能编组与外置摘要",
+          "craft.decDesc": "全部 8 种布局预留边框内距、外置摘要支架避让相邻分支，点空白处即收起浮层。",
+          "craft.richTitle": "公式、标签、高亮与双向链接",
+          "craft.richDesc": "行内 MathJax、待办清单、Obsidian 高亮与 Vault 内部链接原样呈现在画布上。",
+          "craft.richNoteBadge": "📄 附带节点正文",
+          "craft.ioTitle": "7 种导出 × 3 种迁移导入",
+          "craft.ioDesc": "点击时冻结不可变场景快照导出，不影响当前画布与折叠状态；导入支持先行只读预览再建新笔记。",
+          "craft.exportLabel": "支持导出格式",
+          "craft.copyPng": "一键复制高清 PNG",
+          "craft.pdfChip": "PDF · 单页 / A4 拼接",
+          "craft.importLabel": "只读预览导入",
+          "craft.obsTitle": "无缝嵌入你的知识工作流",
+          "craft.obsDesc": "严格遵循 Obsidian 桌面端公开 API 与自动明暗适配，保持轻量专注。",
+          "craft.obs1t": "代码块只读嵌入",
+          "craft.obs1d": "在任意笔记正文中直接渲染内联导图",
+          "craft.obs2t": "分支提取为独立笔记",
+          "craft.obs2d": "将复杂子树一键抽离为新文档并回写双向链接",
+          "craft.obs3t": "四种界面语言",
+          "man.title1": "思路尽管展开，",
+          "man.title2": "笔记永远留在你手里。",
+          "man.lead": "MindBraid 被设计成一个安静、可信的本地工具：它从不猜测你的意图去偷偷改写文档，也不在后台扫描或上传任何私有知识库数据。",
+          "man.p1t": "仅解析当前活动笔记",
+          "man.p1d": "打开或切换文档时只解析正在浏览的单篇 Markdown，启动与日常运行期间绝不扫描整个 Vault。",
+          "man.p2t": "零网络请求，零统计遥测",
+          "man.p2d": "不连接外部服务、无账号体系、无埋点统计，也不加载远端字体或脚本资源。",
+          "man.p3t": "外观与演示与源码彻底隔离",
+          "man.p3d": "样式、配色、节点位置、折叠、编组边框及演示文稿存放在插件独立数据区，绝不向 Markdown 注入隐藏 HTML 注释或私有属性。",
+          "man.p4t": "明确动作写入 × 双重撤销边界",
+          "man.p4d": "选择、聚焦、缩放、导出与放映保持严格只读；源码修改在写入前校验行号版本，并与外观历史各自维护独立撤销栈。",
+          "ins.title1": "下一份笔记，",
+          "ins.title2": "展开来看看它的全貌。",
+          "ins.lead": "适用于 Obsidian 1.7.2 及以上桌面端。通过社区插件市场一键安装，或从 GitHub Releases 获取构建产物。",
+          "ins.ctaCommunity": "打开 Obsidian 插件页",
+          "ins.ctaGithub": "查看 GitHub 发布页",
+          "ins.path1Title": "从 Obsidian 社区插件安装",
+          "ins.recommended": "推荐",
+          "ins.p1s1": "打开桌面端 Obsidian，进入 设置 → 第三方插件 → 浏览。",
+          "ins.p1s2": "搜索 MindBraid，点击安装并启用插件。",
+          "ins.p1s3": "打开任意 Markdown 笔记，点击左侧栏导图图标即可展开。",
+          "ins.path2Title": "从 GitHub Release 手动安装",
+          "ins.p2s1": "前往 GitHub 最新 Release 下载 main.js、manifest.json 与 styles.css。",
+          "ins.p2s2": "放入你的库目录：",
+          "ins.p2s3": "重载 Obsidian，在第三方插件列表中启用 MindBraid。",
+          "ins.meta": "当前版本 0.1.6 · MIT 开源协议 · 支持 macOS / Windows / Linux 桌面版 Obsidian 1.7.2+",
+          "footer.motto": "让 Markdown 笔记自然生长为可思考、可演说的结构图谱。",
+          "footer.issues": "反馈问题 ↗"
+        },
+        en: {
+          pageTitle: "MindBraid · One Markdown Note, Braided into Living Structure",
+          pageDesc: "MindBraid is a local-first Obsidian plugin that turns the active Markdown note into an interactive mind map with 8 layouts, 13×14 studio styles, smart boundaries & summaries, speaker decks, and 7 export formats.",
+          "nav.studio": "Studio",
+          "nav.gallery": "Gallery",
+          "nav.layouts": "8 Layouts",
+          "nav.local": "Local-First",
+          "nav.install": "Install",
+          "theme.dark": "Ink",
+          "theme.light": "Paper",
+          "hero.eyebrow": "FOR OBSIDIAN DESKTOP · v0.1.6 · LOCAL-FIRST",
+          "hero.title1": "One Markdown note,",
+          "hero.title2": "braided into living structure.",
+          "hero.lead": "MindBraid weaves headings and nested lists in your active Obsidian note into an interactive, editable mind map—keeping Markdown as your single source of truth.",
+          "hero.ctaPrimary": "Install MindBraid",
+          "hero.ctaSecondary": "Try the Live Studio",
+          "hero.specs": "8 Layout Engines · 13 Styles × 14 Palettes · Smart Boundaries & Summaries · Decks & 7 Export Formats",
+          "hero.plate0": "Overview",
+          "hero.plate1": "Editorial Serif",
+          "hero.plate2": "Pencil Sketch",
+          "common.inspect": "Inspect",
+          "facts.t1": "Writing stays Markdown",
+          "facts.d1": "Parses headings and lists cleanly—zero hidden comments or syntax",
+          "facts.t2": "Structure meets craft",
+          "facts.d2": "Mix 8 layout engines with 13 styles and 14 curated palettes",
+          "facts.t3": "Conflict-free decorations",
+          "facts.d3": "Layout-reserved boundaries & summaries toggled via Ctrl+G / Ctrl+]",
+          "facts.t4": "100% Vault-local",
+          "facts.d4": "Parses only the active note—no Vault scan, no network calls",
+          "studio.title1": "Same Markdown source,",
+          "studio.title2": "reshapes on command.",
+          "studio.lead": "Switch live between 5 layout engines and 4 authentic MindBraid aesthetics, click any Markdown line for bidirectional focus, or toggle Group, Summary, and Topic Notes.",
+          "studio.layoutLabel": "Layout",
+          "studio.themeLabel": "Style",
+          "layout.bilateral": "Bilateral",
+          "layout.tree": "Logic Tree",
+          "layout.org": "Org Chart",
+          "layout.timeline": "Timeline",
+          "layout.fishbone": "Fishbone",
+          "themePreset.celadon": "Song Celadon",
+          "themePreset.pastel": "Sticky Studio",
+          "themePreset.pencil": "Pencil Kyoto",
+          "themePreset.dusk": "Linear Dusk",
+          "studio.toggleBoundary": "Group ⌘G",
+          "studio.toggleSummary": "Summary ⌘]",
+          "studio.toggleNote": "Topic Note",
+          "preset.strategy": "Strategy.md",
+          "preset.reading": "Reading.md",
+          "preset.retro": "RootCause.md",
+          "studio.liveSync": "CURSOR SYNC",
+          "studio.mdHint": "Click any Markdown line or map topic to sync focus",
+          "gallery.title1": "Built inside Obsidian,",
+          "gallery.title2": "crafted for uninterrupted thought.",
+          "gallery.lead": "Real screenshots from desktop Obsidian: split-pane live cursor sync, decoupled appearance studio, inline topic notes, pencil sketch rendering, slide decks, and spotlight playback.",
+          "gal.t0": "Split Sync",
+          "gal.s0": "Markdown + live map",
+          "gal.t1": "Style Studio",
+          "gal.s1": "13 styles × 14 palettes",
+          "gal.t2": "Topic Notes",
+          "gal.s2": "Read body & callouts",
+          "gal.t3": "Pencil Sketch",
+          "gal.s3": "Organic pencil stroke",
+          "gal.t4": "Deck Authoring",
+          "gal.s4": "Custom reveal & notes",
+          "gal.t5": "Presenter Mode",
+          "gal.s5": "Timer & spotlight focus",
+          "layouts.title1": "Eight layout engines,",
+          "layouts.title2": "shaped to fit the problem.",
+          "layouts.lead": "Never rewrite your outline to change perspective. Switch cleanly between balanced brainstorming, organizational hierarchy, Ishikawa causal trees, timelines, braces, or matrices.",
+          "spec.n1": "Bilateral Mind Map",
+          "spec.d1": "Automatically balances primary branches left and right—ideal for synthesis and reading notes.",
+          "spec.n2": "Logic Tree",
+          "spec.d2": "Clean unidirectional growth in four orientations (Right, Left, Down, Up) with compactness tuning.",
+          "spec.n3": "Org Chart",
+          "spec.d3": "Crisp orthogonal elbow routing suited for team hierarchies and system architecture layers.",
+          "spec.n4": "Fishbone",
+          "spec.d4": "Ishikawa 45° causal ribs leading into an outcome head—made for root-cause reviews and debugging.",
+          "spec.n5": "Timeline",
+          "spec.d5": "Alternating upper and lower milestone branches along a horizontal spine for roadmaps and history.",
+          "spec.n6": "Outline Brace",
+          "spec.d6": "High-density bracket grouping that preserves compact editorial scannability.",
+          "spec.n7": "Matrix Grid",
+          "spec.d7": "Distributes primary branches into comparative grid columns for audits and feature comparisons.",
+          "spec.n8": "Radial Orbit",
+          "spec.d8": "Radiates outward from a central thesis to map freeform associations around one core idea.",
+          "spec.try": "Try in Studio →",
+          "craft.title1": "Quiet ergonomics,",
+          "craft.title2": "engineered for daily flow.",
+          "craft.lead": "Every shortcut, contrast check, and separate undo stack stays out of your way until you need it.",
+          "craft.kbdTitle": "Grow, reorganize, and group without leaving the keyboard",
+          "craft.kbdDesc": "Inline editing commits straight back to the mapped Markdown line. Spatial arrow navigation follows geometry, and ? opens the live shortcut sheet.",
+          "kbd.child": "Insert child & start editing",
+          "kbd.sibling": "Insert sibling topic",
+          "kbd.edit": "Inline edit topic text",
+          "kbd.group": "Toggle branch boundary group",
+          "kbd.summary": "Toggle branch summary brace",
+          "kbd.fold": "Fold depth & reset focus",
+          "craft.decTitle": "Non-overlapping Boundaries & Summaries",
+          "craft.decDesc": "All 8 layouts reserve inset space for boundaries and deflect outer summary brackets away from neighboring nodes.",
+          "craft.richTitle": "MathJax, Tags, Highlights & Wikilinks",
+          "craft.richDesc": "Inline equations, task checkboxes, highlights, and Vault-local links render cleanly right inside topics.",
+          "craft.richNoteBadge": "📄 Attached Topic Note",
+          "craft.ioTitle": "7 Export Formats × 3 Read-Only Imports",
+          "craft.ioDesc": "Captures one immutable snapshot on click without touching your viewport or source note. Imports preview before creating a new note.",
+          "craft.exportLabel": "EXPORT TARGETS",
+          "craft.copyPng": "1-Click Copy HD PNG",
+          "craft.pdfChip": "PDF · Single / Tiled A4",
+          "craft.importLabel": "PREVIEW-FIRST IMPORT",
+          "craft.obsTitle": "Deeply Native to Obsidian",
+          "craft.obsDesc": "Built strictly on public desktop APIs with adaptive light/dark polarity.",
+          "craft.obs1t": "Read-only code-block embeds",
+          "craft.obs1d": "Render live inline maps directly inside prose notes",
+          "craft.obs2t": "Extract Branch to Note",
+          "craft.obs2d": "Promote a subtree into its own note and replace it with a link",
+          "craft.obs3t": "Four UI Locales",
+          "man.title1": "Expand freely.",
+          "man.title2": "Your Vault never leaves home.",
+          "man.lead": "MindBraid is built as a quiet local craftsman's tool: no silent background edits, no whole-Vault indexing, and zero external requests.",
+          "man.p1t": "Parses only the active note",
+          "man.p1d": "Reads solely the Markdown document currently open in your tab—never crawls your entire Obsidian Vault on load.",
+          "man.p2t": "Zero network, zero telemetry",
+          "man.p2d": "No analytics, no cloud sync, no accounts, and no remote fonts or third-party trackers.",
+          "man.p3t": "Zero hidden Markdown clutter",
+          "man.p3d": "Styles, layout choices, collapses, boundaries, and decks stay in plugin data—never polluting your clean Markdown files.",
+          "man.p4t": "Explicit commits & dual undo stacks",
+          "man.p4d": "Selection, zoom, pan, export, and presentation stay read-only; source edits verify revision lines before writing and separate content undo from visual undo.",
+          "ins.title1": "Open your next note",
+          "ins.title2": "and see the whole braid.",
+          "ins.lead": "Requires Obsidian 1.7.2 or newer on desktop (macOS, Windows, Linux). Install via Community Plugins or grab release artifacts from GitHub.",
+          "ins.ctaCommunity": "Open Obsidian Listing",
+          "ins.ctaGithub": "View GitHub Releases",
+          "ins.path1Title": "Obsidian Community Plugins",
+          "ins.recommended": "RECOMMENDED",
+          "ins.p1s1": "Open desktop Obsidian → Settings → Community plugins → Browse.",
+          "ins.p1s2": "Search for MindBraid, click Install, then toggle Enable.",
+          "ins.p1s3": "Open any Markdown note and click the MindBraid ribbon icon.",
+          "ins.path2Title": "Manual GitHub Release",
+          "ins.p2s1": "Download main.js, manifest.json, and styles.css from the latest release.",
+          "ins.p2s2": "Place all three inside:",
+          "ins.p2s3": "Reload Obsidian and enable MindBraid under Community plugins.",
+          "ins.meta": "Version 0.1.6 · MIT License · Requires Obsidian 1.7.2+ Desktop",
+          "footer.motto": "Turn Markdown notes into a thinking, presenting visual workspace.",
+          "footer.issues": "Issues ↗"
+        }
+      };
+
+      /* ======================================================================
+         2. Curated Plates (Hero & Gallery) + Lightbox Integration
+         ====================================================================== */
+      const HERO_PLATES = [
+        {
+          num: "PLATE 01",
+          srcZh: "./assets/readme/mindbraid-overview.zh-CN.png",
+          srcEn: "./assets/readme/mindbraid-overview.png",
+          matte: "paper",
+          w: 3510,
+          h: 1788,
+          capZh: "MindBraid 0.1.6 全貌总览 — 富文本节点、公式、编组摘要与演示导出",
+          capEn: "MindBraid Overview — Rich visual nodes, MathJax, styling, and export",
+          altZh: "MindBraid 思维导图全貌图，展示富文本节点、公式、高亮与样式预览",
+          altEn: "MindBraid feature overview showing rich nodes, styling, presentation, and export"
+        },
+        {
+          num: "PLATE 02",
+          srcZh: "./assets/readme/showcase-0.1.5-overview.png",
+          srcEn: "./assets/readme/showcase-0.1.5-overview.png",
+          matte: "paper",
+          w: 1200,
+          h: 800,
+          capZh: "书卷宋韵 × 宋瓷天青 — 专为长篇笔记与沉浸阅读打磨的暖纸质感",
+          capEn: "Editorial Serif × Song Celadon — Quiet paper typography crafted for strategy maps",
+          altZh: "书卷宋韵样式和宋瓷天青配色展示产品策略导图",
+          altEn: "Product strategy mind map rendered in Editorial Serif and Song Celadon"
+        },
+        {
+          num: "PLATE 03",
+          srcZh: "./assets/readme/showcase-pencil-map.png",
+          srcEn: "./assets/readme/showcase-pencil-map.png",
+          matte: "paper",
+          w: 3724,
+          h: 1778,
+          capZh: "铅笔手绘质感 — 算法生成手绘抖动线框与点阵底纹，保持矢量高清",
+          capEn: "Pencil Sketch — Procedural graphite contours over subtle dotted paper",
+          altZh: "MindBraid 铅笔手绘风格思维导图实机截图",
+          altEn: "MindBraid mind map rendered in procedural Pencil Sketch style"
+        }
+      ];
+
+      const GALLERY_PLATES = [
+        {
+          src: "./assets/readme/markdown-to-map.png",
+          matte: "dark",
+          w: 1366,
+          h: 736,
+          titleZh: "一份 Markdown 原文，两种互不打扰的思考视角",
+          titleEn: "One Markdown source, two complementary perspectives",
+          descZh: "左侧专注连续撰写，右侧瞬间理清层级全貌；支持双向光标跳转与约 250ms 防抖同步。",
+          descEn: "Write prose naturally on the left while the balanced map refreshes live on the right with cursor sync.",
+          altZh: "Obsidian 中 Markdown 编辑器与 MindBraid 脑图左右分栏联动",
+          altEn: "Split Obsidian workspace with MindBraid map beside Markdown editor"
+        },
+        {
+          src: "./assets/readme/showcase-0.1.5-appearance.png",
+          matte: "paper",
+          w: 1200,
+          h: 800,
+          titleZh: "13 种视觉样式 × 14 套调色盘，与布局引擎彻底解耦",
+          titleEn: "13 visual styles × 14 color palettes, independent from layout",
+          descZh: "内置样式可一键复制为自定义副本；全局字体、连线粗细与节点配色对比度自动护航。",
+          descEn: "Duplicate built-in styles into custom library entries with automatic WCAG contrast protection.",
+          altZh: "白板贴纸样式的导图与独立外观设置侧栏",
+          altEn: "Sticky Studio map next to the MindBraid appearance sidebar"
+        },
+        {
+          src: "./assets/readme/showcase-0.1.5-topic-notes.png",
+          matte: "paper",
+          w: 1200,
+          h: 800,
+          titleZh: "在节点旁直接展开阅读关联 Markdown 正文与提示块",
+          titleEn: "Read attached prose, quotes, and Obsidian callouts right beside topics",
+          descZh: "复杂段落不必硬塞进节点标签——点击正文图标即可就地预览或精准跳转回源码行。",
+          descEn: "Keep nodes concise while retaining paragraphs, TIP callouts, and code blocks a single click away.",
+          altZh: "导图节点旁展开的正文浮层，显示访谈笔记与 TIP 提示块",
+          altEn: "Expanded topic note popover showing paragraph and Obsidian TIP callout"
+        },
+        {
+          src: "./assets/readme/showcase-pencil-map.png",
+          matte: "paper",
+          w: 3724,
+          h: 1778,
+          titleZh: "铅笔手绘样式：轻松不失严谨的头脑风暴桌面",
+          titleEn: "Pencil Sketch: organic hand-drawn warmth with vector sharpness",
+          descZh: "所有连接线、节点边角与阴影均在纯框架无关几何层生成，导出 SVG / PDF 依旧纤毫毕现。",
+          descEn: "Deterministic procedural pencil strokes export crisply to vector SVG and high-DPI PDF.",
+          altZh: "MindBraid 铅笔手绘风格的宽幅思维导图展示",
+          altEn: "Wide MindBraid canvas in Pencil Sketch style"
+        },
+        {
+          src: "./assets/readme/showcase-0.1.5-deck.png",
+          matte: "paper",
+          w: 1200,
+          h: 800,
+          titleZh: "从同一张图编排演示文稿，无需重做一套 PPT",
+          titleEn: "Author saved slide decks directly from branches of your live map",
+          descZh: "为每页设定概览/分支/主题聚焦范围、层级深度、逐子项揭示方式与专属演讲备注。",
+          descEn: "Configure framing, depth limits, reveal steps, and speaker notes per page inside plugin data.",
+          altZh: "右侧演讲编排侧栏展示幻灯片列表、聚焦目标与演讲备注",
+          altEn: "Presentation deck editor sidebar alongside its source mind map"
+        },
+        {
+          src: "./assets/readme/showcase-0.1.5-presenter.png",
+          matte: "paper",
+          w: 1200,
+          h: 800,
+          titleZh: "聚光灯、激光笔与讲稿计时器，放映过程严格只读",
+          titleEn: "Spotlight, laser pointer, and timer—always non-destructive playback",
+          descZh: "支持当前页/下一页双预览、聚光灯聚焦关键节点，并可导出多页 PDF、图集或本地 WebM。",
+          descEn: "Present in-tab or fullscreen and export decks cleanly without ever modifying Markdown.",
+          altZh: "MindBraid 演示播放视图展示聚光灯效果、演讲备注与底部控制栏",
+          altEn: "Fullscreen presenter playback with spotlight and speaker notes panel"
+        }
+      ];
+
+      /* ======================================================================
+         3. Live Interactive Studio Datasets & Authentic Theme Palettes
+         ====================================================================== */
+      const STUDIO_THEMES = {
+        "song-celadon": {
+          nameZh: "书卷宋韵 × 宋瓷天青",
+          nameEn: "Editorial × Song Celadon",
+          mode: "light",
+          canvas: "#FAF7F0",
+          surface: "#FFFFFF",
+          border: "#D8D1C2",
+          ink: "#232524",
+          muted: "#636764",
+          rootFill: "#2F6663",
+          rootStroke: "#224D4A",
+          rootInk: "#FFFFFF",
+          branches: ["#2F6663", "#9E3E36", "#8A6522"],
+          nodeVariant: "editorial",
+          fontFamily: 'var(--font-serif)',
+          sketch: false,
+          dots: false
+        },
+        "studio-pastel": {
+          nameZh: "白板贴纸 × 工作室粉彩",
+          nameEn: "Sticky Studio × Pastel",
+          mode: "light",
+          canvas: "#FDFBF7",
+          surface: "#FFFFFF",
+          border: "#E6DFD3",
+          ink: "#262220",
+          muted: "#6E6560",
+          rootFill: "#A84E0E",
+          rootStroke: "#853C08",
+          rootInk: "#FFFFFF",
+          branches: ["#A84E0E", "#237351", "#2560A6"],
+          nodeVariant: "pill",
+          fontFamily: "var(--font-sans)",
+          sketch: false,
+          dots: false
+        },
+        "pencil-kyoto": {
+          nameZh: "铅笔手绘 × 京都和纸",
+          nameEn: "Pencil Sketch × Kyoto Paper",
+          mode: "light",
+          canvas: "#FAF8F2",
+          surface: "#FFFFFF",
+          border: "#5E6258",
+          ink: "#232620",
+          muted: "#64685E",
+          rootFill: "#3D633E",
+          rootStroke: "#2D4B2E",
+          rootInk: "#FFFFFF",
+          branches: ["#3D633E", "#AD4F39", "#346082"],
+          nodeVariant: "sketch",
+          fontFamily: "var(--font-sans)",
+          sketch: true,
+          dots: true
+        },
+        "linear-dusk": {
+          nameZh: "线性丝线 × 墨夜靛蓝",
+          nameEn: "Linear Wire × Midnight Indigo",
+          mode: "dark",
+          canvas: "#0E1014",
+          surface: "#161920",
+          border: "#343B4C",
+          ink: "#F0F2F7",
+          muted: "#929AA9",
+          rootFill: "#8E99FF",
+          rootStroke: "#BAC1FF",
+          rootInk: "#0D1024",
+          branches: ["#8E99FF", "#5CC8A4", "#E8B15E"],
+          nodeVariant: "wire",
+          fontFamily: "var(--font-sans)",
+          sketch: false,
+          dots: false
+        }
+      };
+
+      const STUDIO_PRESETS = {
+        strategy: {
+          zh: {
+            root: { id: "root", line: 0, md: "# MindBraid 产品策略", text: "产品策略", noteTitle: "产品核心定位" },
+            groupLabel: "洞察阶段",
+            summaryLabel: "形成实验结论",
+            note: {
+              title: "发现真实痛点",
+              body: "6 位深度 Obsidian 用户均提及同一个阻塞点：用大纲梳理完项目后，很难直接看清横向依赖与演讲顺序。",
+              calloutTitle: "TIP · 访谈结论",
+              calloutText: "先让用户在当前笔记上直接展开结构，而不是要求切换格式或迁移到第三方导图工具。"
+            },
+            branches: [
+              {
+                id: "b0", line: 1, md: "## 发现痛点", text: "发现痛点", hasNote: true,
+                children: [
+                  { id: "b0c0", line: 2, md: "- [x] 访谈关键用户 #research", text: "访谈用户", checked: true, tag: "#research" },
+                  { id: "b0c1", line: 3, md: "- ==定位首次卡点==", text: "定位卡点", highlight: true }
+                ]
+              },
+              {
+                id: "b1", line: 4, md: "## 设计结构", text: "设计结构",
+                children: [
+                  { id: "b1c0", line: 5, md: "- 8 种架构视图", text: "八种结构" },
+                  { id: "b1c1", line: 6, md: "- 无重叠编组与摘要", text: "编组摘要" }
+                ]
+              },
+              {
+                id: "b2", line: 7, md: "## 演讲交付", text: "演讲交付",
+                children: [
+                  { id: "b2c0", line: 8, md: "- 聚光灯逐步揭示", text: "聚光揭示" },
+                  { id: "b2c1", line: 9, md: "- 导出 SVG / PDF", text: "本地导出" }
+                ]
+              }
+            ]
+          },
+          en: {
+            root: { id: "root", line: 0, md: "# Product Strategy", text: "Product Strategy" },
+            groupLabel: "Discovery",
+            summaryLabel: "First hypothesis",
+            note: {
+              title: "Discover friction",
+              body: "Six Obsidian writers ran into the same wall: linear outlines hide cross-branch dependencies during planning and talks.",
+              calloutTitle: "TIP · INTERVIEW INSIGHT",
+              calloutText: "Meet users inside their active Markdown file with zero migration or hidden syntax."
+            },
+            branches: [
+              {
+                id: "b0", line: 1, md: "## Discover friction", text: "Discover friction", hasNote: true,
+                children: [
+                  { id: "b0c0", line: 2, md: "- [x] User interviews #ux", text: "User study", checked: true, tag: "#ux" },
+                  { id: "b0c1", line: 3, md: "- ==Map entry pause==", text: "Entry pause", highlight: true }
+                ]
+              },
+              {
+                id: "b1", line: 4, md: "## Shape system", text: "Shape system",
+                children: [
+                  { id: "b1c0", line: 5, md: "- 8 layout engines", text: "8 layouts" },
+                  { id: "b1c1", line: 6, md: "- Clean boundaries", text: "Boundaries" }
+                ]
+              },
+              {
+                id: "b2", line: 7, md: "## Present & ship", text: "Present & ship",
+                children: [
+                  { id: "b2c0", line: 8, md: "- Spotlight decks", text: "Spotlight" },
+                  { id: "b2c1", line: 9, md: "- Vector SVG / PDF", text: "7 exports" }
+                ]
+              }
+            ]
+          }
+        },
+        reading: {
+          zh: {
+            root: { id: "root", line: 0, md: "# 《设计心理学》精读", text: "设计心理学" },
+            groupLabel: "心智模型",
+            summaryLabel: "零学习成本交互",
+            note: {
+              title: "可供性与意符",
+              body: "诺曼区分了‘可供性’（物体与人之间真实存在的操作可能）与‘意符’（向使用者暗示应如何操作的视觉线索）。",
+              calloutTitle: "NOTE · 原书摘录",
+              calloutText: "好的工具会在你还没读说明书时，就通过布局、边框和光标暗示下一步动作。"
+            },
+            branches: [
+              {
+                id: "b0", line: 1, md: "## 可供性与意符", text: "可供性与意符", hasNote: true,
+                children: [
+                  { id: "b0c0", line: 2, md: "- [x] 区分功能与线索 #note", text: "区分线索", checked: true, tag: "#note" },
+                  { id: "b0c1", line: 3, md: "- ==即时清晰反馈==", text: "清晰反馈", highlight: true }
+                ]
+              },
+              {
+                id: "b1", line: 4, md: "## 人类误操作本质", text: "失误与错误",
+                children: [
+                  { id: "b1c0", line: 5, md: "- 可逆转撤销边界", text: "安全撤销" },
+                  { id: "b1c1", line: 6, md: "- 防呆前置约束", text: "前置约束" }
+                ]
+              },
+              {
+                id: "b2", line: 7, md: "## 知识内在与外在", text: "知识分布",
+                children: [
+                  { id: "b2c0", line: 8, md: "- 结构外化于画布", text: "结构外化" },
+                  { id: "b2c1", line: 9, md: "- 原文留存备查", text: "原文备查" }
+                ]
+              }
+            ]
+          },
+          en: {
+            root: { id: "root", line: 0, md: "# Design of Everyday Things", text: "Everyday Design" },
+            groupLabel: "Mental Model",
+            summaryLabel: "Zero-friction cues",
+            note: {
+              title: "Affordances & Signifiers",
+              body: "Norman distinguishes between what actions are possible and the visible signifiers that gently communicate where to act.",
+              calloutTitle: "NOTE · EXCERPT",
+              calloutText: "Great interfaces communicate next steps through spatial layout and subtle affordances rather than dense manuals."
+            },
+            branches: [
+              {
+                id: "b0", line: 1, md: "## Signifiers", text: "Signifiers", hasNote: true,
+                children: [
+                  { id: "b0c0", line: 2, md: "- [x] Visible cues #ux", text: "Visible cues", checked: true, tag: "#ux" },
+                  { id: "b0c1", line: 3, md: "- ==Instant feedback==", text: "Feedback", highlight: true }
+                ]
+              },
+              {
+                id: "b1", line: 4, md: "## Error Tolerance", text: "Error Guard",
+                children: [
+                  { id: "b1c0", line: 5, md: "- Reversible actions", text: "Undo stacks" },
+                  { id: "b1c1", line: 6, md: "- Safe constraints", text: "Constraints" }
+                ]
+              },
+              {
+                id: "b2", line: 7, md: "## Knowledge in World", text: "Externalize",
+                children: [
+                  { id: "b2c0", line: 8, md: "- Visual hierarchy", text: "Visual tree" },
+                  { id: "b2c1", line: 9, md: "- Link back to prose", text: "Prose anchor" }
+                ]
+              }
+            ]
+          }
+        },
+        retro: {
+          zh: {
+            root: { id: "root", line: 0, md: "# 装饰层遮挡复盘", text: "重叠根因" },
+            groupLabel: "布局约束",
+            summaryLabel: "架构级收敛",
+            note: {
+              title: "空间预留 + 图层分离",
+              body: "旧设计在布局之后硬画编组边框，导致多标签或同侧相邻分支互相遮挡；重构后由 8 个布局引擎前置预留安全净空。",
+              calloutTitle: "FIX · 四层解法",
+              calloutText: "1) 前置 inset 空间；2) 扩展整棵子树的包围盒；3) 摘要自动避让障碍节点；4) 背景层与前景层分离渲染。"
+            },
+            branches: [
+              {
+                id: "b0", line: 1, md: "## 布局前置预留", text: "预留内距", hasNote: true,
+                children: [
+                  { id: "b0c0", line: 2, md: "- [x] 全引擎支持 Inset #core", text: "全引擎支持", checked: true, tag: "#core" },
+                  { id: "b0c1", line: 3, md: "- ==标题净空防压线==", text: "标题净空", highlight: true }
+                ]
+              },
+              {
+                id: "b1", line: 4, md: "## 图层与交互分离", text: "前后双层",
+                children: [
+                  { id: "b1c0", line: 5, md: "- 边框背板置底", text: "背板置底" },
+                  { id: "b1c1", line: 6, md: "- 摘要与标签置顶", text: "摘要置顶" }
+                ]
+              },
+              {
+                id: "b2", line: 7, md: "## 快捷键闭环", text: "键位直达",
+                children: [
+                  { id: "b2c0", line: 8, md: "- Ctrl+G 切换编组", text: "Ctrl+G 编组" },
+                  { id: "b2c1", line: 9, md: "- Ctrl+] 切换摘要", text: "Ctrl+] 摘要" }
+                ]
+              }
+            ]
+          },
+          en: {
+            root: { id: "root", line: 0, md: "# Overlap Root Cause", text: "Overlap Fix" },
+            groupLabel: "Layout Inset",
+            summaryLabel: "Architectural fix",
+            note: {
+              title: "Reserve space + split layers",
+              body: "Drawing boxes purely after layout let sibling nodes collide with group pills and summary braces. All 8 engines now reserve inset clearance upfront.",
+              calloutTitle: "FIX · 4-LAYER MODEL",
+              calloutText: "1) Pre-layout insets; 2) Subtree-expanded bounds; 3) Obstacle-aware summary placement; 4) Backdrop/overlay SVG layers."
+            },
+            branches: [
+              {
+                id: "b0", line: 1, md: "## Layout Insets", text: "Pre-insets", hasNote: true,
+                children: [
+                  { id: "b0c0", line: 2, md: "- [x] 8 engine insets #core", text: "8 engines", checked: true, tag: "#core" },
+                  { id: "b0c1", line: 3, md: "- ==Label clearance==", text: "Clearance", highlight: true }
+                ]
+              },
+              {
+                id: "b1", line: 4, md: "## Split SVG Layers", text: "Dual Layers",
+                children: [
+                  { id: "b1c0", line: 5, md: "- Backdrop behind edges", text: "Backdrop" },
+                  { id: "b1c1", line: 6, md: "- Summary on top", text: "Overlay" }
+                ]
+              },
+              {
+                id: "b2", line: 7, md: "## Toggle Keys", text: "Shortcuts",
+                children: [
+                  { id: "b2c0", line: 8, md: "- Ctrl+G Boundary", text: "Ctrl+G Group" },
+                  { id: "b2c1", line: 9, md: "- Ctrl+] Summary", text: "Ctrl+] Brace" }
+                ]
+              }
+            ]
+          }
+        }
+      };
+
+      /* ======================================================================
+         4. Application State
+         ====================================================================== */
+      const state = {
+        lang: "zh",
+        theme: "light",
+        heroPlate: 0,
+        galleryPlate: 0,
+        lightboxItems: [],
+        lightboxIndex: 0,
+        studio: {
+          layout: "bilateral",
+          theme: "song-celadon",
+          preset: "strategy",
+          boundary: true,
+          summary: true,
+          noteOpen: false,
+          selectedNodeId: "b0"
+        }
+      };
+
+      /* ======================================================================
+         5. Helpers
+         ====================================================================== */
+      function svgEl(tag, attrs = {}, text) {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          if (v !== undefined && v !== null) el.setAttribute(k, String(v));
+        }
+        if (text !== undefined) el.textContent = text;
+        return el;
+      }
+
+      function measureLabelWidth(text, isRoot, extras = 0) {
+        let units = 0;
+        for (const ch of text) {
+          units += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 13.6 : 7.4;
+        }
+        const pad = isRoot ? 34 : 26;
+        return Math.max(isRoot ? 96 : 78, Math.round(units + pad + extras));
+      }
+
+      function applyTranslations() {
+        const dict = COPY[state.lang];
+        document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+        document.title = dict.pageTitle;
+        const descMeta = document.querySelector('meta[name="description"]');
+        if (descMeta) descMeta.setAttribute("content", dict.pageDesc);
+
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (key === "theme.dark") {
+            el.textContent = state.theme === "dark" ? dict["theme.light"] : dict["theme.dark"];
+            return;
+          }
+          if (dict[key]) el.textContent = dict[key];
+        });
+
+        const langBtn = document.getElementById("lang-toggle");
+        if (langBtn) langBtn.textContent = state.lang === "zh" ? "EN" : "中";
+      }
+
+      /* ======================================================================
+         6. Theme & Language Switching
+         ====================================================================== */
+      function setTheme(nextTheme) {
+        state.theme = nextTheme === "dark" ? "dark" : "light";
+        if (state.theme === "dark") {
+          document.documentElement.setAttribute("data-theme", "dark");
+        } else {
+          document.documentElement.removeAttribute("data-theme");
+        }
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) {
+          metaTheme.setAttribute("content", state.theme === "dark" ? "#121616" : "#f6f3ec");
+        }
+        const toggleBtn = document.getElementById("theme-toggle");
+        const iconEl = document.getElementById("theme-icon");
+        if (toggleBtn) toggleBtn.setAttribute("aria-pressed", String(state.theme === "dark"));
+        if (iconEl) iconEl.textContent = state.theme === "dark" ? "☀" : "◐";
+        applyTranslations();
+        try {
+          localStorage.setItem("mindbraid-promo-theme", state.theme);
+        } catch {
+          /* ignore storage restriction */
+        }
+      }
+
+      /* ======================================================================
+         7. Hero Plate Switcher & Gallery + Lightbox
+         ====================================================================== */
+      function renderHeroPlate(animate = false) {
+        const plate = HERO_PLATES[state.heroPlate];
+        const viewport = document.getElementById("hero-plate-viewport");
+        const img = document.getElementById("hero-plate-img");
+        const num = document.getElementById("hero-plate-num");
+        const cap = document.getElementById("hero-plate-caption");
+        const tabs = document.querySelectorAll("[data-hero-plate]");
+
+        tabs.forEach((btn) => {
+          const active = Number(btn.dataset.heroPlate) === state.heroPlate;
+          btn.setAttribute("aria-selected", String(active));
+        });
+
+        const src = state.lang === "zh" ? plate.srcZh : plate.srcEn;
+        const caption = state.lang === "zh" ? plate.capZh : plate.capEn;
+        const alt = state.lang === "zh" ? plate.altZh : plate.altEn;
+
+        if (animate && viewport) {
+          viewport.classList.add("is-swapping");
+          setTimeout(() => viewport.classList.remove("is-swapping"), 240);
+        }
+        if (viewport) viewport.setAttribute("data-matte", plate.matte);
+        if (img) {
+          img.src = src;
+          img.alt = alt;
+          img.width = plate.w;
+          img.height = plate.h;
+        }
+        if (num) num.textContent = plate.num;
+        if (cap) cap.textContent = caption;
+      }
+
+      function renderGalleryPlate(animate = false) {
+        const plate = GALLERY_PLATES[state.galleryPlate];
+        const stage = document.getElementById("gallery-stage");
+        const panel = document.getElementById("gallery-panel");
+        const img = document.getElementById("gallery-img");
+        const title = document.getElementById("gallery-title");
+        const desc = document.getElementById("gallery-desc");
+        const tabs = document.querySelectorAll("[data-gallery]");
+
+        tabs.forEach((btn) => {
+          const idx = Number(btn.dataset.gallery);
+          const selected = idx === state.galleryPlate;
+          btn.setAttribute("aria-selected", String(selected));
+          btn.tabIndex = selected ? 0 : -1;
+        });
+
+        if (panel) panel.setAttribute("aria-labelledby", `gtab-${state.galleryPlate}`);
+        if (stage) {
+          stage.setAttribute("data-matte", plate.matte);
+          if (animate) {
+            stage.classList.add("is-swapping");
+            setTimeout(() => stage.classList.remove("is-swapping"), 240);
+          }
+        }
+        if (img) {
+          img.src = plate.src;
+          img.alt = state.lang === "zh" ? plate.altZh : plate.altEn;
+          img.width = plate.w;
+          img.height = plate.h;
+        }
+        if (title) title.textContent = state.lang === "zh" ? plate.titleZh : plate.titleEn;
+        if (desc) desc.textContent = state.lang === "zh" ? plate.descZh : plate.descEn;
+      }
+
+      function openLightbox(items, startIndex) {
+        const box = document.getElementById("lightbox");
+        if (!box) return;
+        state.lightboxItems = items;
+        state.lightboxIndex = startIndex;
+        updateLightbox();
+        box.hidden = false;
+        document.body.style.overflow = "hidden";
+        document.getElementById("lightbox-close")?.focus();
+      }
+
+      function updateLightbox() {
+        const items = state.lightboxItems;
+        if (!items.length) return;
+        const idx = (state.lightboxIndex + items.length) % items.length;
+        state.lightboxIndex = idx;
+        const item = items[idx];
+        const img = document.getElementById("lightbox-img");
+        const cap = document.getElementById("lightbox-caption");
+        const counter = document.getElementById("lightbox-counter");
+        if (img) {
+          img.src = item.src;
+          img.alt = item.alt;
+        }
+        if (cap) cap.textContent = item.caption;
+        if (counter) {
+          counter.textContent = `${String(idx + 1).padStart(2, "0")} / ${String(items.length).padStart(2, "0")}`;
+        }
+      }
+
+      function closeLightbox() {
+        const box = document.getElementById("lightbox");
+        if (!box || box.hidden) return;
+        box.hidden = true;
+        document.body.style.overflow = "";
+      }
+
+      /* ======================================================================
+         8. Live Interactive SVG MindBraid Studio Engine
+         ====================================================================== */
+      function computeStudioGeometry(layout, dataset) {
+        const nodes = new Map();
+        const edges = [];
+
+        const rootExtras = 0;
+        const rootW = measureLabelWidth(dataset.root.text, true, rootExtras);
+        const rootH = 38;
+
+        const branchObjs = dataset.branches.map((b, bi) => {
+          const bw = measureLabelWidth(b.text, false, b.hasNote ? 20 : 0);
+          const children = b.children.map((c) => {
+            const extras = (c.checked ? 18 : 0) + (c.tag ? 18 : 0);
+            return {
+              ...c,
+              w: measureLabelWidth(c.text, false, extras),
+              h: 28,
+              branchIndex: bi
+            };
+          });
+          return { ...b, w: bw, h: 32, branchIndex: bi, children };
+        });
+
+        if (layout === "bilateral") {
+          const rx = 338;
+          const ry = 248;
+          nodes.set("root", { ...dataset.root, x: rx, y: ry, w: rootW, h: rootH, level: 0, side: 0 });
+
+          // Branch 0 & 2 on right, Branch 1 on left (keeps Group/Summary on right uncluttered)
+          const rightBranches = [branchObjs[0], branchObjs[2]];
+          const leftBranch = branchObjs[1];
+
+          const rightYs = [152, 344];
+          rightBranches.forEach((b, idx) => {
+            const bx = rx + rootW / 2 + 44 + b.w / 2;
+            const by = rightYs[idx];
+            nodes.set(b.id, { ...b, x: bx, y: by, level: 1, side: 1 });
+            edges.push({ from: "root", to: b.id, branchIndex: b.branchIndex, kind: "bezier", side: 1 });
+
+            b.children.forEach((c, ci) => {
+              const offset = ci === 0 ? -26 : 26;
+              const cx = bx + b.w / 2 + 38 + c.w / 2;
+              const cy = by + offset;
+              nodes.set(c.id, { ...c, x: cx, y: cy, level: 2, side: 1 });
+              edges.push({ from: b.id, to: c.id, branchIndex: b.branchIndex, kind: "bezier", side: 1 });
+            });
+          });
+
+          const lbx = rx - rootW / 2 - 44 - leftBranch.w / 2;
+          const lby = ry;
+          nodes.set(leftBranch.id, { ...leftBranch, x: lbx, y: lby, level: 1, side: -1 });
+          edges.push({ from: "root", to: leftBranch.id, branchIndex: leftBranch.branchIndex, kind: "bezier", side: -1 });
+
+          leftBranch.children.forEach((c, ci) => {
+            const offset = ci === 0 ? -32 : 32;
+            const cx = lbx - leftBranch.w / 2 - 36 - c.w / 2;
+            const cy = lby + offset;
+            nodes.set(c.id, { ...c, x: cx, y: cy, level: 2, side: -1 });
+            edges.push({ from: leftBranch.id, to: c.id, branchIndex: leftBranch.branchIndex, kind: "bezier", side: -1 });
+          });
+        } else if (layout === "tree") {
+          const rx = 56 + rootW / 2;
+          const ry = 252;
+          nodes.set("root", { ...dataset.root, x: rx, y: ry, w: rootW, h: rootH, level: 0, side: 1 });
+
+          const branchYs = [126, 254, 378];
+          branchObjs.forEach((b, bi) => {
+            const bx = rx + rootW / 2 + 54 + b.w / 2;
+            const by = branchYs[bi];
+            nodes.set(b.id, { ...b, x: bx, y: by, level: 1, side: 1 });
+            edges.push({ from: "root", to: b.id, branchIndex: bi, kind: "bezier", side: 1 });
+
+            b.children.forEach((c, ci) => {
+              const cx = bx + b.w / 2 + 44 + c.w / 2;
+              const cy = by + (ci === 0 ? -24 : 24);
+              nodes.set(c.id, { ...c, x: cx, y: cy, level: 2, side: 1 });
+              edges.push({ from: b.id, to: c.id, branchIndex: bi, kind: "bezier", side: 1 });
+            });
+          });
+        } else if (layout === "org") {
+          const rx = 410;
+          const ry = 76;
+          nodes.set("root", { ...dataset.root, x: rx, y: ry, w: rootW, h: rootH, level: 0, side: 0 });
+
+          const branchXs = [150, 410, 670];
+          const by = 188;
+          branchObjs.forEach((b, bi) => {
+            const bx = branchXs[bi];
+            nodes.set(b.id, { ...b, x: bx, y: by, level: 1, side: 0 });
+            edges.push({ from: "root", to: b.id, branchIndex: bi, kind: "elbow" });
+
+            b.children.forEach((c, ci) => {
+              const cx = bx + (ci === 0 ? -56 : 56);
+              const cy = 296 + (ci === 1 ? 62 : 0);
+              nodes.set(c.id, { ...c, x: cx, y: cy, level: 2, side: 0 });
+              edges.push({ from: b.id, to: c.id, branchIndex: bi, kind: "elbow" });
+            });
+          });
+        } else if (layout === "timeline") {
+          const rx = 38 + rootW / 2;
+          const spineY = 256;
+          nodes.set("root", { ...dataset.root, x: rx, y: spineY, w: rootW, h: rootH, level: 0, side: 1 });
+
+          const milestoneXs = [225, 445, 650];
+          const spineDots = [];
+          branchObjs.forEach((b, bi) => {
+            const mx = milestoneXs[bi];
+            const dir = bi === 1 ? 1 : -1;
+            const by = spineY + dir * 64;
+            spineDots.push({ x: mx, y: spineY, branchIndex: bi });
+
+            nodes.set(b.id, { ...b, x: mx, y: by, level: 1, side: 0 });
+            edges.push({ fromPt: { x: mx, y: spineY }, to: b.id, branchIndex: bi, kind: "line" });
+
+            b.children.forEach((c, ci) => {
+              const cx = mx + (ci === 0 ? -24 : 24);
+              const cy = by + dir * (ci === 0 ? 58 : 102);
+              nodes.set(c.id, { ...c, x: cx, y: cy, level: 2, side: 0 });
+              edges.push({ from: b.id, to: c.id, branchIndex: bi, kind: "elbow-v" });
+            });
+          });
+          return { nodes, edges, spine: { x1: rx + rootW / 2, x2: 752, y: spineY, dots: spineDots }, layout };
+        } else if (layout === "fishbone") {
+          const rx = 746 - rootW / 2;
+          const spineY = 254;
+          nodes.set("root", { ...dataset.root, x: rx, y: spineY, w: rootW, h: rootH, level: 0, side: -1 });
+
+          const ribAttachXs = [355, 505, 635];
+          const ribConfigs = [
+            { dir: -1, headX: 245, headY: 74 },
+            { dir: 1, headX: 405, headY: 404 },
+            { dir: -1, headX: 545, headY: 96 }
+          ];
+          const ribs = [];
+          branchObjs.forEach((b, bi) => {
+            const cfg = ribConfigs[bi];
+            const ax = ribAttachXs[bi];
+            nodes.set(b.id, { ...b, x: cfg.headX, y: cfg.headY, level: 1, side: 0 });
+            ribs.push({ x1: ax, y1: spineY, x2: cfg.headX, y2: cfg.headY + (cfg.dir < 0 ? 16 : -16), branchIndex: bi });
+
+            b.children.forEach((c, ci) => {
+              const t = ci === 0 ? 0.28 : 0.58;
+              const px = ax + (cfg.headX - ax) * t;
+              const py = spineY + (cfg.headY - spineY) * t;
+              const cx = px - 18 - c.w / 2;
+              nodes.set(c.id, { ...c, x: cx, y: py, level: 2, side: -1 });
+              edges.push({ fromPt: { x: px, y: py }, to: c.id, branchIndex: bi, kind: "fish-sub" });
+            });
+          });
+          return { nodes, edges, fishSpine: { x1: 145, x2: rx - rootW / 2, y: spineY, ribs }, layout };
+        }
+
+        return { nodes, edges, layout };
+      }
+
+      function computeBounds(nodeList) {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const n of nodeList) {
+          minX = Math.min(minX, n.x - n.w / 2);
+          minY = Math.min(minY, n.y - n.h / 2);
+          maxX = Math.max(maxX, n.x + n.w / 2);
+          maxY = Math.max(maxY, n.y + n.h / 2);
+        }
+        return { minX, minY, maxX, maxY };
+      }
+
+      function buildEdgePath(edge, nodes) {
+        if (edge.kind === "line") {
+          const to = nodes.get(edge.to);
+          return `M ${edge.fromPt.x} ${edge.fromPt.y} L ${to.x} ${to.y}`;
+        }
+        if (edge.kind === "fish-sub") {
+          const to = nodes.get(edge.to);
+          return `M ${edge.fromPt.x} ${edge.fromPt.y} L ${to.x + to.w / 2} ${to.y}`;
+        }
+        const from = nodes.get(edge.from);
+        const to = nodes.get(edge.to);
+        if (edge.kind === "elbow") {
+          const x1 = from.x;
+          const y1 = from.y + from.h / 2;
+          const x2 = to.x;
+          const y2 = to.y - to.h / 2;
+          const midY = (y1 + y2) / 2;
+          return `M ${x1} ${y1} V ${midY} H ${x2} V ${y2}`;
+        }
+        if (edge.kind === "elbow-v") {
+          const dir = to.y > from.y ? 1 : -1;
+          const x1 = from.x;
+          const y1 = from.y + dir * (from.h / 2);
+          const x2 = to.x;
+          const y2 = to.y - dir * (to.h / 2);
+          const midY = y1 + (y2 - y1) * 0.45;
+          return `M ${x1} ${y1} V ${midY} H ${x2} V ${y2}`;
+        }
+        // Smooth horizontal Bezier
+        const side = edge.side ?? (to.x >= from.x ? 1 : -1);
+        const x1 = from.x + side * (from.w / 2);
+        const y1 = from.y;
+        const x2 = to.x - side * (to.w / 2);
+        const y2 = to.y;
+        const dx = (x2 - x1) * 0.52;
+        return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+      }
+
+      function renderMarkdownPane(dataset) {
+        const container = document.getElementById("studio-md-lines");
+        if (!container) return;
+        container.textContent = "";
+
+        const items = [
+          { id: dataset.root.id, line: 0, text: dataset.root.md },
+          ...dataset.branches.flatMap((b) => [
+            { id: b.id, line: b.line, text: b.md, hasNote: b.hasNote },
+            ...b.children.map((c) => ({ id: c.id, line: c.line, text: c.md }))
+          ])
+        ];
+
+        items.forEach((item, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mb-md-line";
+          if (state.studio.selectedNodeId === item.id) btn.classList.add("is-active");
+          btn.dataset.nodeId = item.id;
+
+          const ln = document.createElement("span");
+          ln.className = "mb-md-ln";
+          ln.textContent = String(idx + 1).padStart(2, "0");
+
+          const src = document.createElement("span");
+          src.className = "mb-md-src";
+
+          const raw = item.text;
+          if (raw.startsWith("#")) {
+            const sp = document.createElement("span");
+            sp.className = "mb-tok-h";
+            sp.textContent = raw;
+            src.appendChild(sp);
+          } else {
+            // Render list marker + ==highlight== + #tag cleanly without innerHTML
+            const parts = raw.split(/(==[^=]+==|#[a-zA-Z0-9_-]+)/g);
+            parts.forEach((part) => {
+              if (!part) return;
+              if (part.startsWith("==") && part.endsWith("==")) {
+                const hl = document.createElement("span");
+                hl.className = "mb-tok-mark";
+                hl.textContent = part;
+                src.appendChild(hl);
+              } else if (part.startsWith("#")) {
+                const tg = document.createElement("span");
+                tg.className = "mb-tok-tag";
+                tg.textContent = part;
+                src.appendChild(tg);
+              } else if (part.startsWith("- [x] ") || part.startsWith("- ")) {
+                const markerLen = part.startsWith("- [x] ") ? 6 : 2;
+                const mk = document.createElement("span");
+                mk.className = "mb-tok-list";
+                mk.textContent = part.slice(0, markerLen);
+                src.appendChild(mk);
+                src.appendChild(document.createTextNode(part.slice(markerLen)));
+              } else {
+                src.appendChild(document.createTextNode(part));
+              }
+            });
+          }
+
+          if (item.hasNote) {
+            const nt = document.createElement("span");
+            nt.className = "mb-tok-note";
+            nt.textContent = "  [note]";
+            src.appendChild(nt);
+          }
+
+          btn.append(ln, src);
+          btn.addEventListener("click", () => {
+            state.studio.selectedNodeId = item.id;
+            if (item.hasNote) state.studio.noteOpen = true;
+            renderStudio();
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function renderStudio() {
+        const langKey = state.lang;
+        const dataset = STUDIO_PRESETS[state.studio.preset][langKey];
+        const theme = STUDIO_THEMES[state.studio.theme];
+        const canvasPane = document.getElementById("studio-canvas-pane");
+        const svg = document.getElementById("studio-svg");
+        if (!svg) return;
+
+        // Update canvas pane appearance
+        if (canvasPane) {
+          canvasPane.style.backgroundColor = theme.canvas;
+          canvasPane.setAttribute("data-canvas-mode", theme.mode);
+        }
+
+        // Update toolbar button active states
+        document.querySelectorAll("[data-studio-layout]").forEach((btn) => {
+          const active = btn.dataset.studioLayout === state.studio.layout;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+        document.querySelectorAll("[data-studio-theme]").forEach((btn) => {
+          const active = btn.dataset.studioTheme === state.studio.theme;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+        document.querySelectorAll("[data-preset]").forEach((btn) => {
+          btn.setAttribute("aria-selected", String(btn.dataset.preset === state.studio.preset));
+        });
+
+        const boundaryBtn = document.getElementById("toggle-boundary");
+        const summaryBtn = document.getElementById("toggle-summary");
+        const noteBtn = document.getElementById("toggle-note");
+        if (boundaryBtn) {
+          boundaryBtn.classList.toggle("is-active", state.studio.boundary);
+          boundaryBtn.setAttribute("aria-pressed", String(state.studio.boundary));
+        }
+        if (summaryBtn) {
+          summaryBtn.classList.toggle("is-active", state.studio.summary);
+          summaryBtn.setAttribute("aria-pressed", String(state.studio.summary));
+        }
+        if (noteBtn) {
+          noteBtn.classList.toggle("is-active", state.studio.noteOpen);
+          noteBtn.setAttribute("aria-pressed", String(state.studio.noteOpen));
+        }
+
+        // Render Markdown source list
+        renderMarkdownPane(dataset);
+
+        // Compute SVG scene geometry
+        const scene = computeStudioGeometry(state.studio.layout, dataset);
+        svg.textContent = "";
+
+        // Defs: dot grid pattern for Pencil Sketch + soft shadow
+        const defs = svgEl("defs");
+        if (theme.dots) {
+          const pat = svgEl("pattern", { id: "pencil-dots", width: 20, height: 20, patternUnits: "userSpaceOnUse" });
+          pat.appendChild(svgEl("circle", { cx: 2, cy: 2, r: 0.9, fill: theme.border, opacity: 0.28 }));
+          defs.appendChild(pat);
+        }
+        svg.appendChild(defs);
+
+        if (theme.dots) {
+          svg.appendChild(svgEl("rect", { x: 0, y: 0, width: 820, height: 500, fill: "url(#pencil-dots)" }));
+        }
+
+        const backdropLayer = svgEl("g", { class: "mb-svg-backdrop" });
+        const edgeLayer = svgEl("g", { class: "mb-svg-edges" });
+        const nodeLayer = svgEl("g", { class: "mb-svg-nodes" });
+        const overlayLayer = svgEl("g", { class: "mb-svg-overlay" });
+
+        // Compute Group (b0 + its children) bounds for non-overlapping Boundary & Summary
+        const b0 = scene.nodes.get("b0");
+        const b0Children = [
+          scene.nodes.get("b0c0"),
+          scene.nodes.get("b0c1")
+        ].filter(Boolean);
+        const groupTarget = state.studio.layout === "org" ? [b0, ...b0Children] : b0Children;
+        const gBounds = computeBounds(groupTarget);
+        const padX = state.studio.layout === "fishbone" ? 14 : 18;
+        const padTop = 26;
+        const padBot = 14;
+        const bx = gBounds.minX - padX;
+        const by = gBounds.minY - padTop;
+        const bw = gBounds.maxX - gBounds.minX + padX * 2;
+        const bh = gBounds.maxY - gBounds.minY + padTop + padBot;
+        const b0Color = theme.branches[0];
+
+        // Boundary backdrop (drawn behind edges & nodes)
+        if (state.studio.boundary && b0Children.length) {
+          backdropLayer.appendChild(svgEl("rect", {
+            x: bx,
+            y: by,
+            width: bw,
+            height: bh,
+            rx: 12,
+            fill: b0Color,
+            "fill-opacity": theme.mode === "dark" ? 0.14 : 0.08,
+            stroke: b0Color,
+            "stroke-width": 1.4,
+            "stroke-dasharray": "5 4"
+          }));
+
+          // Boundary pill on top-left edge
+          const labelW = measureLabelWidth(dataset.groupLabel, false, 0) - 10;
+          overlayLayer.appendChild(svgEl("rect", {
+            x: bx + 12,
+            y: by - 10,
+            width: labelW,
+            height: 20,
+            rx: 10,
+            fill: b0Color
+          }));
+          overlayLayer.appendChild(svgEl("text", {
+            x: bx + 12 + labelW / 2,
+            y: by + 3.5,
+            "text-anchor": "middle",
+            "font-size": 10.5,
+            "font-weight": 600,
+            fill: theme.mode === "dark" ? "#0E1014" : "#FFFFFF",
+            "font-family": theme.fontFamily
+          }, dataset.groupLabel));
+        }
+
+        // Timeline horizontal spine or Fishbone horizontal backbone + angled ribs
+        if (scene.spine) {
+          edgeLayer.appendChild(svgEl("line", {
+            x1: scene.spine.x1,
+            y1: scene.spine.y,
+            x2: scene.spine.x2,
+            y2: scene.spine.y,
+            stroke: theme.muted,
+            "stroke-width": 2,
+            "stroke-linecap": "round"
+          }));
+          edgeLayer.appendChild(svgEl("path", {
+            d: `M ${scene.spine.x2 - 8} ${scene.spine.y - 5} L ${scene.spine.x2 + 2} ${scene.spine.y} L ${scene.spine.x2 - 8} ${scene.spine.y + 5}`,
+            fill: "none",
+            stroke: theme.muted,
+            "stroke-width": 2,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round"
+          }));
+          scene.spine.dots.forEach((d) => {
+            edgeLayer.appendChild(svgEl("circle", {
+              cx: d.x,
+              cy: d.y,
+              r: 5,
+              fill: theme.branches[d.branchIndex],
+              stroke: theme.canvas,
+              "stroke-width": 2
+            }));
+          });
+        }
+
+        if (scene.fishSpine) {
+          edgeLayer.appendChild(svgEl("line", {
+            x1: scene.fishSpine.x1,
+            y1: scene.fishSpine.y,
+            x2: scene.fishSpine.x2,
+            y2: scene.fishSpine.y,
+            stroke: theme.muted,
+            "stroke-width": 2.2,
+            "stroke-linecap": "round"
+          }));
+          // Tail fin accent
+          edgeLayer.appendChild(svgEl("path", {
+            d: `M ${scene.fishSpine.x1} ${scene.fishSpine.y} L ${scene.fishSpine.x1 - 24} ${scene.fishSpine.y - 22} L ${scene.fishSpine.x1 - 14} ${scene.fishSpine.y} L ${scene.fishSpine.x1 - 24} ${scene.fishSpine.y + 22} Z`,
+            fill: theme.branches[0],
+            "fill-opacity": 0.25,
+            stroke: theme.muted,
+            "stroke-width": 1.3
+          }));
+          scene.fishSpine.ribs.forEach((r) => {
+            edgeLayer.appendChild(svgEl("line", {
+              x1: r.x1,
+              y1: r.y1,
+              x2: r.x2,
+              y2: r.y2,
+              stroke: theme.branches[r.branchIndex],
+              "stroke-width": 2,
+              "stroke-linecap": "round"
+            }));
+          });
+        }
+
+        // Standard Edges
+        scene.edges.forEach((edge) => {
+          const color = theme.branches[edge.branchIndex ?? 0];
+          const path = buildEdgePath(edge, scene.nodes);
+          edgeLayer.appendChild(svgEl("path", {
+            d: path,
+            fill: "none",
+            stroke: color,
+            "stroke-width": edge.from === "root" ? 2.1 : 1.5,
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            "stroke-opacity": theme.mode === "dark" ? 0.9 : 0.85
+          }));
+        });
+
+        // Summary Brace (placed outside boundary or children cleanly without colliding with neighbors)
+        if (state.studio.summary && b0Children.length) {
+          const sColor = theme.branches[1];
+          const sumW = measureLabelWidth(dataset.summaryLabel, false, 0) - 6;
+
+          if (state.studio.layout === "org") {
+            // Place horizontal summary bracket underneath Org target group
+            const sy = (state.studio.boundary ? by + bh : gBounds.maxY) + 12;
+            const sx1 = gBounds.minX + 6;
+            const sx2 = gBounds.maxX - 6;
+            const midX = (sx1 + sx2) / 2;
+            overlayLayer.appendChild(svgEl("path", {
+              d: `M ${sx1} ${sy - 5} L ${sx1} ${sy + 4} H ${sx2} L ${sx2} ${sy - 5} M ${midX} ${sy + 4} V ${sy + 12}`,
+              fill: "none",
+              stroke: sColor,
+              "stroke-width": 2,
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }));
+            overlayLayer.appendChild(svgEl("rect", {
+              x: midX - sumW / 2,
+              y: sy + 12,
+              width: sumW,
+              height: 22,
+              rx: 6,
+              fill: theme.surface,
+              stroke: sColor,
+              "stroke-width": 1.3
+            }));
+            overlayLayer.appendChild(svgEl("text", {
+              x: midX,
+              y: sy + 26.5,
+              "text-anchor": "middle",
+              "font-size": 11,
+              "font-weight": 600,
+              fill: sColor,
+              "font-family": theme.fontFamily
+            }, dataset.summaryLabel));
+          } else {
+            // Place bracket on right (Bilateral/Tree/Timeline) or left (Fishbone) cleanly outside boundary
+            const isLeft = state.studio.layout === "fishbone";
+            const edgeX = isLeft
+              ? (state.studio.boundary ? bx : gBounds.minX) - 10
+              : (state.studio.boundary ? bx + bw : gBounds.maxX) + 10;
+            const sy1 = gBounds.minY - 2;
+            const sy2 = gBounds.maxY + 2;
+            const midY = (sy1 + sy2) / 2;
+            const tipX = isLeft ? edgeX - 10 : edgeX + 10;
+            const stemX = isLeft ? tipX - 8 : tipX + 8;
+
+            overlayLayer.appendChild(svgEl("path", {
+              d: `M ${edgeX} ${sy1} L ${tipX} ${sy1} V ${sy2} L ${edgeX} ${sy2} M ${tipX} ${midY} H ${stemX}`,
+              fill: "none",
+              stroke: sColor,
+              "stroke-width": 2,
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }));
+            const pillX = isLeft ? stemX - sumW : stemX;
+            overlayLayer.appendChild(svgEl("rect", {
+              x: pillX,
+              y: midY - 11,
+              width: sumW,
+              height: 22,
+              rx: 6,
+              fill: theme.surface,
+              stroke: sColor,
+              "stroke-width": 1.3
+            }));
+            overlayLayer.appendChild(svgEl("text", {
+              x: pillX + sumW / 2,
+              y: midY + 3.5,
+              "text-anchor": "middle",
+              "font-size": 11,
+              "font-weight": 600,
+              fill: sColor,
+              "font-family": theme.fontFamily
+            }, dataset.summaryLabel));
+          }
+        }
+
+        // Draw Nodes
+        for (const node of scene.nodes.values()) {
+          const isRoot = node.id === "root";
+          const isSelected = state.studio.selectedNodeId === node.id;
+          const bColor = theme.branches[node.branchIndex ?? 0];
+          const nx = node.x - node.w / 2;
+          const ny = node.y - node.h / 2;
+
+          const g = svgEl("g", {
+            class: `mb-svg-node${isSelected ? " is-selected" : ""}`,
+            "data-node-id": node.id,
+            tabindex: 0,
+            role: "button",
+            "aria-label": node.text
+          });
+
+          // Selection Halo Ring
+          g.appendChild(svgEl("rect", {
+            class: "mb-node-ring",
+            x: nx - 4,
+            y: ny - 4,
+            width: node.w + 8,
+            height: node.h + 8,
+            rx: isRoot ? 12 : 9,
+            fill: "none",
+            stroke: isRoot ? theme.rootFill : bColor,
+            "stroke-width": 2,
+            "stroke-opacity": 0.65
+          }));
+
+          // Node Shape styled authentically by theme.nodeVariant
+          if (isRoot) {
+            g.appendChild(svgEl("rect", {
+              class: "mb-node-shape",
+              x: nx,
+              y: ny,
+              width: node.w,
+              height: node.h,
+              rx: theme.nodeVariant === "pill" ? 12 : 8,
+              fill: theme.rootFill,
+              stroke: theme.rootStroke,
+              "stroke-width": 1.8
+            }));
+          } else if (theme.nodeVariant === "editorial" && node.level === 1) {
+            g.appendChild(svgEl("rect", {
+              class: "mb-node-shape",
+              x: nx,
+              y: ny,
+              width: node.w,
+              height: node.h,
+              rx: 5,
+              fill: theme.surface,
+              "fill-opacity": 0.94,
+              stroke: theme.border,
+              "stroke-width": 1
+            }));
+            g.appendChild(svgEl("line", {
+              x1: nx + 4,
+              y1: ny + node.h,
+              x2: nx + node.w - 4,
+              y2: ny + node.h,
+              stroke: bColor,
+              "stroke-width": 2.4,
+              "stroke-linecap": "round"
+            }));
+          } else if (theme.nodeVariant === "pill" && node.level === 1) {
+            g.appendChild(svgEl("rect", {
+              class: "mb-node-shape",
+              x: nx,
+              y: ny,
+              width: node.w,
+              height: node.h,
+              rx: 10,
+              fill: bColor,
+              stroke: bColor,
+              "stroke-width": 1.2
+            }));
+          } else {
+            g.appendChild(svgEl("rect", {
+              class: "mb-node-shape",
+              x: nx,
+              y: ny,
+              width: node.w,
+              height: node.h,
+              rx: theme.nodeVariant === "sketch" ? 9 : 7,
+              fill: theme.surface,
+              stroke: theme.nodeVariant === "wire" ? theme.border : bColor,
+              "stroke-width": theme.sketch ? 1.7 : 1.3
+            }));
+          }
+
+          // Optional Checkbox / Highlight / Text inside Node
+          const filledL1 = theme.nodeVariant === "pill" && node.level === 1;
+          const textColor = isRoot ? theme.rootInk : filledL1 ? "#FFFFFF" : theme.ink;
+          let textCenterX = node.x;
+
+          if (node.checked) {
+            const cbx = nx + 10;
+            const cby = node.y - 6;
+            g.appendChild(svgEl("rect", {
+              x: cbx,
+              y: cby,
+              width: 12,
+              height: 12,
+              rx: 3,
+              fill: bColor
+            }));
+            g.appendChild(svgEl("path", {
+              d: `M ${cbx + 2.8} ${cby + 6} L ${cbx + 5.2} ${cby + 8.6} L ${cbx + 9.2} ${cby + 3.5}`,
+              fill: "none",
+              stroke: theme.mode === "dark" ? "#0E1014" : "#FFFFFF",
+              "stroke-width": 1.5,
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round"
+            }));
+            textCenterX += 7;
+          }
+
+          if (node.highlight) {
+            g.appendChild(svgEl("rect", {
+              x: nx + 8,
+              y: ny + 5,
+              width: node.w - 16,
+              height: node.h - 10,
+              rx: 4,
+              fill: theme.mode === "dark" ? "#E8B15E" : "#F3DB8F",
+              "fill-opacity": theme.mode === "dark" ? 0.25 : 0.55
+            }));
+          }
+
+          if (node.hasNote) {
+            textCenterX -= 8;
+            const badgeX = nx + node.w - 18;
+            const badgeY = node.y - 6;
+            g.appendChild(svgEl("rect", {
+              x: badgeX,
+              y: badgeY,
+              width: 12,
+              height: 12,
+              rx: 2.5,
+              fill: filledL1 ? "rgba(255,255,255,0.22)" : theme.canvas,
+              stroke: filledL1 ? "#fff" : bColor,
+              "stroke-width": 1
+            }));
+            g.appendChild(svgEl("line", { x1: badgeX + 3, y1: badgeY + 4.2, x2: badgeX + 9, y2: badgeY + 4.2, stroke: filledL1 ? "#fff" : bColor, "stroke-width": 1 }));
+            g.appendChild(svgEl("line", { x1: badgeX + 3, y1: badgeY + 7.6, x2: badgeX + 7.5, y2: badgeY + 7.6, stroke: filledL1 ? "#fff" : bColor, "stroke-width": 1 }));
+          }
+
+          g.appendChild(svgEl("text", {
+            x: textCenterX,
+            y: node.y + (isRoot ? 5 : 4.2),
+            "text-anchor": "middle",
+            "font-size": isRoot ? 14 : node.level === 1 ? 12.5 : 11.8,
+            "font-weight": isRoot || node.level === 1 ? 600 : 500,
+            fill: textColor,
+            "font-family": theme.fontFamily
+          }, node.text));
+
+          const onSelect = () => {
+            state.studio.selectedNodeId = node.id;
+            if (node.hasNote) state.studio.noteOpen = !state.studio.noteOpen;
+            renderStudio();
+          };
+          g.addEventListener("click", onSelect);
+          g.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onSelect();
+            }
+          });
+          nodeLayer.appendChild(g);
+        }
+
+        const contentGroup = svgEl("g");
+        contentGroup.append(backdropLayer, edgeLayer, nodeLayer, overlayLayer);
+        svg.appendChild(contentGroup);
+
+        try {
+          const bbox = contentGroup.getBBox();
+          if (bbox.width > 0 && bbox.height > 0) {
+            const availW = 820 - 56;
+            const availH = 500 - 48;
+            const scale = Math.min(1, availW / bbox.width, availH / bbox.height);
+            const tx = 410 - (bbox.x + bbox.width / 2) * scale;
+            const ty = 250 - (bbox.y + bbox.height / 2) * scale;
+            contentGroup.setAttribute(
+              "transform",
+              `translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) scale(${scale.toFixed(4)})`
+            );
+          }
+        } catch {
+          /* ignore getBBox errors when hidden */
+        }
+
+        // Update Topic Note Popover
+        const pop = document.getElementById("studio-note-popover");
+        if (pop) {
+          pop.hidden = !state.studio.noteOpen;
+          document.getElementById("note-pop-title").textContent = dataset.note.title;
+          document.getElementById("note-pop-body").textContent = dataset.note.body;
+          document.getElementById("note-pop-callout-label").textContent = dataset.note.calloutTitle;
+          document.getElementById("note-pop-callout-text").textContent = dataset.note.calloutText;
+        }
+
+        // Update Canvas Breadcrumb & Meta
+        const dict = COPY[langKey];
+        const layoutName = dict[`layout.${state.studio.layout}`] || state.studio.layout;
+        const themeName = langKey === "zh" ? theme.nameZh : theme.nameEn;
+        const selectedNode = scene.nodes.get(state.studio.selectedNodeId) || scene.nodes.get("root");
+        const bcEl = document.getElementById("canvas-breadcrumb");
+        const metaEl = document.getElementById("canvas-meta-right");
+        if (bcEl) bcEl.textContent = `${dataset.root.text} / ${selectedNode.text} · ${layoutName}`;
+        if (metaEl) metaEl.textContent = `${themeName} · Zero Hidden Metadata`;
+      }
+
+      /* ======================================================================
+         9. Event Wiring & Scroll Choreography
+         ====================================================================== */
+      function initEvents() {
+        // Restore theme if user toggled previously
+        try {
+          const saved = localStorage.getItem("mindbraid-promo-theme");
+          if (saved === "dark" || saved === "light") state.theme = saved;
+        } catch {
+          /* ignore */
+        }
+        setTheme(state.theme);
+
+        // Language toggle
+        document.getElementById("lang-toggle")?.addEventListener("click", () => {
+          state.lang = state.lang === "zh" ? "en" : "zh";
+          applyTranslations();
+          renderHeroPlate(true);
+          renderGalleryPlate(true);
+          renderStudio();
+        });
+
+        // Theme toggle
+        document.getElementById("theme-toggle")?.addEventListener("click", () => {
+          setTheme(state.theme === "dark" ? "light" : "dark");
+        });
+
+        // Hero Plate Tabs
+        document.querySelectorAll("[data-hero-plate]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.heroPlate = Number(btn.dataset.heroPlate);
+            renderHeroPlate(true);
+          });
+        });
+
+        const openHeroLightbox = () => {
+          const items = HERO_PLATES.map((p) => ({
+            src: state.lang === "zh" ? p.srcZh : p.srcEn,
+            caption: state.lang === "zh" ? p.capZh : p.capEn,
+            alt: state.lang === "zh" ? p.altZh : p.altEn
+          }));
+          openLightbox(items, state.heroPlate);
+        };
+        document.getElementById("hero-zoom-btn")?.addEventListener("click", openHeroLightbox);
+        document.getElementById("hero-plate-viewport")?.addEventListener("click", openHeroLightbox);
+        document.getElementById("hero-plate-viewport")?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openHeroLightbox();
+          }
+        });
+
+        // Studio Controls
+        document.querySelectorAll("[data-studio-layout]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.studio.layout = btn.dataset.studioLayout;
+            renderStudio();
+          });
+        });
+        document.querySelectorAll("[data-studio-theme]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.studio.theme = btn.dataset.studioTheme;
+            renderStudio();
+          });
+        });
+        document.querySelectorAll("[data-preset]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.studio.preset = btn.dataset.preset;
+            state.studio.selectedNodeId = "b0";
+            renderStudio();
+          });
+        });
+        document.getElementById("toggle-boundary")?.addEventListener("click", () => {
+          state.studio.boundary = !state.studio.boundary;
+          renderStudio();
+        });
+        document.getElementById("toggle-summary")?.addEventListener("click", () => {
+          state.studio.summary = !state.studio.summary;
+          renderStudio();
+        });
+        document.getElementById("toggle-note")?.addEventListener("click", () => {
+          state.studio.noteOpen = !state.studio.noteOpen;
+          renderStudio();
+        });
+        document.getElementById("note-pop-close")?.addEventListener("click", () => {
+          state.studio.noteOpen = false;
+          renderStudio();
+        });
+
+        // Specimen Cards jumping directly to Studio layout
+        document.querySelectorAll("[data-jump-layout]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.studio.layout = btn.dataset.jumpLayout;
+            renderStudio();
+            document.getElementById("studio")?.scrollIntoView({ behavior: "smooth" });
+          });
+        });
+
+        // Gallery Tabs + Keyboard Arrow Support
+        const gTabs = [...document.querySelectorAll("[data-gallery]")];
+        gTabs.forEach((tab, idx) => {
+          tab.addEventListener("click", () => {
+            state.galleryPlate = idx;
+            renderGalleryPlate(true);
+          });
+          tab.addEventListener("keydown", (e) => {
+            let next;
+            if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (idx + 1) % gTabs.length;
+            if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (idx + gTabs.length - 1) % gTabs.length;
+            if (e.key === "Home") next = 0;
+            if (e.key === "End") next = gTabs.length - 1;
+            if (next === undefined) return;
+            e.preventDefault();
+            state.galleryPlate = next;
+            gTabs[next].focus();
+            renderGalleryPlate(true);
+          });
+        });
+
+        const openGalleryLightbox = () => {
+          const items = GALLERY_PLATES.map((p) => ({
+            src: p.src,
+            caption: state.lang === "zh" ? p.titleZh : p.titleEn,
+            alt: state.lang === "zh" ? p.altZh : p.altEn
+          }));
+          openLightbox(items, state.galleryPlate);
+        };
+        document.getElementById("gallery-zoom-btn")?.addEventListener("click", openGalleryLightbox);
+        document.getElementById("gallery-stage")?.addEventListener("click", openGalleryLightbox);
+        document.getElementById("gallery-stage")?.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openGalleryLightbox();
+          }
+        });
+
+        // Lightbox Controls
+        document.getElementById("lightbox-prev")?.addEventListener("click", () => {
+          state.lightboxIndex -= 1;
+          updateLightbox();
+        });
+        document.getElementById("lightbox-next")?.addEventListener("click", () => {
+          state.lightboxIndex += 1;
+          updateLightbox();
+        });
+        document.getElementById("lightbox-close")?.addEventListener("click", closeLightbox);
+        document.getElementById("lightbox")?.addEventListener("click", (e) => {
+          if (e.target.id === "lightbox" || e.target.classList.contains("mb-lightbox-stage")) {
+            closeLightbox();
+          }
+        });
+        document.addEventListener("keydown", (e) => {
+          const box = document.getElementById("lightbox");
+          if (!box || box.hidden) return;
+          if (e.key === "Escape") closeLightbox();
+          if (e.key === "ArrowLeft") {
+            state.lightboxIndex -= 1;
+            updateLightbox();
+          }
+          if (e.key === "ArrowRight") {
+            state.lightboxIndex += 1;
+            updateLightbox();
+          }
+        });
+
+        // Scroll Reveal Observer
+        const revealNodes = document.querySelectorAll(".mb-reveal");
+        if ("IntersectionObserver" in window) {
+          const io = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                  entry.target.classList.add("is-visible");
+                  io.unobserve(entry.target);
+                }
+              });
+            },
+            { threshold: 0.08, rootMargin: "0px 0px -30px 0px" }
+          );
+          revealNodes.forEach((el) => io.observe(el));
+        } else {
+          revealNodes.forEach((el) => el.classList.add("is-visible"));
+        }
+
+        // Scroll Progress & Sticky Header
+        const progressEl = document.querySelector(".mb-progress");
+        const headerEl = document.getElementById("site-header");
+        let rafPending = false;
+        function syncScroll() {
+          const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+          if (progressEl) {
+            progressEl.style.transform = `scaleX(${maxScroll > 0 ? window.scrollY / maxScroll : 0})`;
+          }
+          headerEl?.classList.toggle("is-scrolled", window.scrollY > 18);
+          rafPending = false;
+        }
+        window.addEventListener(
+          "scroll",
+          () => {
+            if (!rafPending) {
+              rafPending = true;
+              requestAnimationFrame(syncScroll);
+            }
+          },
+          { passive: true }
+        );
+        syncScroll();
+      }
+
+      /* Initial Boot */
+      applyTranslations();
+      renderHeroPlate(false);
+      renderGalleryPlate(false);
+      renderStudio();
+      initEvents();
+    })();
   </script>
-</body></html>
+</body>
+</html>
