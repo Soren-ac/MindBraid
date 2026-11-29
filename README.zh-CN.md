@@ -23,7 +23,7 @@ MindBraid 是一个仅面向桌面端的 Obsidian 插件。它帮助你从视觉
 将当前 Markdown 笔记变成可编辑的导图，在节点旁阅读关联正文，再用同一张图
 创建带演讲备注和逐步揭示的演示文稿。
 
-[![MindBraid 功能总览，展示 Markdown 编辑、富文本节点、外观、演示与导出](assets/readme/mindbraid-overview.png)](assets/readme/mindbraid-overview.png)
+[![MindBraid 功能总览，展示 Markdown 编辑、富文本节点、外观、演示与导出](assets/readme/mindbraid-overview.zh-CN.png)](assets/readme/mindbraid-overview.zh-CN.png)
 
 [查看 0.1.5 发布说明](https://github.com/Soren-ac/MindBraid/releases/tag/0.1.5)。
 
