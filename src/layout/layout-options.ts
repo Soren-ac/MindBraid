@@ -91,6 +91,13 @@ export type MindMapBilateralRootBranchDistribution =
 	| "alternating"
 	| "primary-side";
 
+export type MindMapFishboneRibPlacement =
+	| "alternating"
+	| "top-only"
+	| "bottom-only";
+
+export type MindMapTimelineBranchPlacement = "alternating" | "same-side";
+
 export interface ResolvedMindMapTreeLayoutOptions {
 	readonly compactness: MindMapLayoutCompactness;
 	readonly spacingScale: number;
@@ -100,6 +107,23 @@ export interface ResolvedMindMapTreeLayoutOptions {
 export interface ResolvedMindMapBilateralTreeLayoutOptions
 	extends ResolvedMindMapTreeLayoutOptions {
 	readonly rootBranchDistribution: MindMapBilateralRootBranchDistribution;
+}
+
+export interface ResolvedMindMapFishboneLayoutOptions {
+	readonly compactness: MindMapLayoutCompactness;
+	readonly spacingScale: number;
+	readonly ribPlacement: MindMapFishboneRibPlacement;
+}
+
+export interface ResolvedMindMapTimelineLayoutOptions {
+	readonly compactness: MindMapLayoutCompactness;
+	readonly spacingScale: number;
+	readonly branchPlacement: MindMapTimelineBranchPlacement;
+}
+
+export interface ResolvedMindMapBraceTreeLayoutOptions {
+	readonly compactness: MindMapLayoutCompactness;
+	readonly spacingScale: number;
 }
 
 const COMPACTNESS_SCALE: Readonly<Record<MindMapLayoutCompactness, number>> = {
@@ -192,6 +216,68 @@ export const BUILT_IN_BILATERAL_TREE_LAYOUT_OPTION_SCHEMA =
 		BUILT_IN_BILATERAL_TREE_LAYOUT_OPTION_DEFINITIONS,
 	);
 
+const COMPACTNESS_OPTION_DEFINITION: MindMapLayoutOptionDefinition =
+	BUILT_IN_TREE_LAYOUT_OPTION_DEFINITIONS[0]!;
+
+export const BUILT_IN_ORG_CHART_LAYOUT_OPTION_DEFINITIONS: readonly MindMapLayoutOptionDefinition[] =
+	BUILT_IN_TREE_LAYOUT_OPTION_DEFINITIONS;
+
+export const BUILT_IN_ORG_CHART_LAYOUT_OPTION_SCHEMA =
+	BUILT_IN_TREE_LAYOUT_OPTION_SCHEMA;
+
+export const BUILT_IN_FISHBONE_LAYOUT_OPTION_DEFINITIONS: readonly MindMapLayoutOptionDefinition[] =
+	freezeMindMapLayoutOptionDefinitions([
+		COMPACTNESS_OPTION_DEFINITION,
+		{
+			key: "fishboneRibPlacement",
+			label: "Bone distribution",
+			description:
+				"Places primary cause bones on both sides or on a single side of the main spine.",
+			type: "select",
+			defaultValue: "alternating",
+			choices: [
+				{ value: "alternating", label: "Alternate top & bottom" },
+				{ value: "top-only", label: "Top side only" },
+				{ value: "bottom-only", label: "Bottom side only" },
+			],
+		},
+	]);
+
+export const BUILT_IN_FISHBONE_LAYOUT_OPTION_SCHEMA =
+	createMindMapLayoutOptionSchema(
+		BUILT_IN_FISHBONE_LAYOUT_OPTION_DEFINITIONS,
+	);
+
+export const BUILT_IN_TIMELINE_LAYOUT_OPTION_DEFINITIONS: readonly MindMapLayoutOptionDefinition[] =
+	freezeMindMapLayoutOptionDefinitions([
+		COMPACTNESS_OPTION_DEFINITION,
+		{
+			key: "timelineBranchPlacement",
+			label: "Milestone placement",
+			description:
+				"Alternates milestones across the timeline axis or aligns every milestone on one side.",
+			type: "select",
+			defaultValue: "alternating",
+			choices: [
+				{ value: "alternating", label: "Alternate sides" },
+				{ value: "same-side", label: "Single side" },
+			],
+		},
+	]);
+
+export const BUILT_IN_TIMELINE_LAYOUT_OPTION_SCHEMA =
+	createMindMapLayoutOptionSchema(
+		BUILT_IN_TIMELINE_LAYOUT_OPTION_DEFINITIONS,
+	);
+
+export const BUILT_IN_BRACE_TREE_LAYOUT_OPTION_DEFINITIONS: readonly MindMapLayoutOptionDefinition[] =
+	freezeMindMapLayoutOptionDefinitions([COMPACTNESS_OPTION_DEFINITION]);
+
+export const BUILT_IN_BRACE_TREE_LAYOUT_OPTION_SCHEMA =
+	createMindMapLayoutOptionSchema(
+		BUILT_IN_BRACE_TREE_LAYOUT_OPTION_DEFINITIONS,
+	);
+
 /**
  * Creates a strict, reusable schema for extension layout engines.
  *
@@ -274,6 +360,61 @@ export function resolveMindMapBilateralTreeLayoutOptions(
 		rootBranchDistribution: readRootBranchDistribution(
 			normalized.balanceStrategy,
 		),
+	};
+}
+
+export function resolveMindMapOrgChartLayoutOptions(
+	options: Readonly<Record<string, unknown>>,
+): ResolvedMindMapTreeLayoutOptions {
+	const normalized =
+		BUILT_IN_ORG_CHART_LAYOUT_OPTION_SCHEMA.normalize(options);
+	return resolveNormalizedTreeLayoutOptions(normalized);
+}
+
+export function resolveMindMapFishboneLayoutOptions(
+	options: Readonly<Record<string, unknown>>,
+): ResolvedMindMapFishboneLayoutOptions {
+	const normalized =
+		BUILT_IN_FISHBONE_LAYOUT_OPTION_SCHEMA.normalize(options);
+	const compactness = readCompactness(normalized.compactness);
+	const rawPlacement = normalized.fishboneRibPlacement;
+	const ribPlacement: MindMapFishboneRibPlacement =
+		rawPlacement === "top-only" || rawPlacement === "bottom-only"
+			? rawPlacement
+			: "alternating";
+	return {
+		compactness,
+		spacingScale: COMPACTNESS_SCALE[compactness],
+		ribPlacement,
+	};
+}
+
+export function resolveMindMapTimelineLayoutOptions(
+	options: Readonly<Record<string, unknown>>,
+): ResolvedMindMapTimelineLayoutOptions {
+	const normalized =
+		BUILT_IN_TIMELINE_LAYOUT_OPTION_SCHEMA.normalize(options);
+	const compactness = readCompactness(normalized.compactness);
+	const branchPlacement: MindMapTimelineBranchPlacement =
+		normalized.timelineBranchPlacement === "same-side"
+			? "same-side"
+			: "alternating";
+	return {
+		compactness,
+		spacingScale: COMPACTNESS_SCALE[compactness],
+		branchPlacement,
+	};
+}
+
+export function resolveMindMapBraceTreeLayoutOptions(
+	options: Readonly<Record<string, unknown>>,
+): ResolvedMindMapBraceTreeLayoutOptions {
+	const normalized =
+		BUILT_IN_BRACE_TREE_LAYOUT_OPTION_SCHEMA.normalize(options);
+	const compactness = readCompactness(normalized.compactness);
+	return {
+		compactness,
+		spacingScale: COMPACTNESS_SCALE[compactness],
 	};
 }
 

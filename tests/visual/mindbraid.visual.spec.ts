@@ -22,6 +22,13 @@ type FixtureOptions = {
 		| "chromatic-type"
 		| "sticky-studio";
 	readonly useStyleDefaults?: boolean;
+	readonly layoutEngineId?: string;
+	readonly layoutOrientation?:
+		| "left-to-right"
+		| "right-to-left"
+		| "top-to-bottom"
+		| "bottom-to-top";
+	readonly documentPreset?: "default" | "multi-branch";
 };
 
 type VisualFixtureApi = {
@@ -408,6 +415,66 @@ test.describe("MindBraid visual regression", () => {
 		expect(firstEdgeDashArray).not.toBe("");
 		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
 			"light-sticky-studio-pastel.png",
+		);
+	});
+
+	test("renders Org chart layout cleanly in light mode", async ({ page }) => {
+		await mountFixture(page, {
+			colorScheme: "light",
+			paletteId: "colorful",
+			styleId: "atlas-cards",
+			layoutEngineId: "org-chart",
+			layoutOrientation: "top-to-bottom",
+		});
+
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"layout-org-chart.png",
+		);
+	});
+
+	test("renders Fishbone layout cleanly in light mode", async ({ page }) => {
+		await mountFixture(page, {
+			colorScheme: "light",
+			paletteId: "retro-autumn",
+			styleId: "colorful",
+			layoutEngineId: "fishbone",
+			layoutOrientation: "left-to-right",
+			documentPreset: "multi-branch",
+		});
+
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"layout-fishbone.png",
+		);
+	});
+
+	test("renders Timeline layout cleanly in light mode", async ({ page }) => {
+		await mountFixture(page, {
+			colorScheme: "light",
+			paletteId: "linear-dusk",
+			styleId: "linear-wire",
+			layoutEngineId: "timeline",
+			layoutOrientation: "left-to-right",
+			documentPreset: "multi-branch",
+		});
+
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"layout-timeline.png",
+		);
+	});
+
+	test("renders Outline brace-tree layout cleanly in light mode", async ({
+		page,
+	}) => {
+		await mountFixture(page, {
+			colorScheme: "light",
+			paletteId: "morandi-mint",
+			styleId: "underline-tree",
+			layoutEngineId: "brace-tree",
+			layoutOrientation: "left-to-right",
+		});
+
+		await expect(page.locator(VISUAL_ROOT)).toHaveScreenshot(
+			"layout-brace-tree.png",
 		);
 	});
 });

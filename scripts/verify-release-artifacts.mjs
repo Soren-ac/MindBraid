@@ -7,7 +7,7 @@ const artifactDirectory = readArtifactDirectory(process.argv.slice(2));
 const contract = await loadReleaseContract();
 const artifactRoot = resolve(process.cwd(), artifactDirectory);
 const requiredArtifacts = ["main.js", "manifest.json", "styles.css"];
-const MAX_MAIN_BUNDLE_BYTES = 1_250_000;
+const MAX_MAIN_BUNDLE_BYTES = 1_600_000;
 
 const artifactSizes = new Map(
 	await Promise.all(

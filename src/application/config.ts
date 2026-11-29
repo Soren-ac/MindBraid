@@ -79,6 +79,7 @@ export interface ObMindSettings {
   readonly layoutEngineId: string;
   readonly styleId: string;
   readonly paletteId: string;
+  readonly showTaskProgressRollup?: boolean;
 }
 
 export const DEFAULT_SETTINGS: ObMindSettings = {
@@ -352,6 +353,9 @@ export function normalizeObMindSettings(
       : isMindMapPaletteId(legacySelection?.paletteId, registries)
         ? legacySelection.paletteId
         : defaults.paletteId,
+    ...(typeof record.showTaskProgressRollup === "boolean"
+      ? { showTaskProgressRollup: record.showTaskProgressRollup }
+      : {}),
   };
 }
 

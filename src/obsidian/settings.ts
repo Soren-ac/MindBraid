@@ -2,6 +2,7 @@ import {
 	App,
 	PluginSettingTab,
 	Setting,
+	type DropdownComponent,
 } from "obsidian";
 
 import {
@@ -84,7 +85,9 @@ export class ObMindSettingTab extends PluginSettingTab {
 			.addDropdown((dropdown) => {
 				dropdown
 					.addOption("zh-CN", translator.t("language.zh-CN"))
+					.addOption("zh-TW", translator.t("language.zh-TW"))
 					.addOption("en", translator.t("language.en"))
+					.addOption("ja", translator.t("language.ja"))
 					.setValue(this.obMindPlugin.settings.language)
 					.onChange(async (value) => {
 						if (!isObMindLanguage(value)) {
@@ -110,6 +113,41 @@ export class ObMindSettingTab extends PluginSettingTab {
 					});
 			});
 
+		const resolveSupportedOrientations = (engineId: string) => {
+			const capability = capabilities.layouts.find(
+				(candidate) => candidate.engineId === engineId,
+			);
+			return (
+				capability?.defaultOrientations ??
+				capability?.orientations ?? [
+					"left-to-right",
+					"right-to-left",
+					"top-to-bottom",
+					"bottom-to-top",
+				]
+			);
+		};
+		let directionDropdown: DropdownComponent | null = null;
+		const syncDirectionDropdownOptions = (engineId: string): void => {
+			if (directionDropdown === null) {
+				return;
+			}
+			const supported = resolveSupportedOrientations(engineId);
+			directionDropdown.selectEl.replaceChildren();
+			for (const orientation of supported) {
+				directionDropdown.addOption(
+					orientation,
+					translator.t(`direction.${orientation}`),
+				);
+			}
+			const currentOrientation = supported.includes(
+				this.obMindPlugin.settings.layoutOrientation,
+			)
+				? this.obMindPlugin.settings.layoutOrientation
+				: supported[0] ?? "left-to-right";
+			directionDropdown.setValue(currentOrientation);
+		};
+
 		new Setting(containerEl)
 			.setName(translator.t("settings.default-layout.name"))
 			.setDesc(translator.t("settings.default-layout.description"))
@@ -126,6 +164,7 @@ export class ObMindSettingTab extends PluginSettingTab {
 							)
 						) {
 							await this.obMindPlugin.setLayoutEngineId(value);
+							syncDirectionDropdownOptions(value);
 						}
 					});
 			});
@@ -134,29 +173,21 @@ export class ObMindSettingTab extends PluginSettingTab {
 			.setName(translator.t("settings.layout-direction.name"))
 			.setDesc(translator.t("settings.layout-direction.description"))
 			.addDropdown((dropdown) => {
-				dropdown
-					.addOption(
-						"left-to-right",
-						translator.t("direction.left-to-right"),
-					)
-					.addOption(
-						"right-to-left",
-						translator.t("direction.right-to-left"),
-					)
-					.addOption(
-						"top-to-bottom",
-						translator.t("direction.top-to-bottom"),
-					)
-					.addOption(
-						"bottom-to-top",
-						translator.t("direction.bottom-to-top"),
-					)
-					.setValue(this.obMindPlugin.settings.layoutOrientation)
-					.onChange(async (value) => {
-						if (isLayoutOrientation(value)) {
-							await this.obMindPlugin.setLayoutDirection(value);
-						}
-					});
+				directionDropdown = dropdown;
+				syncDirectionDropdownOptions(
+					this.obMindPlugin.settings.layoutEngineId,
+				);
+				dropdown.onChange(async (value) => {
+					const supported = resolveSupportedOrientations(
+						this.obMindPlugin.settings.layoutEngineId,
+					);
+					if (
+						isLayoutOrientation(value) &&
+						supported.includes(value)
+					) {
+						await this.obMindPlugin.setLayoutDirection(value);
+					}
+				});
 			});
 
 		for (const definition of SPACING_DEFINITIONS) {
@@ -214,6 +245,17 @@ export class ObMindSettingTab extends PluginSettingTab {
 						}
 					});
 			});
+
+		new Setting(containerEl)
+			.setName(translator.t("settings.task-rollup.name"))
+			.setDesc(translator.t("settings.task-rollup.description"))
+			.addToggle((toggle) => {
+				toggle
+					.setValue(this.obMindPlugin.getMindMapShowTaskProgressRollup())
+					.onChange(async (value) => {
+						await this.obMindPlugin.setShowTaskProgressRollup(value);
+					});
+			});
 	}
 
 	/** Re-renders an open settings pane after another UI changes language. */
@@ -246,7 +288,9 @@ export class ObMindSettingTab extends PluginSettingTab {
 					defaultValue: DEFAULT_SETTINGS.language,
 					options: {
 						"zh-CN": translator.t("language.zh-CN"),
+						"zh-TW": translator.t("language.zh-TW"),
 						en: translator.t("language.en"),
+						ja: translator.t("language.ja"),
 					},
 				},
 			},
@@ -323,6 +367,15 @@ export class ObMindSettingTab extends PluginSettingTab {
 					options: paletteOptions,
 				},
 			},
+			{
+				name: translator.t("settings.task-rollup.name"),
+				desc: translator.t("settings.task-rollup.description"),
+				control: {
+					type: "toggle",
+					key: "showTaskProgressRollup",
+					defaultValue: DEFAULT_SETTINGS.showTaskProgressRollup ?? true,
+				},
+			},
 		];
 	}
 
@@ -354,6 +407,9 @@ export class ObMindSettingTab extends PluginSettingTab {
 		}
 		if (key === "paletteId") {
 			return this.obMindPlugin.settings.paletteId;
+		}
+		if (key === "showTaskProgressRollup") {
+			return this.obMindPlugin.getMindMapShowTaskProgressRollup();
 		}
 
 		return undefined;
@@ -412,6 +468,10 @@ export class ObMindSettingTab extends PluginSettingTab {
 			capabilities.palettes.some(({ id }) => id === value)
 		) {
 			await this.obMindPlugin.setPaletteId(value);
+			return;
+		}
+		if (key === "showTaskProgressRollup" && typeof value === "boolean") {
+			await this.obMindPlugin.setShowTaskProgressRollup(value);
 		}
 	}
 

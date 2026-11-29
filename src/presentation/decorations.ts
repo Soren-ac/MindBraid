@@ -1,6 +1,7 @@
 import type { LayoutOrientation } from "../core/model";
 import type {
 	MindMapDecoration,
+	MindMapDecorationControlOffset,
 	MindMapMarkerDecoration,
 } from "./presentation";
 
@@ -63,6 +64,7 @@ export interface MindMapRelationshipDecorationDraft
 	readonly fromNodeId: string;
 	readonly toNodeId: string;
 	readonly label?: string;
+	readonly controlOffset?: MindMapDecorationControlOffset;
 }
 
 export type MindMapDecorationDraft =
@@ -99,6 +101,7 @@ export interface MindMapRelationshipDecorationUpdate {
 	readonly toNodeId: string;
 	readonly label?: string;
 	readonly variant?: string;
+	readonly controlOffset?: MindMapDecorationControlOffset;
 }
 
 /** A full replacement that deliberately cannot rename the selected record. */
@@ -149,6 +152,7 @@ export interface MindMapDecorationSelectionOptions {
 	readonly id?: string;
 	readonly variant?: string;
 	readonly label?: string;
+	readonly controlOffset?: MindMapDecorationControlOffset;
 }
 
 export interface MindMapSummaryDecorationSelectionOptions {
@@ -181,6 +185,7 @@ export function createMindMapRelationshipDecorationDraft(
 		id: optionalDecorationId(options.id),
 		variant: optionalVariant(options.variant),
 		label: optionalText(options.label),
+		controlOffset: optionalControlOffset(options.controlOffset),
 	});
 }
 
@@ -266,6 +271,7 @@ export function validateMindMapDecoration(
 				toNodeId,
 				variant,
 				label: optionalText(value.label),
+				controlOffset: optionalControlOffset(value.controlOffset),
 			});
 		}
 		default:
@@ -549,6 +555,14 @@ export interface MindMapDecorationNodeBounds extends MindMapDecorationBounds {
 export interface MindMapDecorationGeometryScene {
 	readonly nodeBounds: readonly MindMapDecorationNodeBounds[];
 	readonly orientation?: LayoutOrientation;
+	readonly expandedNodeIdsByDecorationId?: ReadonlyMap<
+		string,
+		readonly string[]
+	>;
+	readonly summarySideByDecorationId?: ReadonlyMap<
+		string,
+		MindMapSummaryBracketSide
+	>;
 }
 
 export interface MindMapDecorationGeometryOptions {
@@ -599,6 +613,7 @@ export interface MindMapRelationshipDecorationGeometryDescriptor {
 	readonly toNodeId: string;
 	readonly label?: string;
 	readonly start: MindMapDecorationPoint;
+	readonly defaultControl?: MindMapDecorationPoint;
 	readonly control: MindMapDecorationPoint;
 	readonly end: MindMapDecorationPoint;
 	readonly labelAnchor: MindMapDecorationPoint | null;
@@ -620,6 +635,28 @@ export interface MindMapDecorationGeometryResolution {
  * Resolve deterministic scene descriptors without creating browser objects.
  * Missing/ambiguous bounds are reported as unresolved rather than guessed.
  */
+export function estimateMindMapDecorationTextWidth(text: string): number {
+	let total = 0;
+	for (const char of text) {
+		const code = char.codePointAt(0) ?? 0;
+		if (
+			(code >= 0x2e80 && code <= 0x9fff) ||
+			(code >= 0x3000 && code <= 0x303f) ||
+			(code >= 0xac00 && code <= 0xd7af) ||
+			(code >= 0xf900 && code <= 0xfaff) ||
+			(code >= 0xff00 && code <= 0xffef) ||
+			code >= 0x1f300
+		) {
+			total += 12.5;
+		} else if (" .,!|:;'\"`()[]{}ilI1tfjr".includes(char)) {
+			total += 5.5;
+		} else {
+			total += 7.5;
+		}
+	}
+	return Math.max(24, Math.ceil(total));
+}
+
 export function resolveMindMapDecorationGeometry(
 	decorations: readonly MindMapDecoration[],
 	scene: MindMapDecorationGeometryScene,
@@ -640,10 +677,36 @@ export function resolveMindMapDecorationGeometry(
 		options.relationshipOffset,
 		DEFAULT_MIND_MAP_RELATIONSHIP_OFFSET,
 	);
+
+	const boundaryBoundsList: MindMapDecorationBounds[] = [];
+	for (const decoration of validDecorations) {
+		if (decoration.kind !== "boundary") {
+			continue;
+		}
+		const targetIds =
+			scene.expandedNodeIdsByDecorationId?.get(decoration.id) ??
+			decoration.nodeIds;
+		const groupBounds = resolveGroupBounds(targetIds, boundsByNodeId);
+		if (groupBounds !== null) {
+			boundaryBoundsList.push(expandBounds(groupBounds, boundaryPadding));
+		}
+	}
+
+	const placedBoundaryLabels: Array<{ minX: number; maxX: number; y: number }> = [];
+	const placedSummaries: PlacedSummaryFootprint[] = [];
 	const descriptors: MindMapDecorationGeometryDescriptor[] = [];
 	const unresolvedDecorationIds: string[] = [];
 
 	for (const decoration of validDecorations) {
+		const targetIds =
+			decoration.kind === "boundary" || decoration.kind === "summary"
+				? (scene.expandedNodeIdsByDecorationId?.get(decoration.id) ??
+					decoration.nodeIds)
+				: undefined;
+		const forcedSummarySide =
+			decoration.kind === "summary"
+				? scene.summarySideByDecorationId?.get(decoration.id)
+				: undefined;
 		const descriptor = resolveDecorationGeometry(
 			decoration,
 			boundsByNodeId,
@@ -651,6 +714,11 @@ export function resolveMindMapDecorationGeometry(
 			boundaryPadding,
 			summaryPadding,
 			relationshipOffset,
+			boundaryBoundsList,
+			placedBoundaryLabels,
+			placedSummaries,
+			targetIds,
+			forcedSummarySide,
 		);
 		if (descriptor === null) {
 			unresolvedDecorationIds.push(decoration.id);
@@ -759,6 +827,7 @@ function materializeDecoration(
 					toNodeId: value.toNodeId,
 					variant: value.variant,
 					label: value.label,
+					controlOffset: value.controlOffset,
 				},
 				context,
 			);
@@ -846,6 +915,9 @@ function reconcileDecoration(
 				...(decoration.label === undefined
 					? {}
 					: { label: decoration.label }),
+				...(decoration.controlOffset === undefined
+					? {}
+					: { controlOffset: { ...decoration.controlOffset } }),
 			};
 		}
 	}
@@ -875,6 +947,154 @@ function collectSafeNodeIds(nodeIds: ReadonlySet<string>): ReadonlySet<string> {
 	return result;
 }
 
+interface PlacedBoundaryLabelFootprint {
+	readonly minX: number;
+	readonly maxX: number;
+	readonly y: number;
+}
+
+interface PlacedSummaryFootprint {
+	readonly side: MindMapSummaryBracketSide;
+	readonly minX: number;
+	readonly maxX: number;
+	readonly minY: number;
+	readonly maxY: number;
+}
+
+function decorationBoundsOverlap(
+	a: {
+		readonly minX: number;
+		readonly maxX: number;
+		readonly minY: number;
+		readonly maxY: number;
+	},
+	b: {
+		readonly minX: number;
+		readonly maxX: number;
+		readonly minY: number;
+		readonly maxY: number;
+	},
+	margin: number,
+): boolean {
+	return (
+		a.minX < b.maxX + margin &&
+		a.maxX + margin > b.minX &&
+		a.minY < b.maxY + margin &&
+		a.maxY + margin > b.minY
+	);
+}
+
+function hasNonMemberNodeObstacle(
+	rect: {
+		readonly minX: number;
+		readonly maxX: number;
+		readonly minY: number;
+		readonly maxY: number;
+	},
+	memberSet: ReadonlySet<string>,
+	boundsByNodeId: ReadonlyMap<string, MindMapDecorationBounds>,
+	margin: number,
+): MindMapDecorationBounds | null {
+	for (const [nodeId, nodeBounds] of boundsByNodeId) {
+		if (memberSet.has(nodeId)) {
+			continue;
+		}
+		if (
+			decorationBoundsOverlap(
+				rect,
+				{
+					minX: nodeBounds.x,
+					maxX: nodeBounds.x + nodeBounds.width,
+					minY: nodeBounds.y,
+					maxY: nodeBounds.y + nodeBounds.height,
+				},
+				margin,
+			)
+		) {
+			return nodeBounds;
+		}
+	}
+	return null;
+}
+
+function resolveBoundaryLabelAnchor(
+	bounds: MindMapDecorationBounds,
+	label: string,
+	memberSet: ReadonlySet<string>,
+	boundsByNodeId: ReadonlyMap<string, MindMapDecorationBounds>,
+	placedBoundaryLabels: PlacedBoundaryLabelFootprint[],
+): MindMapDecorationPoint {
+	const pillWidth = Math.max(28, estimateMindMapDecorationTextWidth(label) + 14);
+	const pillHalfHeight = 8;
+	const candidates: readonly MindMapDecorationPoint[] = [
+		{ x: bounds.x + 12, y: bounds.y },
+		{
+			x: bounds.x + Math.max(12, (bounds.width - pillWidth) / 2),
+			y: bounds.y,
+		},
+		{
+			x: bounds.x + Math.max(12, bounds.width - pillWidth - 12),
+			y: bounds.y,
+		},
+		{ x: bounds.x + 12, y: bounds.y + bounds.height },
+	];
+
+	for (const candidate of candidates) {
+		const rect = {
+			minX: candidate.x,
+			maxX: candidate.x + pillWidth,
+			minY: candidate.y - pillHalfHeight,
+			maxY: candidate.y + pillHalfHeight,
+		};
+		const overlapsPrev = placedBoundaryLabels.some((prev) =>
+			decorationBoundsOverlap(
+				rect,
+				{
+					minX: prev.minX,
+					maxX: prev.maxX,
+					minY: prev.y - pillHalfHeight,
+					maxY: prev.y + pillHalfHeight,
+				},
+				4,
+			),
+		);
+		if (
+			!overlapsPrev &&
+			hasNonMemberNodeObstacle(rect, memberSet, boundsByNodeId, 2) === null
+		) {
+			placedBoundaryLabels.push({
+				minX: candidate.x,
+				maxX: candidate.x + pillWidth,
+				y: candidate.y,
+			});
+			return candidate;
+		}
+	}
+
+	const y = bounds.y;
+	let x = bounds.x + 12;
+	let shifted = true;
+	let guard = 0;
+	while (shifted && guard < 12) {
+		guard += 1;
+		shifted = false;
+		const maxX = x + pillWidth;
+		for (const prev of placedBoundaryLabels) {
+			if (
+				Math.abs(y - prev.y) < 18 &&
+				x < prev.maxX + 6 &&
+				maxX > prev.minX - 6
+			) {
+				x = prev.maxX + 8;
+				shifted = true;
+				break;
+			}
+		}
+	}
+	placedBoundaryLabels.push({ minX: x, maxX: x + pillWidth, y });
+	return { x, y };
+}
+
 function resolveDecorationGeometry(
 	decoration: MindMapDecoration,
 	boundsByNodeId: ReadonlyMap<string, MindMapDecorationBounds>,
@@ -882,6 +1102,11 @@ function resolveDecorationGeometry(
 	boundaryPadding: number,
 	summaryPadding: number,
 	relationshipOffset: number,
+	boundaryBoundsList: readonly MindMapDecorationBounds[],
+	placedBoundaryLabels: PlacedBoundaryLabelFootprint[],
+	placedSummaries: PlacedSummaryFootprint[],
+	expandedNodeIds?: readonly string[],
+	forcedSummarySide?: MindMapSummaryBracketSide,
 ): MindMapDecorationGeometryDescriptor | null {
 	switch (decoration.kind) {
 		case "marker": {
@@ -905,14 +1130,16 @@ function resolveDecorationGeometry(
 			};
 		}
 		case "boundary": {
+			const targetIds = expandedNodeIds ?? decoration.nodeIds;
 			const groupBounds = resolveGroupBounds(
-				decoration.nodeIds,
+				targetIds,
 				boundsByNodeId,
 			);
 			if (groupBounds === null) {
 				return null;
 			}
 			const bounds = expandBounds(groupBounds, boundaryPadding);
+			const memberSet = new Set(targetIds);
 			return {
 				kind: "boundary",
 				id: decoration.id,
@@ -922,21 +1149,35 @@ function resolveDecorationGeometry(
 				labelAnchor:
 					decoration.label === undefined
 						? null
-						: { x: bounds.x + boundaryPadding, y: bounds.y + boundaryPadding },
+						: resolveBoundaryLabelAnchor(
+								bounds,
+								decoration.label,
+								memberSet,
+								boundsByNodeId,
+								placedBoundaryLabels,
+							),
 			};
 		}
 		case "summary": {
+			const targetIds = expandedNodeIds ?? decoration.nodeIds;
 			const groupBounds = resolveGroupBounds(
-				decoration.nodeIds,
+				targetIds,
 				boundsByNodeId,
 			);
 			if (groupBounds === null) {
 				return null;
 			}
-			const bracket = resolveSummaryBracket(
+			const memberSet = new Set(targetIds);
+			const bracket = resolveDeCollidedSummaryBracket(
 				groupBounds,
 				orientation,
 				summaryPadding,
+				decoration.text,
+				boundaryBoundsList,
+				placedSummaries,
+				forcedSummarySide,
+				memberSet,
+				boundsByNodeId,
 			);
 			return {
 				kind: "summary",
@@ -960,12 +1201,19 @@ function resolveDecorationGeometry(
 			const toCenter = centerOfBounds(to);
 			const start = resolveRectAnchor(from, toCenter, decoration.id);
 			const end = resolveRectAnchor(to, fromCenter, decoration.id);
-			const control = resolveRelationshipControl(
+			const defaultControl = resolveRelationshipControl(
 				start,
 				end,
 				decoration.id,
 				relationshipOffset,
 			);
+			const control =
+				decoration.controlOffset === undefined
+					? defaultControl
+					: {
+							x: defaultControl.x + decoration.controlOffset.x,
+							y: defaultControl.y + decoration.controlOffset.y,
+						};
 			return {
 				kind: "relationship",
 				id: decoration.id,
@@ -973,6 +1221,7 @@ function resolveDecorationGeometry(
 				toNodeId: decoration.toNodeId,
 				...(decoration.label === undefined ? {} : { label: decoration.label }),
 				start,
+				defaultControl,
 				control,
 				end,
 				labelAnchor:
@@ -1061,6 +1310,443 @@ function expandBounds(
 		width: bounds.width + padding * 2,
 		height: bounds.height + padding * 2,
 	};
+}
+
+function orientationForSummarySide(
+	side: MindMapSummaryBracketSide | undefined,
+	fallbackOrientation: LayoutOrientation,
+): LayoutOrientation {
+	switch (side) {
+		case "right":
+			return "left-to-right";
+		case "left":
+			return "right-to-left";
+		case "bottom":
+			return "top-to-bottom";
+		case "top":
+			return "bottom-to-top";
+		case undefined:
+			return fallbackOrientation;
+	}
+}
+
+function resolveDeCollidedSummaryBracket(
+	groupBounds: MindMapDecorationBounds,
+	orientation: LayoutOrientation,
+	summaryPadding: number,
+	text: string,
+	boundaryBoundsList: readonly MindMapDecorationBounds[],
+	placedSummaries: PlacedSummaryFootprint[],
+	forcedSide: MindMapSummaryBracketSide | undefined,
+	memberSet: ReadonlySet<string>,
+	boundsByNodeId: ReadonlyMap<string, MindMapDecorationBounds>,
+): {
+	readonly side: MindMapSummaryBracketSide;
+	readonly points: readonly MindMapDecorationPoint[];
+	readonly textAnchor: MindMapDecorationPoint;
+	readonly textAlignment: MindMapDecorationTextAlignment;
+} {
+	const base = resolveSummaryBracket(
+		groupBounds,
+		orientationForSummarySide(forcedSide, orientation),
+		summaryPadding,
+	);
+	const gap = 14;
+	const textWidth = estimateMindMapDecorationTextWidth(text);
+	const textHalfHeight = 11;
+
+	switch (base.side) {
+		case "right": {
+			let innerX = base.points[0]!.x;
+			let outerX = base.points[1]!.x;
+			let textAnchor = base.textAnchor;
+
+			let maxBoundaryRight: number | null = null;
+			for (const b of boundaryBoundsList) {
+				if (
+					b.y < groupBounds.y + groupBounds.height &&
+					b.y + b.height > groupBounds.y
+				) {
+					const right = b.x + b.width;
+					if (maxBoundaryRight === null || right > maxBoundaryRight) {
+						maxBoundaryRight = right;
+					}
+				}
+			}
+			if (maxBoundaryRight !== null && outerX < maxBoundaryRight + 10) {
+				innerX = maxBoundaryRight + 4;
+				outerX = innerX + Math.min(summaryPadding, 14);
+				textAnchor = {
+					x: outerX + 12,
+					y: groupBounds.y + groupBounds.height / 2,
+				};
+			}
+
+			const candidateMinY = Math.min(
+				groupBounds.y,
+				textAnchor.y - textHalfHeight,
+			);
+			const candidateMaxY = Math.max(
+				groupBounds.y + groupBounds.height,
+				textAnchor.y + textHalfHeight,
+			);
+
+			for (let iteration = 0; iteration < 8; iteration += 1) {
+				let targetInnerX: number | null = null;
+				for (const prev of placedSummaries) {
+					if (
+						prev.side === "right" &&
+						candidateMinY < prev.maxY + 6 &&
+						candidateMaxY > prev.minY - 6 &&
+						innerX < prev.maxX + gap
+					) {
+						targetInnerX =
+							targetInnerX === null
+								? prev.maxX + gap
+								: Math.max(targetInnerX, prev.maxX + gap);
+					}
+				}
+				const obstacle = hasNonMemberNodeObstacle(
+					{
+						minX: innerX,
+						maxX: textAnchor.x + textWidth,
+						minY: candidateMinY,
+						maxY: candidateMaxY,
+					},
+					memberSet,
+					boundsByNodeId,
+					4,
+				);
+				if (obstacle !== null) {
+					const obstacleClearX = obstacle.x + obstacle.width + 12;
+					targetInnerX =
+						targetInnerX === null
+							? obstacleClearX
+							: Math.max(targetInnerX, obstacleClearX);
+				}
+				if (targetInnerX === null || targetInnerX <= innerX) {
+					break;
+				}
+				innerX = targetInnerX;
+				outerX = innerX + summaryPadding;
+				textAnchor = {
+					x: outerX + summaryPadding,
+					y: groupBounds.y + groupBounds.height / 2,
+				};
+			}
+
+			placedSummaries.push({
+				side: "right",
+				minX: innerX,
+				maxX: textAnchor.x + textWidth,
+				minY: candidateMinY,
+				maxY: candidateMaxY,
+			});
+			return {
+				side: "right",
+				points: [
+					{ x: innerX, y: groupBounds.y },
+					{ x: outerX, y: groupBounds.y },
+					{ x: outerX, y: groupBounds.y + groupBounds.height },
+					{ x: innerX, y: groupBounds.y + groupBounds.height },
+				],
+				textAnchor,
+				textAlignment: base.textAlignment,
+			};
+		}
+		case "left": {
+			let innerX = base.points[0]!.x;
+			let outerX = base.points[1]!.x;
+			let textAnchor = base.textAnchor;
+
+			let minBoundaryLeft: number | null = null;
+			for (const b of boundaryBoundsList) {
+				if (
+					b.y < groupBounds.y + groupBounds.height &&
+					b.y + b.height > groupBounds.y
+				) {
+					if (minBoundaryLeft === null || b.x < minBoundaryLeft) {
+						minBoundaryLeft = b.x;
+					}
+				}
+			}
+			if (minBoundaryLeft !== null && outerX > minBoundaryLeft - 10) {
+				innerX = minBoundaryLeft - 4;
+				outerX = innerX - Math.min(summaryPadding, 14);
+				textAnchor = {
+					x: outerX - 12,
+					y: groupBounds.y + groupBounds.height / 2,
+				};
+			}
+
+			const candidateMinY = Math.min(
+				groupBounds.y,
+				textAnchor.y - textHalfHeight,
+			);
+			const candidateMaxY = Math.max(
+				groupBounds.y + groupBounds.height,
+				textAnchor.y + textHalfHeight,
+			);
+
+			for (let iteration = 0; iteration < 8; iteration += 1) {
+				let targetInnerX: number | null = null;
+				for (const prev of placedSummaries) {
+					if (
+						prev.side === "left" &&
+						candidateMinY < prev.maxY + 6 &&
+						candidateMaxY > prev.minY - 6 &&
+						innerX > prev.minX - gap
+					) {
+						targetInnerX =
+							targetInnerX === null
+								? prev.minX - gap
+								: Math.min(targetInnerX, prev.minX - gap);
+					}
+				}
+				const obstacle = hasNonMemberNodeObstacle(
+					{
+						minX: textAnchor.x - textWidth,
+						maxX: innerX,
+						minY: candidateMinY,
+						maxY: candidateMaxY,
+					},
+					memberSet,
+					boundsByNodeId,
+					4,
+				);
+				if (obstacle !== null) {
+					const obstacleClearX = obstacle.x - 12;
+					targetInnerX =
+						targetInnerX === null
+							? obstacleClearX
+							: Math.min(targetInnerX, obstacleClearX);
+				}
+				if (targetInnerX === null || targetInnerX >= innerX) {
+					break;
+				}
+				innerX = targetInnerX;
+				outerX = innerX - summaryPadding;
+				textAnchor = {
+					x: outerX - summaryPadding,
+					y: groupBounds.y + groupBounds.height / 2,
+				};
+			}
+
+			placedSummaries.push({
+				side: "left",
+				minX: textAnchor.x - textWidth,
+				maxX: innerX,
+				minY: candidateMinY,
+				maxY: candidateMaxY,
+			});
+			return {
+				side: "left",
+				points: [
+					{ x: innerX, y: groupBounds.y },
+					{ x: outerX, y: groupBounds.y },
+					{ x: outerX, y: groupBounds.y + groupBounds.height },
+					{ x: innerX, y: groupBounds.y + groupBounds.height },
+				],
+				textAnchor,
+				textAlignment: base.textAlignment,
+			};
+		}
+		case "bottom": {
+			let innerY = base.points[0]!.y;
+			let outerY = base.points[1]!.y;
+			let textAnchor = base.textAnchor;
+
+			let maxBoundaryBottom: number | null = null;
+			for (const b of boundaryBoundsList) {
+				if (
+					b.x < groupBounds.x + groupBounds.width &&
+					b.x + b.width > groupBounds.x
+				) {
+					const bottom = b.y + b.height;
+					if (maxBoundaryBottom === null || bottom > maxBoundaryBottom) {
+						maxBoundaryBottom = bottom;
+					}
+				}
+			}
+			if (maxBoundaryBottom !== null && outerY < maxBoundaryBottom + 10) {
+				innerY = maxBoundaryBottom + 4;
+				outerY = innerY + Math.min(summaryPadding, 14);
+				textAnchor = {
+					x: groupBounds.x + groupBounds.width / 2,
+					y: outerY + 12,
+				};
+			}
+
+			const candidateMinX = Math.min(
+				groupBounds.x,
+				textAnchor.x - textWidth / 2,
+			);
+			const candidateMaxX = Math.max(
+				groupBounds.x + groupBounds.width,
+				textAnchor.x + textWidth / 2,
+			);
+
+			for (let iteration = 0; iteration < 8; iteration += 1) {
+				let targetInnerY: number | null = null;
+				for (const prev of placedSummaries) {
+					if (
+						prev.side === "bottom" &&
+						candidateMinX < prev.maxX + 6 &&
+						candidateMaxX > prev.minX - 6 &&
+						innerY < prev.maxY + gap
+					) {
+						targetInnerY =
+							targetInnerY === null
+								? prev.maxY + gap
+								: Math.max(targetInnerY, prev.maxY + gap);
+					}
+				}
+				const obstacle = hasNonMemberNodeObstacle(
+					{
+						minX: candidateMinX,
+						maxX: candidateMaxX,
+						minY: innerY,
+						maxY: textAnchor.y + textHalfHeight,
+					},
+					memberSet,
+					boundsByNodeId,
+					4,
+				);
+				if (obstacle !== null) {
+					const obstacleClearY = obstacle.y + obstacle.height + 12;
+					targetInnerY =
+						targetInnerY === null
+							? obstacleClearY
+							: Math.max(targetInnerY, obstacleClearY);
+				}
+				if (targetInnerY === null || targetInnerY <= innerY) {
+					break;
+				}
+				innerY = targetInnerY;
+				outerY = innerY + summaryPadding;
+				textAnchor = {
+					x: groupBounds.x + groupBounds.width / 2,
+					y: outerY + summaryPadding,
+				};
+			}
+
+			placedSummaries.push({
+				side: "bottom",
+				minX: candidateMinX,
+				maxX: candidateMaxX,
+				minY: innerY,
+				maxY: textAnchor.y + textHalfHeight,
+			});
+			return {
+				side: "bottom",
+				points: [
+					{ x: groupBounds.x, y: innerY },
+					{ x: groupBounds.x, y: outerY },
+					{ x: groupBounds.x + groupBounds.width, y: outerY },
+					{ x: groupBounds.x + groupBounds.width, y: innerY },
+				],
+				textAnchor,
+				textAlignment: base.textAlignment,
+			};
+		}
+		case "top": {
+			let innerY = base.points[0]!.y;
+			let outerY = base.points[1]!.y;
+			let textAnchor = base.textAnchor;
+
+			let minBoundaryTop: number | null = null;
+			for (const b of boundaryBoundsList) {
+				if (
+					b.x < groupBounds.x + groupBounds.width &&
+					b.x + b.width > groupBounds.x
+				) {
+					if (minBoundaryTop === null || b.y < minBoundaryTop) {
+						minBoundaryTop = b.y;
+					}
+				}
+			}
+			if (minBoundaryTop !== null && outerY > minBoundaryTop - 10) {
+				innerY = minBoundaryTop - 4;
+				outerY = innerY - Math.min(summaryPadding, 14);
+				textAnchor = {
+					x: groupBounds.x + groupBounds.width / 2,
+					y: outerY - 12,
+				};
+			}
+
+			const candidateMinX = Math.min(
+				groupBounds.x,
+				textAnchor.x - textWidth / 2,
+			);
+			const candidateMaxX = Math.max(
+				groupBounds.x + groupBounds.width,
+				textAnchor.x + textWidth / 2,
+			);
+
+			for (let iteration = 0; iteration < 8; iteration += 1) {
+				let targetInnerY: number | null = null;
+				for (const prev of placedSummaries) {
+					if (
+						prev.side === "top" &&
+						candidateMinX < prev.maxX + 6 &&
+						candidateMaxX > prev.minX - 6 &&
+						innerY > prev.minY - gap
+					) {
+						targetInnerY =
+							targetInnerY === null
+								? prev.minY - gap
+								: Math.min(targetInnerY, prev.minY - gap);
+					}
+				}
+				const obstacle = hasNonMemberNodeObstacle(
+					{
+						minX: candidateMinX,
+						maxX: candidateMaxX,
+						minY: textAnchor.y - textHalfHeight,
+						maxY: innerY,
+					},
+					memberSet,
+					boundsByNodeId,
+					4,
+				);
+				if (obstacle !== null) {
+					const obstacleClearY = obstacle.y - 12;
+					targetInnerY =
+						targetInnerY === null
+							? obstacleClearY
+							: Math.min(targetInnerY, obstacleClearY);
+				}
+				if (targetInnerY === null || targetInnerY >= innerY) {
+					break;
+				}
+				innerY = targetInnerY;
+				outerY = innerY - summaryPadding;
+				textAnchor = {
+					x: groupBounds.x + groupBounds.width / 2,
+					y: outerY - summaryPadding,
+				};
+			}
+
+			placedSummaries.push({
+				side: "top",
+				minX: candidateMinX,
+				maxX: candidateMaxX,
+				minY: textAnchor.y - textHalfHeight,
+				maxY: innerY,
+			});
+			return {
+				side: "top",
+				points: [
+					{ x: groupBounds.x, y: innerY },
+					{ x: groupBounds.x, y: outerY },
+					{ x: groupBounds.x + groupBounds.width, y: outerY },
+					{ x: groupBounds.x + groupBounds.width, y: innerY },
+				],
+				textAnchor,
+				textAlignment: base.textAlignment,
+			};
+		}
+	}
 }
 
 function resolveSummaryBracket(
@@ -1288,6 +1974,30 @@ function validateNodeIds(
 	return nodeIds;
 }
 
+const MAX_CONTROL_OFFSET = 2_000;
+
+function optionalControlOffset(
+	value: unknown,
+): MindMapDecorationControlOffset | undefined {
+	if (value === undefined) {
+		return undefined;
+	}
+	if (
+		!isRecord(value) ||
+		typeof value.x !== "number" ||
+		typeof value.y !== "number" ||
+		!Number.isFinite(value.x) ||
+		!Number.isFinite(value.y) ||
+		Math.abs(value.x) > MAX_CONTROL_OFFSET ||
+		Math.abs(value.y) > MAX_CONTROL_OFFSET
+	) {
+		throw new TypeError(
+			"Relationship controlOffset must contain finite bounded x and y coordinates.",
+		);
+	}
+	return { x: value.x, y: value.y };
+}
+
 function optionalText(value: unknown): string | undefined {
 	return value === undefined ? undefined : requireText(value);
 }
@@ -1360,6 +2070,9 @@ function cloneDecoration(decoration: MindMapDecoration): MindMapDecoration {
 					? {}
 					: { variant: decoration.variant }),
 				...(decoration.label === undefined ? {} : { label: decoration.label }),
+				...(decoration.controlOffset === undefined
+					? {}
+					: { controlOffset: { ...decoration.controlOffset } }),
 			};
 	}
 }

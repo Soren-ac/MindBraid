@@ -1,3 +1,5 @@
+import type { MindMapNode } from "../core/model";
+
 export const MIND_MAP_TASK_CONTROL_SIZE = 16;
 export const MIND_MAP_TASK_CONTROL_GAP = 7;
 export const MIND_MAP_TASK_CHECKMARK_VIEWBOX_SIZE = 16;
@@ -64,6 +66,47 @@ export function resolveMindMapTaskCheckmarkStrokeWidth(
 		(Math.min(normalizedWidth, normalizedHeight) /
 			MIND_MAP_TASK_CHECKMARK_VIEWBOX_SIZE)
 	);
+}
+
+export interface MindMapTaskRollup {
+	readonly completed: number;
+	readonly total: number;
+	readonly ratio: number;
+}
+
+/**
+ * Computes task completion totals for immediate parent topics that have at
+ * least one direct task child (`total > 0`). Higher ancestors and leaf tasks
+ * without direct task children do not emit a rollup.
+ */
+export function computeMindMapTaskRollups(
+	root: MindMapNode,
+): ReadonlyMap<string, MindMapTaskRollup> {
+	const rollups = new Map<string, MindMapTaskRollup>();
+
+	const visit = (node: MindMapNode): void => {
+		let directCompleted = 0;
+		let directTotal = 0;
+		for (const child of node.children) {
+			if (child.kind === "list" && child.taskState !== null) {
+				directTotal += 1;
+				if (child.taskState === "checked") {
+					directCompleted += 1;
+				}
+			}
+			visit(child);
+		}
+		if (directTotal > 0) {
+			rollups.set(node.id, {
+				completed: directCompleted,
+				total: directTotal,
+				ratio: directCompleted / directTotal,
+			});
+		}
+	};
+
+	visit(root);
+	return rollups;
 }
 
 function finiteOr(value: number, fallback: number): number {

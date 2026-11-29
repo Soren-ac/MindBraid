@@ -4,6 +4,7 @@ import { BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION } from "../src/application/compo
 import { localizeMindMapFrontendCapabilities } from "../src/i18n/capability-i18n";
 import {
 	DEFAULT_OBMIND_LANGUAGE,
+	OBMIND_LANGUAGES,
 	ObMindLocalizedError,
 	createObMindTranslator,
 	getObMindMessageParameters,
@@ -20,8 +21,10 @@ describe("ObMind internationalization", () => {
 		expect(normalizeObMindLanguage(undefined)).toBe("zh-CN");
 		expect(normalizeObMindLanguage("fr")).toBe("zh-CN");
 		expect(isObMindLanguage("zh-CN")).toBe(true);
+		expect(isObMindLanguage("zh-TW")).toBe(true);
 		expect(isObMindLanguage("en")).toBe(true);
-		expect(isObMindLanguage("zh-TW")).toBe(false);
+		expect(isObMindLanguage("ja")).toBe(true);
+		expect(isObMindLanguage("fr")).toBe(false);
 	});
 
 	it("translates stable keys with named interpolation", () => {
@@ -37,17 +40,20 @@ describe("ObMind internationalization", () => {
 		).toBe("Mind map: Roadmap");
 	});
 
-	it("keeps named placeholders aligned between both catalogs", () => {
+	it("keeps named placeholders aligned across all supported catalogs", () => {
 		for (const key of getObMindTranslationKeys()) {
-			expect([...getObMindMessageParameters("zh-CN", key)].sort()).toEqual(
-				[...getObMindMessageParameters("en", key)].sort(),
-			);
+			const expected = [...getObMindMessageParameters("en", key)].sort();
+			for (const language of OBMIND_LANGUAGES) {
+				expect([...getObMindMessageParameters(language, key)].sort()).toEqual(
+					expected,
+				);
+			}
 		}
 	});
 
 	it("formats numbers with the explicitly selected locale", () => {
 		const value = 1234567.89;
-		for (const language of ["zh-CN", "en"] as const) {
+		for (const language of OBMIND_LANGUAGES) {
 			expect(
 				createObMindTranslator(language).formatNumber(value, {
 					maximumFractionDigits: 1,

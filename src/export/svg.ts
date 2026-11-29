@@ -28,10 +28,14 @@ export function serializeMindMapExportSceneToSvg(
 	const offsetX = padding - scene.bounds.x;
 	const offsetY = padding - scene.bounds.y;
 	const patterns = collectPaintPatterns(scene.primitives);
+	const imageClips = collectImageClipPaths(scene.primitives);
 	const definitions: string[] = [];
 
 	for (const pattern of patterns.values()) {
 		definitions.push(serializePaintPattern(pattern));
+	}
+	for (const clip of imageClips.values()) {
+		definitions.push(serializeImageClipPath(clip));
 	}
 	if (options.background === "theme" && scene.canvasTexture !== null) {
 		definitions.push(serializeCanvasTexture(scene.canvasTexture));
@@ -54,7 +58,7 @@ export function serializeMindMapExportSceneToSvg(
 	);
 	for (const primitive of scene.primitives) {
 		throwIfMindMapExportAborted(signal);
-		body.push(serializePrimitive(primitive, patterns));
+		body.push(serializePrimitive(primitive, patterns, imageClips));
 	}
 	body.push("</g>");
 
@@ -216,9 +220,49 @@ function serializeCharcoalPaperTexture(
 	].join("");
 }
 
+interface ExportImageClipDefinition {
+	readonly id: string;
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+	readonly radiusX: number;
+	readonly radiusY: number;
+}
+
+function collectImageClipPaths(
+	primitives: readonly MindMapExportPrimitive[],
+): ReadonlyMap<MindMapExportPrimitive, ExportImageClipDefinition> {
+	const clips = new Map<MindMapExportPrimitive, ExportImageClipDefinition>();
+	for (const primitive of primitives) {
+		if (primitive.kind !== "image") {
+			continue;
+		}
+		const radiusX = primitive.radiusX ?? 0;
+		const radiusY = primitive.radiusY ?? 0;
+		if (radiusX > 0 || radiusY > 0) {
+			clips.set(primitive, {
+				id: `obmind-export-image-clip-${String(clips.size + 1)}`,
+				x: primitive.x,
+				y: primitive.y,
+				width: primitive.width,
+				height: primitive.height,
+				radiusX,
+				radiusY,
+			});
+		}
+	}
+	return clips;
+}
+
+function serializeImageClipPath(clip: ExportImageClipDefinition): string {
+	return `<clipPath id="${clip.id}"><rect x="${formatNumber(clip.x)}" y="${formatNumber(clip.y)}" width="${formatNumber(Math.max(0, clip.width))}" height="${formatNumber(Math.max(0, clip.height))}" rx="${formatNumber(Math.max(0, clip.radiusX))}" ry="${formatNumber(Math.max(0, clip.radiusY))}"/></clipPath>`;
+}
+
 function serializePrimitive(
 	primitive: MindMapExportPrimitive,
 	patterns: ReadonlyMap<string, ExportPaintPatternDefinition>,
+	imageClips: ReadonlyMap<MindMapExportPrimitive, ExportImageClipDefinition>,
 ): string {
 	const common = serializeCommonAttributes(primitive);
 	switch (primitive.kind) {
@@ -230,12 +274,30 @@ function serializePrimitive(
 			return `<circle${common} cx="${formatNumber(primitive.centerX)}" cy="${formatNumber(primitive.centerY)}" r="${formatNumber(primitive.radius)}" fill="${serializePaint(primitive.fill, patterns)}" stroke="${serializeStroke(primitive.stroke, primitive.strokeWidth)}" stroke-width="${formatNumber(Math.max(0, primitive.strokeWidth))}"/>`;
 		case "path":
 			return `<path${common} d="${escapeXmlAttribute(primitive.data)}" fill="${serializePaint(primitive.fill, patterns)}" stroke="${serializeStroke(primitive.stroke, primitive.strokeWidth)}" stroke-width="${formatNumber(Math.max(0, primitive.strokeWidth))}"${serializeDashArray(primitive.dashArray)}${serializeOptionalAttribute("stroke-linecap", primitive.lineCap)}${serializeOptionalAttribute("stroke-linejoin", primitive.lineJoin)}/>`;
+		case "image": {
+			if (!isSafeExportImageDataUrl(primitive.href)) {
+				throw new MindMapExportError(
+					"Export image href must be a safe image data URI.",
+					"encode-failed",
+				);
+			}
+			const clip = imageClips.get(primitive);
+			const clipAttr =
+				clip === undefined ? "" : ` clip-path="url(#${clip.id})"`;
+			const preserveAspectRatio =
+				primitive.preserveAspectRatio ?? "xMidYMid slice";
+			return `<image${common} x="${formatNumber(primitive.x)}" y="${formatNumber(primitive.y)}" width="${formatNumber(Math.max(0, primitive.width))}" height="${formatNumber(Math.max(0, primitive.height))}" href="${escapeXmlAttribute(primitive.href)}" preserveAspectRatio="${escapeXmlAttribute(preserveAspectRatio)}"${clipAttr}/>`;
+		}
 		case "text":
 			if (primitive.textAnchor !== undefined) {
 				return `<text${common} x="${formatNumber(primitive.x)}" y="${formatNumber(primitive.y)}" fill="${escapeXmlAttribute(primitive.fill)}" font-family="${escapeXmlAttribute(primitive.fontFamily)}" font-size="${formatNumber(primitive.fontSize)}" font-weight="${escapeXmlAttribute(primitive.fontWeight)}" font-style="${primitive.fontStyle}"${serializeOptionalAttribute("text-decoration", primitive.textDecoration)}${serializeOptionalAttribute("text-anchor", primitive.textAnchor)} xml:space="preserve">${escapeXmlText(primitive.text)}</text>`;
 			}
 			return `<text${common} x="${formatNumber(primitive.x)}" y="${formatNumber(primitive.y)}" fill="${escapeXmlAttribute(primitive.fill)}" font-family="${escapeXmlAttribute(primitive.fontFamily)}" font-size="${formatNumber(primitive.fontSize)}" font-weight="${escapeXmlAttribute(primitive.fontWeight)}" font-style="${primitive.fontStyle}"${serializeOptionalAttribute("text-decoration", primitive.textDecoration)} xml:space="preserve">${escapeXmlText(primitive.text)}</text>`;
 	}
+}
+
+function isSafeExportImageDataUrl(href: string): boolean {
+	return /^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=._+-]+)*,/i.test(href);
 }
 
 function serializePaint(

@@ -1,4 +1,7 @@
-import { encodeRasterPagesToPdf } from "./pdf-writer";
+import {
+	encodeRasterPagesToPdf,
+	type MindMapPdfRasterPage,
+} from "./pdf-writer";
 import { throwIfMindMapExportAborted } from "./types";
 
 export interface MindMapPdfImage {
@@ -14,6 +17,10 @@ export interface MindMapPdfEncoder {
 		image: MindMapPdfImage,
 		signal?: AbortSignal,
 	): Promise<Uint8Array>;
+	encodePages?(
+		pages: readonly MindMapPdfRasterPage[],
+		signal?: AbortSignal,
+	): Promise<Uint8Array>;
 }
 
 export const PDF_LIB_MIND_MAP_ENCODER: MindMapPdfEncoder = Object.freeze({
@@ -23,5 +30,12 @@ export const PDF_LIB_MIND_MAP_ENCODER: MindMapPdfEncoder = Object.freeze({
 	): Promise<Uint8Array> {
 		throwIfMindMapExportAborted(signal);
 		return encodeRasterPagesToPdf([image], signal);
+	},
+	async encodePages(
+		pages: readonly MindMapPdfRasterPage[],
+		signal?: AbortSignal,
+	): Promise<Uint8Array> {
+		throwIfMindMapExportAborted(signal);
+		return encodeRasterPagesToPdf(pages, signal);
 	},
 });

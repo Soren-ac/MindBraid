@@ -229,6 +229,30 @@ describe("MindMapViewSession", () => {
 		expect(session.getInteractionState().selectedDecorationId).toBeNull();
 	});
 
+	it("selects and deselects hydrated decorations even when no presentation override exists", () => {
+		const document = parse("# A");
+		const topic = requireNode(document, "A");
+		const hydratedDecorations = [
+			{
+				id: "summary-1",
+				kind: "summary" as const,
+				nodeIds: [topic.id],
+				text: "Summary",
+			},
+		];
+		const session = new MindMapViewSession();
+		expect(session.getPresentationOverride()).toBeNull();
+
+		expect(session.setSelectedDecoration("summary-1", hydratedDecorations)).toBe(
+			true,
+		);
+		expect(session.getInteractionState().selectedDecorationId).toBe("summary-1");
+
+		// Clicking blank space clears selection cleanly even without an override
+		expect(session.setSelectedDecoration(null, hydratedDecorations)).toBe(true);
+		expect(session.getInteractionState().selectedDecorationId).toBeNull();
+	});
+
 	it("does not resurrect a collapsed state after a branch becomes a leaf", () => {
 		const branchDocument = parse("# A\n## B");
 		const branchId = branchDocument.root.children[0]?.id;

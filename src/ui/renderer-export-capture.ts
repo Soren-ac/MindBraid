@@ -49,6 +49,7 @@ import {
 	throwIfMindMapExportAborted,
 	type MindMapExportCaptureRequest,
 	type MindMapExportEllipsePrimitive,
+	type MindMapExportImagePrimitive,
 	type MindMapExportPaint,
 	type MindMapExportPathPrimitive,
 	type MindMapExportPrimitive,
@@ -109,6 +110,7 @@ export interface MindMapExportNodeAssetContext {
 	readonly branchIndexes: ReadonlyMap<string, number>;
 	readonly assetRegistry: MindMapAssetRegistry;
 	readonly effects: DomSvgMindMapEffectRegistry;
+	readonly resolvedImageDataUrls?: ReadonlyMap<HTMLImageElement, string>;
 }
 
 export interface MindMapExportEdgeCaptureAdapters {
@@ -414,6 +416,7 @@ function cloneMindMapExportPrimitive(
 						? undefined
 						: [...primitive.dashArray],
 			};
+		case "image":
 		case "text":
 			return { ...primitive };
 	}
@@ -903,6 +906,14 @@ export function appendExportNodePrimitives(
 		resolveColor,
 		coordinateScale,
 	);
+	appendExportTaskRollupPrimitives(
+		primitives,
+		element,
+		positioned,
+		content,
+		resolveColor,
+		coordinateScale,
+	);
 	appendExportNodeAssetPrimitives(
 		primitives,
 		element,
@@ -913,6 +924,33 @@ export function appendExportNodePrimitives(
 		coordinateScale,
 		signal,
 		adapters,
+	);
+	appendExportNodeMediaPrimitives(
+		primitives,
+		element,
+		positioned,
+		content,
+		assetContext.resolvedImageDataUrls,
+		coordinateScale,
+		signal,
+	);
+	appendExportInlineBackgroundPrimitives(
+		primitives,
+		element,
+		positioned,
+		content,
+		resolveColor,
+		coordinateScale,
+		signal,
+	);
+	appendExportInlineMathSvgPrimitives(
+		primitives,
+		element,
+		positioned,
+		content,
+		resolveColor,
+		coordinateScale,
+		signal,
 	);
 	primitives.push(
 		...captureExportTextPrimitives(
@@ -1206,6 +1244,77 @@ function appendExportTaskPrimitive(
 	}
 }
 
+function appendExportTaskRollupPrimitives(
+	primitives: MindMapExportPrimitive[],
+	element: HTMLElement,
+	positioned: PositionedNode,
+	content: HTMLElement,
+	resolveColor: ExportColorResolver,
+	coordinateScale: number,
+): void {
+	const chip = element.querySelector<HTMLElement>(".obmind-node-task-rollup");
+	if (chip === null || chip.hidden) {
+		return;
+	}
+	const ownerWindow = element.ownerDocument.defaultView;
+	if (ownerWindow === null) {
+		return;
+	}
+	const style = ownerWindow.getComputedStyle(chip);
+	const contentRect = content.getBoundingClientRect();
+	const chipRect = chip.getBoundingClientRect();
+	if (chipRect.width <= 0 || chipRect.height <= 0) {
+		return;
+	}
+	const scale = normalizeMindMapExportCoordinateScale(coordinateScale);
+	const x = positioned.x + (chipRect.left - contentRect.left) / scale;
+	const y = positioned.y + (chipRect.top - contentRect.top) / scale;
+	const width = chipRect.width / scale;
+	const height = chipRect.height / scale;
+	const radius = Math.min(height / 2, parseCssPixelValue(style.borderTopLeftRadius, 999));
+	primitives.push({
+		kind: "rect",
+		id: `${positioned.node.id}:task-rollup`,
+		x,
+		y,
+		width,
+		height,
+		radiusX: radius,
+		radiusY: radius,
+		fill: { kind: "color", value: resolveColor(style.backgroundColor) },
+		stroke: resolveColor(style.borderTopColor || style.color),
+		strokeWidth: Math.max(0.5, parseCssPixelValue(style.borderTopWidth, 1)),
+	});
+	const countEl = chip.querySelector<HTMLElement>(".obmind-node-task-rollup-count");
+	const countText = countEl?.textContent?.trim() ?? "";
+	if (countEl !== null && countText.length > 0) {
+		const countStyle = ownerWindow.getComputedStyle(countEl);
+		const countRect = countEl.getBoundingClientRect();
+		const fontSize = parseCssPixelValue(countStyle.fontSize, 11);
+		primitives.push({
+			kind: "text",
+			id: `${positioned.node.id}:task-rollup-text`,
+			x:
+				countRect.width > 0
+					? positioned.x + (countRect.left - contentRect.left) / scale
+					: x + 6,
+			y:
+				countRect.height > 0
+					? positioned.y +
+						(countRect.top - contentRect.top) / scale +
+						countRect.height / scale * 0.78
+					: y + height * 0.72,
+			text: countText,
+			fontFamily: countStyle.fontFamily || "sans-serif",
+			fontSize,
+			fontWeight: countStyle.fontWeight || "600",
+			fontStyle: countStyle.fontStyle === "italic" ? "italic" : "normal",
+			fill: resolveColor(countStyle.color),
+			textAnchor: "start",
+		});
+	}
+}
+
 function appendExportNodeAssetPrimitives(
 	primitives: MindMapExportPrimitive[],
 	element: HTMLElement,
@@ -1321,6 +1430,13 @@ function captureExportTextPrimitives(
 	while (textNode !== null) {
 		throwIfMindMapExportAborted(signal);
 		const parent = textNode.parentElement ?? label;
+		if (
+			parent.closest("mjx-assistive-mml, .obmind-node-text-run-math svg") !==
+			null
+		) {
+			textNode = walker.nextNode();
+			continue;
+		}
 		const style = ownerWindow.getComputedStyle(parent);
 		for (const fragment of collectMindMapExportTextLineFragments(
 			ownerDocument,
@@ -1370,7 +1486,7 @@ function captureExportTextPrimitives(
 				) +
 				(lineHeight - fontSize) / 2 +
 				fontSize * 0.8,
-			text: label.textContent ?? positioned.node.text,
+			text: extractExportLabelFallbackText(label, positioned.node.text),
 			fill: resolveColor(style.color),
 			fontFamily: style.fontFamily,
 			fontSize,
@@ -1381,6 +1497,19 @@ function captureExportTextPrimitives(
 				: undefined,
 		},
 	];
+}
+
+function extractExportLabelFallbackText(
+	label: HTMLElement,
+	fallback: string,
+): string {
+	const clone = label.cloneNode(true) as HTMLElement;
+	for (const hidden of Array.from(
+		clone.querySelectorAll("mjx-assistive-mml, .obmind-node-text-run-math svg"),
+	)) {
+		hidden.remove();
+	}
+	return clone.textContent ?? fallback;
 }
 
 /**
@@ -1618,6 +1747,304 @@ export function parseCssPixelValue(
 	}
 	const parsed = Number.parseFloat(value);
 	return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+const SAFE_DATA_IMAGE_PREFIX_PATTERN =
+	/^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=._+-]+)*,/i;
+const MAX_EXPORT_NODE_IMAGE_SIDE_PX = 1_024;
+
+export function collectResolvedExportImageDataUrls(
+	elements: Iterable<HTMLElement>,
+	ownerDocument: Document,
+	signal: AbortSignal | undefined,
+): ReadonlyMap<HTMLImageElement, string> {
+	const resolved = new Map<HTMLImageElement, string>();
+	for (const element of elements) {
+		throwIfMindMapExportAborted(signal);
+		const images = element.querySelectorAll<HTMLImageElement>(
+			".obmind-node-media img.obmind-node-image",
+		);
+		for (const image of Array.from(images)) {
+			throwIfMindMapExportAborted(signal);
+			const source = image.getAttribute("src") ?? image.src ?? "";
+			if (SAFE_DATA_IMAGE_PREFIX_PATTERN.test(source)) {
+				resolved.set(image, source);
+				continue;
+			}
+			if (
+				!image.complete ||
+				image.naturalWidth <= 0 ||
+				image.naturalHeight <= 0
+			) {
+				continue;
+			}
+			const longestSide = Math.max(
+				image.naturalWidth,
+				image.naturalHeight,
+			);
+			const downscale =
+				longestSide > MAX_EXPORT_NODE_IMAGE_SIDE_PX
+					? MAX_EXPORT_NODE_IMAGE_SIDE_PX / longestSide
+					: 1;
+			const targetWidth = Math.max(
+				1,
+				Math.round(image.naturalWidth * downscale),
+			);
+			const targetHeight = Math.max(
+				1,
+				Math.round(image.naturalHeight * downscale),
+			);
+			const canvas = (ownerDocument as HtmlElementFactory).createElement(
+				"canvas",
+			);
+			canvas.width = targetWidth;
+			canvas.height = targetHeight;
+			try {
+				const context = canvas.getContext("2d");
+				if (context === null) {
+					continue;
+				}
+				context.drawImage(image, 0, 0, targetWidth, targetHeight);
+				const dataUrl = canvas.toDataURL("image/png");
+				if (SAFE_DATA_IMAGE_PREFIX_PATTERN.test(dataUrl)) {
+					resolved.set(image, dataUrl);
+				}
+			} catch {
+				// Tainted cross-origin images or non-2d test canvases cannot be serialized.
+			} finally {
+				canvas.width = 0;
+				canvas.height = 0;
+			}
+		}
+	}
+	return resolved;
+}
+
+function appendExportNodeMediaPrimitives(
+	primitives: MindMapExportPrimitive[],
+	element: HTMLElement,
+	positioned: PositionedNode,
+	content: HTMLElement,
+	resolvedImageDataUrls: ReadonlyMap<HTMLImageElement, string> | undefined,
+	coordinateScale: number,
+	signal: AbortSignal | undefined,
+): void {
+	if (resolvedImageDataUrls === undefined || resolvedImageDataUrls.size === 0) {
+		return;
+	}
+	const ownerWindow = element.ownerDocument.defaultView;
+	const media = element.querySelector<HTMLElement>(".obmind-node-media");
+	if (media === null || media.hidden || ownerWindow === null) {
+		return;
+	}
+	const contentRect = content.getBoundingClientRect();
+	const scale = normalizeMindMapExportCoordinateScale(coordinateScale);
+	const images = Array.from(
+		media.querySelectorAll<HTMLImageElement>("img.obmind-node-image"),
+	);
+	for (let index = 0; index < images.length; index += 1) {
+		throwIfMindMapExportAborted(signal);
+		const img = images[index];
+		if (img === undefined) {
+			continue;
+		}
+		const href = resolvedImageDataUrls.get(img);
+		if (href === undefined) {
+			continue;
+		}
+		const rect = img.getBoundingClientRect();
+		const width =
+			rect.width > 0
+				? rect.width / scale
+				: Math.max(0, img.width / scale);
+		const height =
+			rect.height > 0
+				? rect.height / scale
+				: Math.max(0, img.height / scale);
+		if (width <= 0 || height <= 0) {
+			continue;
+		}
+		const x =
+			rect.width > 0 && contentRect.width > 0
+				? positioned.x + (rect.left - contentRect.left) / scale
+				: positioned.x + 12;
+		const y =
+			rect.height > 0 && contentRect.height > 0
+				? positioned.y + (rect.top - contentRect.top) / scale
+				: positioned.y + 8;
+		const style = ownerWindow.getComputedStyle(img);
+		const radius = Math.min(
+			width / 2,
+			height / 2,
+			parseCssPixelValue(style.borderTopLeftRadius, 6),
+		);
+		const opacity = Number.parseFloat(style.opacity);
+		const imagePrimitive: MindMapExportImagePrimitive = {
+			kind: "image",
+			id: `${positioned.node.id}:media:${String(index)}`,
+			x,
+			y,
+			width,
+			height,
+			href,
+			...(radius > 0 ? { radiusX: radius, radiusY: radius } : {}),
+			preserveAspectRatio: "xMidYMid slice",
+			...(Number.isFinite(opacity) && opacity < 0.999 ? { opacity } : {}),
+		};
+		primitives.push(imagePrimitive);
+	}
+}
+
+function appendExportInlineBackgroundPrimitives(
+	primitives: MindMapExportPrimitive[],
+	element: HTMLElement,
+	positioned: PositionedNode,
+	content: HTMLElement,
+	resolveColor: ExportColorResolver,
+	coordinateScale: number,
+	signal: AbortSignal | undefined,
+): void {
+	const label = element.querySelector<HTMLElement>(".obmind-node-label");
+	const ownerDocument = element.ownerDocument;
+	const ownerWindow = ownerDocument.defaultView;
+	if (label === null || ownerWindow === null) {
+		return;
+	}
+	const runs = Array.from(
+		label.querySelectorAll<HTMLElement>(
+			".obmind-node-text-run-code, .obmind-node-text-run-highlight, .obmind-node-text-run-tag, .obmind-node-math-fallback",
+		),
+	);
+	if (runs.length === 0) {
+		return;
+	}
+	const contentRect = content.getBoundingClientRect();
+	const scale = normalizeMindMapExportCoordinateScale(coordinateScale);
+	for (let runIndex = 0; runIndex < runs.length; runIndex += 1) {
+		throwIfMindMapExportAborted(signal);
+		const run = runs[runIndex];
+		if (run === undefined) {
+			continue;
+		}
+		const style = ownerWindow.getComputedStyle(run);
+		const background = resolveColor(style.backgroundColor);
+		const borderWidth = parseCssPixelValue(style.borderTopWidth, 0);
+		const borderColor =
+			borderWidth > 0 ? resolveColor(style.borderTopColor) : "transparent";
+		if (
+			(background === "transparent" || background === "none") &&
+			(borderWidth <= 0 || borderColor === "transparent")
+		) {
+			continue;
+		}
+		const rect = run.getBoundingClientRect();
+		const width = rect.width / scale;
+		const height = rect.height / scale;
+		if (width <= 0 || height <= 0) {
+			continue;
+		}
+		const x = positioned.x + (rect.left - contentRect.left) / scale;
+		const y = positioned.y + (rect.top - contentRect.top) / scale;
+		const radius = Math.min(
+			width / 2,
+			height / 2,
+			parseCssPixelValue(style.borderTopLeftRadius, 4),
+		);
+		primitives.push({
+			kind: "rect",
+			id: `${positioned.node.id}:inline-bg:${String(runIndex)}`,
+			x,
+			y,
+			width,
+			height,
+			radiusX: radius,
+			radiusY: radius,
+			fill:
+				background === "transparent" || background === "none"
+					? { kind: "none" }
+					: { kind: "color", value: background },
+			stroke: borderColor,
+			strokeWidth: borderWidth,
+		});
+	}
+}
+
+function appendExportInlineMathSvgPrimitives(
+	primitives: MindMapExportPrimitive[],
+	element: HTMLElement,
+	positioned: PositionedNode,
+	content: HTMLElement,
+	resolveColor: ExportColorResolver,
+	coordinateScale: number,
+	signal: AbortSignal | undefined,
+): void {
+	const label = element.querySelector<HTMLElement>(".obmind-node-label");
+	const ownerWindow = element.ownerDocument.defaultView;
+	if (label === null || ownerWindow === null || typeof XMLSerializer === "undefined") {
+		return;
+	}
+	const svgs = Array.from(
+		label.querySelectorAll<SVGSVGElement>(".obmind-node-text-run-math svg"),
+	);
+	if (svgs.length === 0) {
+		return;
+	}
+	const contentRect = content.getBoundingClientRect();
+	const scale = normalizeMindMapExportCoordinateScale(coordinateScale);
+	const serializer = new XMLSerializer();
+	for (let index = 0; index < svgs.length; index += 1) {
+		throwIfMindMapExportAborted(signal);
+		const svg = svgs[index];
+		if (svg === undefined) {
+			continue;
+		}
+		const rect = svg.getBoundingClientRect();
+		const width = rect.width / scale;
+		const height = rect.height / scale;
+		if (width <= 0 || height <= 0) {
+			continue;
+		}
+		const clone = svg.cloneNode(true) as SVGSVGElement;
+		clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+		const resolvedColor = resolveColor(
+			ownerWindow.getComputedStyle(svg).color,
+		);
+		if (resolvedColor !== "transparent" && resolvedColor.length > 0) {
+			clone.setAttribute("color", resolvedColor);
+			clone.style.color = resolvedColor;
+		}
+		const serialized = serializer.serializeToString(clone);
+		const href = encodeUtf8SvgDataUrl(serialized);
+		if (href === null) {
+			continue;
+		}
+		primitives.push({
+			kind: "image",
+			id: `${positioned.node.id}:math:${String(index)}`,
+			x: positioned.x + (rect.left - contentRect.left) / scale,
+			y: positioned.y + (rect.top - contentRect.top) / scale,
+			width,
+			height,
+			href,
+			preserveAspectRatio: "xMidYMid meet",
+		});
+	}
+}
+
+function encodeUtf8SvgDataUrl(svgMarkup: string): string | null {
+	try {
+		const bytes = new TextEncoder().encode(svgMarkup);
+		let binary = "";
+		for (let index = 0; index < bytes.length; index += 1) {
+			const byte = bytes[index];
+			if (byte !== undefined) {
+				binary += String.fromCharCode(byte);
+			}
+		}
+		return `data:image/svg+xml;base64,${btoa(binary)}`;
+	} catch {
+		return null;
+	}
 }
 
 function setExportCssProperty(

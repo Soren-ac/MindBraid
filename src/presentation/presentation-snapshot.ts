@@ -26,6 +26,10 @@ export function cloneMindMapPresentation(
 			]),
 		),
 		decorations: clonePlainValue(presentation.decorations),
+		...(presentation.nodeLayouts !== undefined &&
+		presentation.nodeLayouts.size > 0
+			? { nodeLayouts: new Map(presentation.nodeLayouts) }
+			: {}),
 	};
 }
 

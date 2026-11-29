@@ -1,4 +1,7 @@
-import type { MindMapNode } from "../core/model";
+import type {
+	MindMapFrontmatterSummary,
+	MindMapNode,
+} from "../core/model";
 import type { ObMindLanguage } from "../i18n/i18n";
 import type {
 	MindMapColorScheme,
@@ -41,6 +44,17 @@ export interface MindMapRendererRichContentAdapter {
 		target: string,
 	): string | null;
 	renderInlineMath?(latex: string, container: HTMLElement): boolean;
+	renderBlockMath?(latex: string, container: HTMLElement): boolean;
+}
+
+/**
+ * Transient focus filter emphasis computed from the search/filter bar.
+ * Never persisted into Markdown or annotations.
+ */
+export interface MindMapFilterHighlight {
+	readonly active: boolean;
+	readonly matchingNodeIds: ReadonlySet<string>;
+	readonly contextNodeIds: ReadonlySet<string>;
 }
 
 /**
@@ -74,4 +88,10 @@ export interface MindMapRenderInput {
 	readonly slideshowFocus?: MindMapSlideshowVisualFocus;
 	/** Transient topic highlighted via split-pane Markdown cursor sync. */
 	readonly editorSyncedNodeId?: string | null;
+	/** Optional YAML frontmatter summary parsed from the current note. */
+	readonly frontmatter?: MindMapFrontmatterSummary;
+	/** Transient focus filter emphasis; omitted means no active filter. */
+	readonly filterHighlight?: MindMapFilterHighlight;
+	/** Whether parent topics show a descendant task completion rollup chip. */
+	readonly showTaskProgressRollup?: boolean;
 }

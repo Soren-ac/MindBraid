@@ -78,6 +78,12 @@ export interface PersistentCollapsedNodeAnnotation {
 	readonly status: AnnotationRecordStatus;
 }
 
+export interface PersistentNodeLayoutAnnotation {
+	readonly target: PersistentNodeRef;
+	readonly status: AnnotationRecordStatus;
+	readonly engineId: string;
+}
+
 interface PersistentDecorationBase {
 	readonly id: string;
 	readonly variant?: string;
@@ -109,6 +115,7 @@ export interface PersistentRelationshipDecoration
 	readonly from: PersistentNodeRef;
 	readonly to: PersistentNodeRef;
 	readonly label?: string;
+	readonly controlOffset?: { readonly x: number; readonly y: number };
 }
 
 export type PersistentDecorationAnnotation =
@@ -129,6 +136,7 @@ export interface DocumentAnnotationRecord {
 	readonly edges: readonly PersistentEdgePresentationAnnotation[];
 	readonly decorations: readonly PersistentDecorationAnnotation[];
 	readonly collapsed: readonly PersistentCollapsedNodeAnnotation[];
+	readonly nodeLayouts?: readonly PersistentNodeLayoutAnnotation[];
 	readonly viewport: MindMapViewportState | null;
 }
 
@@ -724,6 +732,14 @@ export function mergeDocumentAnnotationRecordFields(
 		collapsed: selected.has("collapsed")
 			? captured.collapsed
 			: base.collapsed,
+		...(selected.has("layout")
+			? captured.nodeLayouts !== undefined &&
+			  captured.nodeLayouts.length > 0
+				? { nodeLayouts: captured.nodeLayouts }
+				: {}
+			: base.nodeLayouts !== undefined && base.nodeLayouts.length > 0
+				? { nodeLayouts: base.nodeLayouts }
+				: {}),
 		viewport: selected.has("viewport")
 			? captured.viewport
 			: base.viewport,
@@ -1148,12 +1164,36 @@ export function hydrateDocumentAnnotations(
 		};
 	});
 
+	const nodeLayoutChanges = new Map<string, string | null>();
+	const reboundNodeLayouts: PersistentNodeLayoutAnnotation[] = (
+		record.nodeLayouts ?? []
+	).map((entry) => {
+		const resolution = resolvePersistentNodeRef(document, entry.target);
+		if (resolution === null || resolution.node.kind === "root") {
+			orphanedCount += 1;
+			return {
+				target: createPersistentNodeRef(entry.target.locator),
+				status: "orphaned" as const,
+				engineId: entry.engineId,
+			};
+		}
+		nodeLayoutChanges.set(resolution.node.id, entry.engineId);
+		return {
+			target: createPersistentNodeRef(resolution.locator),
+			status: "attached" as const,
+			engineId: entry.engineId,
+		};
+	});
+
 	const refreshedRecord: DocumentAnnotationRecord = {
 		...cloneDocumentAnnotationRecord(record),
 		nodes: reboundNodes,
 		edges: reboundEdges,
 		decorations: reboundDecorations,
 		collapsed: reboundCollapsed,
+		...(reboundNodeLayouts.length > 0
+			? { nodeLayouts: reboundNodeLayouts }
+			: {}),
 	};
 	const refreshedStore = upsertDocumentAnnotationRecord(store, refreshedRecord);
 	let presentation = basePresentation;
@@ -1231,6 +1271,9 @@ export function hydrateDocumentAnnotations(
 	if (runtimeDecorations.length > 0) {
 		patch = { ...patch, decorations: runtimeDecorations };
 	}
+	if (nodeLayoutChanges.size > 0) {
+		patch = { ...patch, nodeLayouts: nodeLayoutChanges };
+	}
 	let hasPresentationOverride = false;
 	const applyHydratedPatch = (candidate: MindMapPresentationPatch): void => {
 		try {
@@ -1290,6 +1333,9 @@ function splitHydrationPatch(
 	}
 	if (patch.decorations !== undefined) {
 		patches.push({ decorations: patch.decorations });
+	}
+	for (const [nodeId, engineId] of patch.nodeLayouts ?? []) {
+		patches.push({ nodeLayouts: new Map([[nodeId, engineId]]) });
 	}
 	return patches;
 }
@@ -1379,6 +1425,23 @@ export function captureDocumentAnnotations(
 			.map(cloneCollapsedEntry),
 	);
 
+	const nodeLayouts: PersistentNodeLayoutAnnotation[] = [];
+	for (const [nodeId, engineId] of presentation.nodeLayouts ?? []) {
+		const locator = createMindMapNodeLocator(document, nodeId);
+		if (locator !== null) {
+			nodeLayouts.push({
+				target: createPersistentNodeRef(locator),
+				status: "attached",
+				engineId,
+			});
+		}
+	}
+	nodeLayouts.push(
+		...(existing?.nodeLayouts ?? [])
+			.filter((entry) => entry.status === "orphaned")
+			.map(cloneNodeLayoutEntry),
+	);
+
 	const layout =
 		layoutAnnotationEqualsPresentation(
 			basePresentation.layout,
@@ -1427,6 +1490,7 @@ export function captureDocumentAnnotations(
 		edges,
 		decorations,
 		collapsed,
+		...(nodeLayouts.length > 0 ? { nodeLayouts } : {}),
 		viewport: viewport === null ? null : validateViewport(viewport),
 	});
 }
@@ -1454,6 +1518,9 @@ export function cloneDocumentAnnotationRecord(
 		edges: record.edges.map(cloneEdgeEntry),
 		decorations: record.decorations.map(cloneDecoration),
 		collapsed: record.collapsed.map(cloneCollapsedEntry),
+		...(record.nodeLayouts !== undefined && record.nodeLayouts.length > 0
+			? { nodeLayouts: record.nodeLayouts.map(cloneNodeLayoutEntry) }
+			: {}),
 		viewport: record.viewport === null ? null : { ...record.viewport },
 	};
 }
@@ -1491,6 +1558,7 @@ function isEmptyDocumentAnnotationRecord(
 		record.edges.length === 0 &&
 		record.decorations.length === 0 &&
 		record.collapsed.length === 0 &&
+		(record.nodeLayouts === undefined || record.nodeLayouts.length === 0) &&
 		record.viewport === null
 	);
 }
@@ -2096,6 +2164,11 @@ function isDocumentAnnotationRecord(
 			!Array.isArray(value.collapsed) ||
 			!value.collapsed.every(isPersistentCollapsedEntry) ||
 			!(
+				value.nodeLayouts === undefined ||
+				(Array.isArray(value.nodeLayouts) &&
+					value.nodeLayouts.every(isPersistentNodeLayoutEntry))
+			) ||
+			!(
 				value.viewport === null ||
 				isValidViewport(value.viewport)
 			)
@@ -2180,6 +2253,18 @@ function isPersistentCollapsedEntry(
 	);
 }
 
+function isPersistentNodeLayoutEntry(
+	value: unknown,
+): value is PersistentNodeLayoutAnnotation {
+	return (
+		isRecord(value) &&
+		isPersistentNodeRef(value.target) &&
+		isStatus(value.status) &&
+		typeof value.engineId === "string" &&
+		isSafePresentationIdentifier(value.engineId)
+	);
+}
+
 function isPersistentDecoration(
 	value: unknown,
 ): value is PersistentDecorationAnnotation {
@@ -2222,11 +2307,27 @@ function isPersistentDecoration(
 			return (
 				isPersistentNodeRef(value.from) &&
 				isPersistentNodeRef(value.to) &&
-				isOptionalText(value.label)
+				isOptionalText(value.label) &&
+				isOptionalControlOffset(value.controlOffset)
 			);
 		default:
 			return false;
 	}
+}
+
+function isOptionalControlOffset(value: unknown): boolean {
+	if (value === undefined) {
+		return true;
+	}
+	return (
+		isRecord(value) &&
+		typeof value.x === "number" &&
+		typeof value.y === "number" &&
+		Number.isFinite(value.x) &&
+		Number.isFinite(value.y) &&
+		Math.abs(value.x) <= 2_000 &&
+		Math.abs(value.y) <= 2_000
+	);
 }
 
 function isPersistentNodeRef(value: unknown): value is PersistentNodeRef {
@@ -2354,6 +2455,10 @@ function hydrateDecoration(
 					toNodeId: to.node.id,
 					label: entry.label,
 					variant: entry.variant,
+					controlOffset:
+						entry.controlOffset === undefined
+							? undefined
+							: { ...entry.controlOffset },
 				}),
 			};
 		}
@@ -2420,6 +2525,10 @@ function persistDecoration(
 						to: createPersistentNodeRef(to),
 						label: decoration.label,
 						variant: decoration.variant,
+						controlOffset:
+							decoration.controlOffset === undefined
+								? undefined
+								: { ...decoration.controlOffset },
 						status: "attached" as const,
 					});
 		}
@@ -2466,6 +2575,14 @@ function migrateDocumentRecord(
 			...entry,
 			target: migrate(entry.target),
 		})),
+		...(record.nodeLayouts !== undefined && record.nodeLayouts.length > 0
+			? {
+					nodeLayouts: record.nodeLayouts.map((entry) => ({
+						...entry,
+						target: migrate(entry.target),
+					})),
+				}
+			: {}),
 	});
 }
 
@@ -2522,6 +2639,16 @@ function cloneCollapsedEntry(
 	};
 }
 
+function cloneNodeLayoutEntry(
+	entry: PersistentNodeLayoutAnnotation,
+): PersistentNodeLayoutAnnotation {
+	return {
+		target: createPersistentNodeRef(entry.target.locator),
+		status: entry.status,
+		engineId: entry.engineId,
+	};
+}
+
 function cloneDecoration(
 	entry: PersistentDecorationAnnotation,
 ): PersistentDecorationAnnotation {
@@ -2544,6 +2671,10 @@ function cloneDecoration(
 				...entry,
 				from: createPersistentNodeRef(entry.from.locator),
 				to: createPersistentNodeRef(entry.to.locator),
+				controlOffset:
+					entry.controlOffset === undefined
+						? undefined
+						: { ...entry.controlOffset },
 			});
 	}
 }

@@ -37,7 +37,22 @@ export type MindMapListMarker =
 	| MindMapUnorderedListMarker
 	| MindMapOrderedListMarker;
 export type MindMapTaskState = "unchecked" | "checked";
-export type MindMapNodeBodyBlockKind = "paragraph" | "blockquote" | "code";
+export type MindMapNodeBodyBlockKind =
+	| "paragraph"
+	| "blockquote"
+	| "code"
+	| "table"
+	| "math";
+
+export interface MindMapFrontmatterProperty {
+	readonly key: string;
+	readonly value: string;
+}
+
+export interface MindMapFrontmatterSummary {
+	readonly properties: readonly MindMapFrontmatterProperty[];
+	readonly tags: readonly string[];
+}
 
 /**
  * Source-derived non-structural note block attached to its owning heading or
@@ -176,6 +191,7 @@ export interface MindMapDocument {
 	readonly sourceRevision: string;
 	readonly rawIsEmpty: boolean;
 	readonly hasStructuralNodes: boolean;
+	readonly frontmatter?: MindMapFrontmatterSummary;
 }
 
 export type LayoutDirection = "left-to-right" | "top-to-bottom";

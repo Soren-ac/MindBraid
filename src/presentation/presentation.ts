@@ -696,11 +696,17 @@ export interface MindMapSummaryDecoration extends MindMapDecorationBase {
   readonly text: string;
 }
 
+export interface MindMapDecorationControlOffset {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface MindMapRelationshipDecoration extends MindMapDecorationBase {
   readonly kind: "relationship";
   readonly fromNodeId: string;
   readonly toNodeId: string;
   readonly label?: string;
+  readonly controlOffset?: MindMapDecorationControlOffset;
 }
 
 /**
@@ -728,6 +734,8 @@ export interface MindMapPresentation {
   readonly nodes: ReadonlyMap<string, MindMapNodePresentation>;
   readonly edges: ReadonlyMap<string, MindMapEdgePresentation>;
   readonly decorations: readonly MindMapDecoration[];
+  /** Optional per-branch subtree layout engine ID overrides (non-root nodes). */
+  readonly nodeLayouts?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -867,9 +875,78 @@ export type MindMapInteractionEvent =
       readonly type: "canvas-clear-selection";
     }
   | {
-      /** Select one presentation decoration without mutating Markdown. */
+      readonly type: "node-body-note-commit";
+      readonly nodeId: string;
+      readonly sourceSnapshot: MindMapNodeEditSnapshot;
+      readonly noteText: string;
+    }
+  | {
+      readonly type: "node-convert-request";
+      readonly nodeIds: readonly string[];
+      readonly targetKind: "heading" | "list" | "task";
+      readonly sourceRevision: string;
+    }
+  | {
+      /** Select or deselect one presentation decoration without mutating Markdown. */
       readonly type: "decoration-select";
+      readonly decorationId: string | null;
+    }
+  | {
+      /** Delete one presentation decoration directly from the canvas. */
+      readonly type: "decoration-delete";
       readonly decorationId: string;
+    }
+  | {
+      /** Update one presentation decoration's text/label directly from the canvas. */
+      readonly type: "decoration-update-text";
+      readonly decorationId: string;
+      readonly text: string;
+    }
+  | {
+      /** Rebind one presentation decoration to the specified node IDs. */
+      readonly type: "decoration-rebind-targets";
+      readonly decorationId: string;
+      readonly nodeIds: readonly string[];
+    }
+  | {
+      /** Drag a selected relationship curve control handle on canvas. */
+      readonly type: "decoration-relationship-control-drag";
+      readonly decorationId: string;
+      readonly phase: "update" | "commit" | "cancel";
+      readonly controlOffset: MindMapDecorationControlOffset;
+    }
+  | {
+      /** Create a decoration directly from selected canvas topic(s). */
+      readonly type: "decoration-quick-create";
+      readonly kind: "relationship" | "boundary" | "summary";
+      readonly nodeIds: readonly string[];
+    }
+  | {
+      /** Hovering a topic link triggers host preview (when supported). */
+      readonly type: "node-link-hover";
+      readonly nodeId: string;
+      readonly linkIndex: number;
+      readonly targetElement: unknown;
+    }
+  | {
+      /** Dropping external Obsidian file/URI/text onto a node inserts a child topic. */
+      readonly type: "node-external-drop";
+      readonly nodeId: string;
+      readonly sourceSnapshot: MindMapNodeEditSnapshot;
+      readonly droppedText: string;
+      readonly obsidianUri?: string;
+    }
+  | {
+      /** Extract a non-root branch subtree into a standalone Markdown note. */
+      readonly type: "node-extract-branch";
+      readonly nodeId: string;
+      readonly sourceRevision: string;
+    }
+  | {
+      /** Override (or reset when null) the layout engine of one branch subtree. */
+      readonly type: "node-layout-override";
+      readonly nodeId: string;
+      readonly engineId: string | null;
     }
   | {
       readonly type: "viewport-change";

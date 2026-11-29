@@ -1,6 +1,7 @@
 import { ItemView, Scope, type WorkspaceLeaf } from "obsidian";
 
 import { findMindMapNodeForSourceLine } from "../core/parser";
+import { isLocalMindMapLinkTarget } from "../core/link-target";
 import { OBMIND_ICON_ID } from "../ui/branding";
 import type { ObMindAppearanceMode } from "../application/config";
 import type {
@@ -77,6 +78,7 @@ import {
 	type MindMapNodeCreationResult,
 	type MindMapNodeEditResult,
 } from "../topic/mutation/node-edit-workflow";
+import type { NodeConvertTargetKind } from "../topic/mutation/node-convert";
 import type { NodeCreateKind } from "../topic/mutation/node-insert";
 import type {
 	MindMapNodeMoveResult,
@@ -312,6 +314,7 @@ export interface MindMapViewHost {
 	setAppearanceMode(appearanceMode: ObMindAppearanceMode): Promise<void>;
 	getMindMapLanguage(): ObMindLanguage;
 	setMindMapLanguage(language: ObMindLanguage): Promise<void>;
+	getMindMapShowTaskProgressRollup(): boolean;
 	scrollVisibleMarkdownEditorToLine(sourcePath: string, line: number): void;
 	getMindMapTopicCommandAvailability(
 		source: MindMapTopicCommandAvailabilitySource | null,
@@ -362,6 +365,27 @@ export interface MindMapViewHost {
 		node: MindMapNodeEditSnapshot,
 		newText: string,
 	): Promise<MindMapNodeEditResult>;
+	updateMindMapNodeBodyNote(
+		node: MindMapNodeEditSnapshot,
+		noteText: string,
+	): Promise<MindMapNodeEditResult>;
+	convertMindMapNodes(
+		document: MindMapDocument,
+		nodeIds: readonly string[],
+		targetKind: NodeConvertTargetKind,
+		sourceRevision: string,
+	): Promise<MindMapTopicCommandResult>;
+	dropExternalTextOntoNode(
+		document: MindMapDocument,
+		node: MindMapNodeEditSnapshot,
+		droppedText: string,
+		obsidianUri?: string,
+	): Promise<MindMapTopicCommandResult>;
+	extractBranchToNewNote(
+		document: MindMapDocument,
+		nodeId: string,
+		sourceRevision: string,
+	): Promise<MindMapTopicCommandResult>;
 	toggleMindMapTask(
 		node: MindMapNodeEditSnapshot,
 	): Promise<MindMapNodeEditResult>;
@@ -458,6 +482,9 @@ export class MindMapView extends ItemView {
 			"v",
 			"z",
 			"y",
+			"g",
+			"]",
+			"】",
 		]) {
 			this.scope.register(
 				null,
@@ -908,13 +935,23 @@ export class MindMapView extends ItemView {
 			this.resetPresenterSession();
 		}
 
+		const effectivePresentation = this.getEffectivePresentation(state);
+		if (
+			interaction.selectedDecorationId !== null &&
+			!effectivePresentation.decorations.some(
+				(decoration) => decoration.id === interaction.selectedDecorationId,
+			)
+		) {
+			interaction = { ...interaction, selectedDecorationId: null };
+		}
+
 		const presenter = this.createPresenterFrame();
 		this.frontend.update({
 			document: frontendDocument,
 			language: this.host.getMindMapLanguage(),
 			appearanceMode: this.host.getMindMapAppearanceMode(),
 			colorScheme: this.resolveColorScheme(),
-			presentation: this.getEffectivePresentation(state),
+			presentation: effectivePresentation,
 			interaction,
 				interactionMode:
 					isMindMapSlideshowActive(slideshowState) ||
@@ -936,6 +973,7 @@ export class MindMapView extends ItemView {
 			...(this.editorSyncedNodeId === null
 				? {}
 				: { editorSyncedNodeId: this.editorSyncedNodeId }),
+			showTaskProgressRollup: this.host.getMindMapShowTaskProgressRollup(),
 			capabilities: this.host.getMindMapFrontendCapabilities(),
 			topicCommandAvailability:
 				this.host.getMindMapTopicCommandAvailability(
@@ -1263,6 +1301,60 @@ export class MindMapView extends ItemView {
 				}
 				await this.executeTopicCommand(event);
 				return;
+			case "edit-node-body-note":
+				if (this.isSlideshowReadOnly()) {
+					return;
+				}
+				await this.updateNodeBodyNote(
+					event.nodeId,
+					event.sourceSnapshot,
+					event.noteText,
+				);
+				return;
+			case "convert-nodes":
+				if (this.isSlideshowReadOnly()) {
+					return;
+				}
+				await this.convertNodes(
+					event.nodeIds,
+					event.targetKind,
+					event.sourceRevision,
+				);
+				return;
+			case "hover-node-link":
+				if (
+					isLocalMindMapLinkTarget(event.link.target) &&
+					event.targetElement instanceof HTMLElement
+				) {
+					const hoverWin = event.targetElement.ownerDocument.defaultView;
+					const HoverEventCtor = hoverWin?.MouseEvent ?? MouseEvent;
+					this.app.workspace.trigger("hover-link", {
+						event: new HoverEventCtor("mouseover", { bubbles: true }),
+						source: "obmind",
+						hoverParent: this,
+						targetEl: event.targetElement,
+						linktext: event.link.target,
+						sourcePath: event.sourcePath,
+					});
+				}
+				return;
+			case "drop-external-onto-node":
+				if (this.isSlideshowReadOnly()) {
+					return;
+				}
+				await this.dropExternalOntoNode(
+					event.nodeId,
+					event.sourceSnapshot,
+					event.droppedText,
+					event.obsidianUri,
+				);
+				return;
+			case "extract-branch":
+				if (this.isSlideshowReadOnly()) {
+					return;
+				}
+				await this.extractBranch(event.nodeId, event.sourceRevision);
+				return;
 			case "expand-all":
 				if (this.isSlideshowReadOnly()) {
 					return;
@@ -1565,14 +1657,24 @@ export class MindMapView extends ItemView {
 					this.renderCurrentFrame();
 				}
 				return;
-			case "select-decoration":
+			case "select-decoration": {
 				if (this.isSlideshowReadOnly()) {
 					return;
 				}
-				if (this.session.setSelectedDecoration(event.decorationId)) {
+				const availableDecorations =
+					this.currentState !== null
+						? this.getEffectivePresentation(this.currentState).decorations
+						: undefined;
+				if (
+					this.session.setSelectedDecoration(
+						event.decorationId,
+						availableDecorations,
+					)
+				) {
 					this.renderCurrentFrame();
 				}
 				return;
+			}
 			case "selection-change":
 				if (this.isSlideshowReadOnly()) {
 					return;
@@ -3575,6 +3677,195 @@ export class MindMapView extends ItemView {
 		);
 	}
 
+	private async updateNodeBodyNote(
+		nodeId: string,
+		sourceSnapshot: MindMapNodeEditSnapshot,
+		noteText: string,
+	): Promise<void> {
+		if (this.structuralEditInFlight) {
+			throw new ObMindLocalizedError("error.operation-in-progress");
+		}
+		const state = this.currentState;
+		if (
+			state?.status !== "ready" ||
+			sourceSnapshot.id !== nodeId ||
+			sourceSnapshot.sourceRevision !== state.document.sourceRevision ||
+			sourceSnapshot.source.path !== state.source.path
+		) {
+			throw new ObMindLocalizedError("error.stale-source");
+		}
+		this.structuralEditInFlight = true;
+		try {
+			const result = await this.host.updateMindMapNodeBodyNote(
+				sourceSnapshot,
+				noteText,
+			);
+			const latest = this.currentState;
+			if (
+				this.resourcesReleased ||
+				latest?.status !== "ready" ||
+				latest.document.sourceRevision !==
+					result.document.sourceRevision ||
+				latest.source.path !== result.document.root.source.path
+			) {
+				return;
+			}
+			this.session.setSelection(new Set([result.nodeId]), result.nodeId);
+			this.renderCurrentFrame();
+		} finally {
+			this.structuralEditInFlight = false;
+		}
+	}
+
+	private async convertNodes(
+		nodeIds: readonly string[],
+		targetKind: NodeConvertTargetKind,
+		sourceRevision: string,
+	): Promise<void> {
+		if (this.structuralEditInFlight) {
+			throw new ObMindLocalizedError("error.operation-in-progress");
+		}
+		const state = this.currentState;
+		if (
+			state?.status !== "ready" ||
+			sourceRevision !== state.document.sourceRevision
+		) {
+			throw new ObMindLocalizedError("error.stale-source");
+		}
+		this.structuralEditInFlight = true;
+		try {
+			const result = await this.host.convertMindMapNodes(
+				state.document,
+				nodeIds,
+				targetKind,
+				sourceRevision,
+			);
+			const latest = this.currentState;
+			if (
+				this.resourcesReleased ||
+				latest?.status !== "ready" ||
+				latest.document.sourceRevision !==
+					result.document.sourceRevision ||
+				latest.source.path !== result.document.root.source.path
+			) {
+				return;
+			}
+			if (result.changed) {
+				this.session.setSelection(
+					new Set(result.selectedNodeIds),
+					result.primaryNodeId,
+				);
+			}
+			this.renderCurrentFrame();
+		} finally {
+			this.structuralEditInFlight = false;
+		}
+	}
+
+	public async extractSelectedBranch(): Promise<void> {
+		const state = this.currentState;
+		if (state?.status !== "ready" || this.isSlideshowReadOnly()) {
+			return;
+		}
+		const targetNodeId =
+			this.session.getInteractionState().primarySelectedNodeId;
+		if (targetNodeId === null || targetNodeId === state.document.root.id) {
+			return;
+		}
+		await this.extractBranch(targetNodeId, state.document.sourceRevision);
+	}
+
+	private async dropExternalOntoNode(
+		nodeId: string,
+		sourceSnapshot: MindMapNodeEditSnapshot,
+		droppedText: string,
+		obsidianUri?: string,
+	): Promise<void> {
+		if (this.structuralEditInFlight) {
+			throw new ObMindLocalizedError("error.operation-in-progress");
+		}
+		const state = this.currentState;
+		if (
+			state?.status !== "ready" ||
+			sourceSnapshot.id !== nodeId ||
+			sourceSnapshot.sourceRevision !== state.document.sourceRevision ||
+			sourceSnapshot.source.path !== state.source.path
+		) {
+			throw new ObMindLocalizedError("error.stale-source");
+		}
+		this.structuralEditInFlight = true;
+		try {
+			const result = await this.host.dropExternalTextOntoNode(
+				state.document,
+				sourceSnapshot,
+				droppedText,
+				obsidianUri,
+			);
+			const latest = this.currentState;
+			if (
+				this.resourcesReleased ||
+				latest?.status !== "ready" ||
+				latest.document.sourceRevision !==
+					result.document.sourceRevision ||
+				latest.source.path !== result.document.root.source.path
+			) {
+				return;
+			}
+			if (result.changed) {
+				this.session.setSelection(
+					new Set(result.selectedNodeIds),
+					result.primaryNodeId,
+				);
+			}
+			this.renderCurrentFrame();
+		} finally {
+			this.structuralEditInFlight = false;
+		}
+	}
+
+	private async extractBranch(
+		nodeId: string,
+		sourceRevision: string,
+	): Promise<void> {
+		if (this.structuralEditInFlight) {
+			throw new ObMindLocalizedError("error.operation-in-progress");
+		}
+		const state = this.currentState;
+		if (
+			state?.status !== "ready" ||
+			sourceRevision !== state.document.sourceRevision
+		) {
+			throw new ObMindLocalizedError("error.stale-source");
+		}
+		this.structuralEditInFlight = true;
+		try {
+			const result = await this.host.extractBranchToNewNote(
+				state.document,
+				nodeId,
+				sourceRevision,
+			);
+			const latest = this.currentState;
+			if (
+				this.resourcesReleased ||
+				latest?.status !== "ready" ||
+				latest.document.sourceRevision !==
+					result.document.sourceRevision ||
+				latest.source.path !== result.document.root.source.path
+			) {
+				return;
+			}
+			if (result.changed) {
+				this.session.setSelection(
+					new Set(result.selectedNodeIds),
+					result.primaryNodeId,
+				);
+			}
+			this.renderCurrentFrame();
+		} finally {
+			this.structuralEditInFlight = false;
+		}
+	}
+
 	private async toggleTask(
 		nodeId: string,
 		sourceSnapshot: MindMapNodeEditSnapshot,
@@ -4041,6 +4332,18 @@ export class MindMapView extends ItemView {
 		this.frontend?.execute({ type: "toggle-shortcuts-help" });
 	}
 
+	public toggleBoundaryGroup(): void {
+		if (!this.isSlideshowReadOnly() && this.currentState?.status === "ready") {
+			this.frontend?.execute({ type: "toggle-boundary-group" });
+		}
+	}
+
+	public toggleBranchSummary(): void {
+		if (!this.isSlideshowReadOnly() && this.currentState?.status === "ready") {
+			this.frontend?.execute({ type: "toggle-branch-summary" });
+		}
+	}
+
 	public toggleSplitSync(): void {
 		this.splitSyncEnabled = !this.splitSyncEnabled;
 		if (!this.splitSyncEnabled) {
@@ -4345,7 +4648,16 @@ function shouldConsumeSlideshowAuthoringShortcut(
 		return false;
 	}
 	const key = event.key.toLowerCase();
-	if (key === "c" || key === "x" || key === "v" || key === "z" || key === "y") {
+	if (
+		key === "c" ||
+		key === "x" ||
+		key === "v" ||
+		key === "z" ||
+		key === "y" ||
+		key === "g" ||
+		key === "]" ||
+		key === "】"
+	) {
 		return event.ctrlKey || event.metaKey;
 	}
 	if (event.ctrlKey || event.metaKey) {
@@ -4368,7 +4680,7 @@ function describePresentationPatchPersistence(
 } {
 	const fields = new Set<DocumentAnnotationField>();
 	let clearsViewport = false;
-	if (patch.layout !== undefined) {
+	if (patch.layout !== undefined || patch.nodeLayouts !== undefined) {
 		fields.add("layout");
 		clearsViewport = true;
 	}

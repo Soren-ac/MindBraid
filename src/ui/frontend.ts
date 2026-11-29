@@ -29,6 +29,7 @@ import type {
 	SourceLocation,
 } from "../core/model";
 import type { NodeMovePlacement } from "../topic/mutation/node-move";
+import type { NodeConvertTargetKind } from "../topic/mutation/node-convert";
 import {
 	type MindMapEdgeRouting,
 	type MindMapColorScheme,
@@ -663,6 +664,8 @@ export interface MindMapFrontendFrame {
 	readonly splitSyncEnabled?: boolean;
 	/** Optional topic synced with active Markdown editor cursor line. */
 	readonly editorSyncedNodeId?: string | null;
+	/** Host-configured setting for parent descendant task progress rollup chips. */
+	readonly showTaskProgressRollup?: boolean;
 	/**
 	 * Saved, authored presentation decks for this document. This remains
 	 * optional until the host persistence adapter has supplied a deck frame.
@@ -932,6 +935,36 @@ export type MindMapFrontendEvent =
 			readonly type: "execute-topic-command";
 	  } & MindMapTopicCommandRequest)
 	| {
+			readonly type: "edit-node-body-note";
+			readonly nodeId: string;
+			readonly sourceSnapshot: MindMapNodeEditSnapshot;
+			readonly noteText: string;
+	  }
+	| {
+			readonly type: "convert-nodes";
+			readonly nodeIds: readonly string[];
+			readonly targetKind: NodeConvertTargetKind;
+			readonly sourceRevision: string;
+	  }
+	| {
+			readonly type: "hover-node-link";
+			readonly sourcePath: string;
+			readonly link: MindMapInlineLink;
+			readonly targetElement: unknown;
+	  }
+	| {
+			readonly type: "drop-external-onto-node";
+			readonly nodeId: string;
+			readonly sourceSnapshot: MindMapNodeEditSnapshot;
+			readonly droppedText: string;
+			readonly obsidianUri?: string;
+	  }
+	| {
+			readonly type: "extract-branch";
+			readonly nodeId: string;
+			readonly sourceRevision: string;
+	  }
+	| {
 			readonly type: "change-layout";
 			readonly layout: MindMapLayoutSpec;
 			readonly scope: MindMapPresentationScope;
@@ -1024,6 +1057,12 @@ export type MindMapFrontendEvent =
 			readonly type: "toggle-shortcuts-help";
 	  }
 	| {
+			readonly type: "toggle-boundary-group";
+	  }
+	| {
+			readonly type: "toggle-branch-summary";
+	  }
+	| {
 			readonly type: "change-focus-root";
 			readonly nodeId: string | null;
 	  }
@@ -1079,6 +1118,12 @@ export type MindMapFrontendCommand =
 	  }
 	| {
 			readonly type: "toggle-shortcuts-help";
+	  }
+	| {
+			readonly type: "toggle-boundary-group";
+	  }
+	| {
+			readonly type: "toggle-branch-summary";
 	  }
 	| {
 			readonly type: "ensure-node-in-viewport";

@@ -449,6 +449,19 @@ function scanInlineRange(
 			continue;
 		}
 
+		const comment = findObsidianComment(builder.source, index, end);
+		if (comment !== null) {
+			closeRun();
+			builder.pairs.push({
+				openStart: index,
+				openEnd: comment.end,
+				closeStart: comment.end,
+				closeEnd: comment.end,
+			});
+			index = comment.end;
+			continue;
+		}
+
 		const escapedCharacter =
 			builder.source[index] === "\\" &&
 			index + 1 < end &&
@@ -695,6 +708,21 @@ interface CodeSpan {
 	readonly contentStart: number;
 	readonly contentEnd: number;
 	readonly end: number;
+}
+
+function findObsidianComment(
+	source: string,
+	start: number,
+	end: number,
+): { readonly end: number } | null {
+	if (source[start] !== "%" || source[start + 1] !== "%") {
+		return null;
+	}
+	const closeIndex = source.indexOf("%%", start + 2);
+	if (closeIndex < 0 || closeIndex + 2 > end) {
+		return null;
+	}
+	return { end: closeIndex + 2 };
 }
 
 function findCodeSpan(
@@ -1008,6 +1036,12 @@ export function tokenizeMindMapInlineDisplay(
 		if (tag !== null) {
 			tokens.push({ kind: "tag", tag: tag.tag });
 			index = tag.end;
+			continue;
+		}
+
+		const comment = findObsidianComment(core, index, core.length);
+		if (comment !== null) {
+			index = comment.end;
 			continue;
 		}
 

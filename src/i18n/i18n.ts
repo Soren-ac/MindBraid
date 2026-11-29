@@ -1,25 +1,40 @@
 import {
 	OBMIND_CORE_EN_MESSAGES,
+	OBMIND_CORE_JA_MESSAGES,
 	OBMIND_CORE_ZH_CN_MESSAGES,
+	OBMIND_CORE_ZH_TW_MESSAGES,
 } from "./i18n-core-catalog";
 import {
 	OBMIND_FRONTEND_EN_MESSAGES,
+	OBMIND_FRONTEND_JA_MESSAGES,
 	OBMIND_FRONTEND_ZH_CN_MESSAGES,
+	OBMIND_FRONTEND_ZH_TW_MESSAGES,
 } from "./i18n-frontend-catalog";
 import {
 	OBMIND_LIBRARY_EN_MESSAGES,
+	OBMIND_LIBRARY_JA_MESSAGES,
 	OBMIND_LIBRARY_ZH_CN_MESSAGES,
+	OBMIND_LIBRARY_ZH_TW_MESSAGES,
 } from "./i18n-library-catalog";
 import {
 	OBMIND_OBSIDIAN_EN_MESSAGES,
+	OBMIND_OBSIDIAN_JA_MESSAGES,
 	OBMIND_OBSIDIAN_ZH_CN_MESSAGES,
+	OBMIND_OBSIDIAN_ZH_TW_MESSAGES,
 } from "./i18n-obsidian-catalog";
 import {
 	OBMIND_RENDERER_EN_MESSAGES,
+	OBMIND_RENDERER_JA_MESSAGES,
 	OBMIND_RENDERER_ZH_CN_MESSAGES,
+	OBMIND_RENDERER_ZH_TW_MESSAGES,
 } from "./i18n-renderer-catalog";
 
-export const OBMIND_LANGUAGES = Object.freeze(["zh-CN", "en"] as const);
+export const OBMIND_LANGUAGES = Object.freeze([
+	"zh-CN",
+	"zh-TW",
+	"en",
+	"ja",
+] as const);
 export type ObMindLanguage = (typeof OBMIND_LANGUAGES)[number];
 
 export const DEFAULT_OBMIND_LANGUAGE: ObMindLanguage = "zh-CN";
@@ -46,11 +61,29 @@ const ZH_CN_MESSAGES = {
 	...OBMIND_OBSIDIAN_ZH_CN_MESSAGES,
 } as const satisfies Record<ObMindTranslationKey, string>;
 
+const ZH_TW_MESSAGES = {
+	...OBMIND_CORE_ZH_TW_MESSAGES,
+	...OBMIND_FRONTEND_ZH_TW_MESSAGES,
+	...OBMIND_LIBRARY_ZH_TW_MESSAGES,
+	...OBMIND_RENDERER_ZH_TW_MESSAGES,
+	...OBMIND_OBSIDIAN_ZH_TW_MESSAGES,
+} as const satisfies Record<ObMindTranslationKey, string>;
+
+const JA_MESSAGES = {
+	...OBMIND_CORE_JA_MESSAGES,
+	...OBMIND_FRONTEND_JA_MESSAGES,
+	...OBMIND_LIBRARY_JA_MESSAGES,
+	...OBMIND_RENDERER_JA_MESSAGES,
+	...OBMIND_OBSIDIAN_JA_MESSAGES,
+} as const satisfies Record<ObMindTranslationKey, string>;
+
 const CATALOGS: Readonly<
 	Record<ObMindLanguage, Readonly<Record<ObMindTranslationKey, string>>>
 > = Object.freeze({
 	"zh-CN": ZH_CN_MESSAGES,
+	"zh-TW": ZH_TW_MESSAGES,
 	en: EN_MESSAGES,
+	ja: JA_MESSAGES,
 });
 
 const NAMED_PARAMETER_PATTERN = /\{([A-Za-z][A-Za-z0-9_]*)\}/g;
@@ -86,7 +119,12 @@ export class ObMindLocalizedError extends Error {
 }
 
 export function isObMindLanguage(value: unknown): value is ObMindLanguage {
-	return value === "zh-CN" || value === "en";
+	return (
+		value === "zh-CN" ||
+		value === "zh-TW" ||
+		value === "en" ||
+		value === "ja"
+	);
 }
 
 export function normalizeObMindLanguage(value: unknown): ObMindLanguage {

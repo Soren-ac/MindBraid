@@ -239,6 +239,290 @@ export function resolveMindMapArrowNavigationTarget(
 	}
 }
 
+export interface MindMapSpatialNavigationNode {
+	readonly nodeId: string;
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+	readonly depth: number;
+}
+
+export interface ResolveMindMapSpatialArrowTargetRequest {
+	readonly engineId: string;
+	readonly orientation: LayoutOrientation;
+	readonly key: MindMapNavigationArrowKey;
+	readonly fromNodeId: string;
+	readonly navigation: VisibleMindMapNavigation;
+	readonly positionedNodes?: ReadonlyMap<string, MindMapSpatialNavigationNode>;
+	readonly rootId: string;
+}
+
+/**
+ * Resolve arrow navigation with awareness of layout engine geometry (bilateral
+ * sides, timeline spines, fishbone ribs, and vertical outline stacks).
+ */
+export function resolveMindMapSpatialArrowTarget(
+	request: ResolveMindMapSpatialArrowTargetRequest,
+): string | null {
+	const current = request.navigation.nodes.get(request.fromNodeId);
+	if (current === undefined) {
+		return null;
+	}
+
+	if (request.engineId === "brace-tree") {
+		switch (request.key) {
+			case "ArrowUp":
+				return resolveVisibleMindMapNavigationTarget(
+					request.navigation,
+					request.fromNodeId,
+					"previous-visible",
+				);
+			case "ArrowDown":
+				return resolveVisibleMindMapNavigationTarget(
+					request.navigation,
+					request.fromNodeId,
+					"next-visible",
+				);
+			case "ArrowLeft":
+			case "ArrowRight":
+				return resolveVisibleMindMapNavigationTarget(
+					request.navigation,
+					request.fromNodeId,
+					resolveHorizontalTreeArrow(
+						request.key,
+						request.orientation === "right-to-left",
+					),
+				);
+		}
+	}
+
+	if (request.engineId === "bilateral-tree") {
+		const rootPos = request.positionedNodes?.get(request.rootId);
+		const currentPos = request.positionedNodes?.get(request.fromNodeId);
+		const isHorizontal =
+			request.orientation === "left-to-right" ||
+			request.orientation === "right-to-left";
+
+		if (
+			request.fromNodeId === request.rootId &&
+			rootPos !== undefined &&
+			request.positionedNodes !== undefined
+		) {
+			const rootCenterX = rootPos.x + rootPos.width / 2;
+			const rootCenterY = rootPos.y + rootPos.height / 2;
+			if (isHorizontal) {
+				if (request.key === "ArrowLeft" || request.key === "ArrowRight") {
+					const wantLeft = request.key === "ArrowLeft";
+					const sideMatch = current.childIds.find((childId) => {
+						const childPos = request.positionedNodes?.get(childId);
+						if (childPos === undefined) {
+							return false;
+						}
+						const childCenterX = childPos.x + childPos.width / 2;
+						return wantLeft
+							? childCenterX < rootCenterX
+							: childCenterX >= rootCenterX;
+					});
+					if (sideMatch !== undefined) {
+						return sideMatch;
+					}
+				}
+			} else if (request.key === "ArrowUp" || request.key === "ArrowDown") {
+				const wantTop = request.key === "ArrowUp";
+				const sideMatch = current.childIds.find((childId) => {
+					const childPos = request.positionedNodes?.get(childId);
+					if (childPos === undefined) {
+						return false;
+					}
+					const childCenterY = childPos.y + childPos.height / 2;
+					return wantTop
+						? childCenterY < rootCenterY
+						: childCenterY >= rootCenterY;
+				});
+				if (sideMatch !== undefined) {
+					return sideMatch;
+				}
+			}
+		} else if (
+			request.fromNodeId !== request.rootId &&
+			rootPos !== undefined &&
+			currentPos !== undefined
+		) {
+			const rootCenterX = rootPos.x + rootPos.width / 2;
+			const rootCenterY = rootPos.y + rootPos.height / 2;
+			const localOrientation: LayoutOrientation = isHorizontal
+				? currentPos.x + currentPos.width / 2 < rootCenterX
+					? "right-to-left"
+					: "left-to-right"
+				: currentPos.y + currentPos.height / 2 < rootCenterY
+					? "bottom-to-top"
+					: "top-to-bottom";
+			return resolveVisibleMindMapNavigationTarget(
+				request.navigation,
+				request.fromNodeId,
+				resolveMindMapArrowNavigationTarget(request.key, localOrientation),
+			);
+		}
+	}
+
+	if (request.engineId === "timeline") {
+		const depth = request.positionedNodes?.get(request.fromNodeId)?.depth ?? current.depth;
+		const isHorizontal =
+			request.orientation === "left-to-right" ||
+			request.orientation === "right-to-left";
+		if (isHorizontal) {
+			const rtl = request.orientation === "right-to-left";
+			if (depth === 1) {
+				let target: MindMapNavigationTarget;
+				if (request.key === "ArrowLeft") {
+					target = rtl ? "next-sibling" : "previous-sibling";
+				} else if (request.key === "ArrowRight") {
+					target = rtl ? "previous-sibling" : "next-sibling";
+				} else if (request.key === "ArrowDown") {
+					target = "first-child";
+				} else {
+					target = "parent";
+				}
+				return resolveVisibleMindMapNavigationTarget(
+					request.navigation,
+					request.fromNodeId,
+					target,
+				);
+			}
+			if (depth >= 2) {
+				return resolveVisibleMindMapNavigationTarget(
+					request.navigation,
+					request.fromNodeId,
+					resolveHorizontalTreeArrow(request.key, rtl),
+				);
+			}
+		} else if (depth >= 1) {
+			const rootPos = request.positionedNodes?.get(request.rootId);
+			const currentPos = request.positionedNodes?.get(request.fromNodeId);
+			const isLeftSide =
+				rootPos !== undefined &&
+				currentPos !== undefined &&
+				currentPos.x + currentPos.width / 2 <
+					rootPos.x + rootPos.width / 2;
+			const btt = request.orientation === "bottom-to-top";
+			if (depth === 1) {
+				let target: MindMapNavigationTarget;
+				if (request.key === "ArrowUp") {
+					target = btt ? "next-sibling" : "previous-sibling";
+				} else if (request.key === "ArrowDown") {
+					target = btt ? "previous-sibling" : "next-sibling";
+				} else if (request.key === "ArrowLeft") {
+					target = isLeftSide ? "first-child" : "parent";
+				} else {
+					target = isLeftSide ? "parent" : "first-child";
+				}
+				return resolveVisibleMindMapNavigationTarget(
+					request.navigation,
+					request.fromNodeId,
+					target,
+				);
+			}
+			return resolveVisibleMindMapNavigationTarget(
+				request.navigation,
+				request.fromNodeId,
+				resolveHorizontalTreeArrow(request.key, isLeftSide),
+			);
+		}
+	}
+
+	if (request.engineId === "fishbone") {
+		const rtl = request.orientation === "right-to-left";
+		const depth = request.positionedNodes?.get(request.fromNodeId)?.depth ?? current.depth;
+		if (depth === 1) {
+			const rootPos = request.positionedNodes?.get(request.rootId);
+			const currentPos = request.positionedNodes?.get(request.fromNodeId);
+			const isTopSide =
+				rootPos !== undefined &&
+				currentPos !== undefined &&
+				currentPos.y + currentPos.height / 2 <
+					rootPos.y + rootPos.height / 2;
+			let target: MindMapNavigationTarget;
+			if (request.key === "ArrowLeft") {
+				target = rtl ? "next-sibling" : "previous-sibling";
+			} else if (request.key === "ArrowRight") {
+				target = rtl ? "previous-sibling" : "next-sibling";
+			} else if (request.key === "ArrowUp") {
+				target = isTopSide ? "parent" : "first-child";
+			} else {
+				target = isTopSide ? "first-child" : "parent";
+			}
+			return resolveVisibleMindMapNavigationTarget(
+				request.navigation,
+				request.fromNodeId,
+				target,
+			);
+		}
+		if (depth >= 2) {
+			return resolveVisibleMindMapNavigationTarget(
+				request.navigation,
+				request.fromNodeId,
+				resolveHorizontalTreeArrow(request.key, rtl),
+			);
+		}
+	}
+
+	if (request.engineId === "matrix" || request.engineId === "radial") {
+		const positioned = request.positionedNodes;
+		const origin = positioned?.get(request.fromNodeId);
+		if (positioned !== undefined && origin !== undefined) {
+			const ox = origin.x + origin.width / 2;
+			const oy = origin.y + origin.height / 2;
+			let bestNodeId: string | null = null;
+			let bestScore = Number.POSITIVE_INFINITY;
+			for (const [candidateId, candidate] of positioned) {
+				if (candidateId === request.fromNodeId || !request.navigation.nodes.has(candidateId)) {
+					continue;
+				}
+				const cx = candidate.x + candidate.width / 2;
+				const cy = candidate.y + candidate.height / 2;
+				const dx = cx - ox;
+				const dy = cy - oy;
+				const primaryDelta =
+					request.key === "ArrowRight"
+						? dx
+						: request.key === "ArrowLeft"
+							? -dx
+							: request.key === "ArrowDown"
+								? dy
+								: -dy;
+				if (primaryDelta <= 8) {
+					continue;
+				}
+				const orthoDelta =
+					request.key === "ArrowLeft" || request.key === "ArrowRight"
+						? Math.abs(dy)
+						: Math.abs(dx);
+				const score = primaryDelta + orthoDelta * 2.2;
+				if (score < bestScore) {
+					bestScore = score;
+					bestNodeId = candidateId;
+				}
+			}
+			if (bestNodeId !== null) {
+				return bestNodeId;
+			}
+		}
+	}
+
+	return resolveVisibleMindMapNavigationTarget(
+		request.navigation,
+		request.fromNodeId,
+		resolveMindMapArrowNavigationTarget(keyOrFallback(request.key), request.orientation),
+	);
+}
+
+function keyOrFallback(
+	key: MindMapNavigationArrowKey,
+): MindMapNavigationArrowKey {
+	return key;
+}
+
 /**
  * Resolve navigation and sibling-reorder shortcuts without browser events.
  *
@@ -273,6 +557,23 @@ export function resolveMindMapNavigationKeyIntent(
 				type: "move-sibling",
 				direction: "next",
 			};
+		}
+		if (
+			request.orientation === "top-to-bottom" ||
+			request.orientation === "bottom-to-top"
+		) {
+			if (request.key === "ArrowLeft") {
+				return {
+					type: "move-sibling",
+					direction: "previous",
+				};
+			}
+			if (request.key === "ArrowRight") {
+				return {
+					type: "move-sibling",
+					direction: "next",
+				};
+			}
 		}
 		return null;
 	}

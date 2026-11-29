@@ -2,6 +2,10 @@ import {
 	updatePalettePresetGrid,
 	updateStylePresetGrid,
 } from "./basic-style-preview";
+import {
+	parseMindMapFocusFilterChange,
+	renderMindMapFocusFilterPanel,
+} from "./basic-focus-filter";
 import { OBMIND_ICON_ID } from "./branding";
 import {
 	applyPresentationLibraryDraftConflict,
@@ -47,6 +51,7 @@ import {
 	type MindMapExportExecutionContext,
 	type MindMapExportFormat,
 	type MindMapExportOptions,
+	type MindMapExportPdfLayout,
 	type MindMapExportPlan,
 	type MindMapExportProgress,
 	type MindMapExportProgressListener,
@@ -97,9 +102,13 @@ import {
 import type { MindMapNode } from "../core/model";
 import { createVisibleMindMapNavigation } from "../topic/interaction/node-navigation";
 import {
+	createDefaultMindMapFocusFilter,
 	createMindMapDocumentSearchIndex,
+	filterMindMapDocument,
 	searchMindMapDocument,
 	type MindMapDocumentSearchIndex,
+	type MindMapFocusFilter,
+	type MindMapFocusFilterResult,
 } from "../topic/interaction/node-search";
 import { applyMindMapSelection } from "../topic/interaction/node-selection";
 import { projectMindMapFocus } from "../topic/interaction/node-focus";
@@ -207,6 +216,8 @@ interface BasicFrontendElements {
 	readonly redoButton: HTMLButtonElement;
 	readonly searchInput: HTMLInputElement;
 	readonly searchResults: HTMLElement;
+	readonly searchFilterButton: HTMLButtonElement;
+	readonly searchFilterPanel: HTMLElement;
 	readonly directionSelect: HTMLSelectElement;
 	readonly spacingSection: HTMLElement;
 	readonly spacingInputs: Readonly<
@@ -423,6 +434,9 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 	);
 	private searchIndex: MindMapDocumentSearchIndex | null = null;
 	private searchResultsOpen = false;
+	private focusFilter: MindMapFocusFilter = createDefaultMindMapFocusFilter();
+	private focusFilterResult: MindMapFocusFilterResult | null = null;
+	private focusFilterOpen = false;
 	private exportModal: BasicMindMapExportModal | null = null;
 	private authoredDeckExportModal: BasicMindMapDeckExportModal | null = null;
 	private exportSession: MindMapExportSession | null = null;
@@ -2301,6 +2315,8 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			redoButton,
 			searchInput: search.input,
 			searchResults: search.results,
+			searchFilterButton: search.filterButton,
+			searchFilterPanel: search.filterPanel,
 			directionSelect,
 			spacingSection,
 			spacingInputs: spacing.inputs,
@@ -2497,6 +2513,18 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		search.results.addEventListener(
 			"keydown",
 			this.handleSearchResultKeyDown,
+		);
+		search.filterButton.addEventListener(
+			"click",
+			this.handleSearchFilterToggle,
+		);
+		search.filterPanel.addEventListener(
+			"change",
+			this.handleSearchFilterChange,
+		);
+		search.filterPanel.addEventListener(
+			"click",
+			this.handleSearchFilterClick,
 		);
 		directionSelect.addEventListener("change", this.handleDirection);
 		for (const input of Object.values(spacing.inputs)) {
@@ -2763,6 +2791,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			this.renderer?.render({
 				root: focusProjection.root,
 				sourceRevision: state.document.sourceRevision,
+				frontmatter: state.document.frontmatter,
 				language: frame.language,
 				colorScheme: frame.colorScheme,
 				presentation: frame.presentation,
@@ -2780,6 +2809,21 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 					...(frame.editorSyncedNodeId === undefined
 						? {}
 						: { editorSyncedNodeId: frame.editorSyncedNodeId }),
+					...(frame.showTaskProgressRollup === undefined
+						? {}
+						: { showTaskProgressRollup: frame.showTaskProgressRollup }),
+					...(this.focusFilterResult !== null &&
+					this.focusFilterResult.active
+						? {
+								filterHighlight: {
+									active: true,
+									matchingNodeIds:
+										this.focusFilterResult.matchingNodeIds,
+									contextNodeIds:
+										this.focusFilterResult.contextNodeIds,
+								},
+							}
+						: {}),
 					...(frame.interactionMode === "slideshow"
 						? {
 								slideshowMotion: this.resolveSlideshowMotionPolicy(
@@ -2943,6 +2987,10 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			case "toggle-shortcuts-help":
 				this.toggleShortcutsHelp();
 				return true;
+			case "toggle-boundary-group":
+				return this.toggleGroupDecoration("boundary");
+			case "toggle-branch-summary":
+				return this.toggleGroupDecoration("summary");
 			case "ensure-node-in-viewport":
 				return (
 					this.renderer.ensureNodeInViewportTransient?.(
@@ -2961,6 +3009,9 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				return this.renderer.beginNodeEdit(command.nodeId);
 			case "keyboard-gesture":
 				if (this.handleSlideshowKeyboardGesture(command.gesture)) {
+					return true;
+				}
+				if (this.handleDecorationKeyboardShortcut(command.gesture)) {
 					return true;
 				}
 				return this.renderer.handleKeyboardGesture(
@@ -3267,6 +3318,18 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			elements.searchResults.removeEventListener(
 				"keydown",
 				this.handleSearchResultKeyDown,
+			);
+			elements.searchFilterButton.removeEventListener(
+				"click",
+				this.handleSearchFilterToggle,
+			);
+			elements.searchFilterPanel.removeEventListener(
+				"change",
+				this.handleSearchFilterChange,
+			);
+			elements.searchFilterPanel.removeEventListener(
+				"click",
+				this.handleSearchFilterClick,
 			);
 			elements.directionSelect.removeEventListener(
 				"change",
@@ -4389,7 +4452,39 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 						),
 					);
 					return;
-				case "boundary":
+				case "boundary": {
+					const existing = findExistingGroupDecoration(
+						frame.presentation.decorations,
+						"boundary",
+						selectedNodeIds,
+					);
+					if (existing !== undefined) {
+						if (text.length > 0 && text !== existing.label) {
+							this.applyDecorationCommand(
+								frame,
+								{
+									type: "update",
+									id: existing.id,
+									decoration: {
+										kind: "boundary",
+										nodeIds: [...existing.nodeIds],
+										...(existing.variant === undefined
+											? {}
+											: { variant: existing.variant }),
+										label: text,
+									},
+								},
+								createMindMapPresentationHistoryAction(
+									"frontend.decorations.updateHistory",
+								),
+							);
+						}
+						this.dispatch({
+							type: "select-decoration",
+							decorationId: existing.id,
+						});
+						return;
+					}
 					this.applyDecorationCommand(
 						frame,
 						{
@@ -4405,7 +4500,40 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 						),
 					);
 					return;
-				case "summary":
+				}
+				case "summary": {
+					const existing = findExistingGroupDecoration(
+						frame.presentation.decorations,
+						"summary",
+						selectedNodeIds,
+					);
+					if (existing !== undefined) {
+						if (text.length > 0 && text !== existing.text) {
+							this.applyDecorationCommand(
+								frame,
+								{
+									type: "update",
+									id: existing.id,
+									decoration: {
+										kind: "summary",
+										nodeIds: [...existing.nodeIds],
+										...(existing.variant === undefined
+											? {}
+											: { variant: existing.variant }),
+										text,
+									},
+								},
+								createMindMapPresentationHistoryAction(
+									"frontend.decorations.updateHistory",
+								),
+							);
+						}
+						this.dispatch({
+							type: "select-decoration",
+							decorationId: existing.id,
+						});
+						return;
+					}
 					this.applyDecorationCommand(
 						frame,
 						{
@@ -4422,6 +4550,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 						),
 					);
 					return;
+				}
 				case "marker": {
 					const markerId = elements.decorationAssetSelect.value;
 					if (!this.getTagAssets(frame).some((asset) => asset.id === markerId)) {
@@ -5268,7 +5397,12 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 					value: "zh-CN",
 					label: this.t("frontend.language.zhCN"),
 				},
+				{
+					value: "zh-TW",
+					label: this.t("frontend.language.zhTW"),
+				},
 				{ value: "en", label: this.t("frontend.language.en") },
+				{ value: "ja", label: this.t("frontend.language.ja") },
 			],
 			language,
 			this.t("frontend.language.zhCN"),
@@ -5282,25 +5416,41 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		}
 		if (frame.document.status !== "ready") {
 			this.searchIndex = null;
+			this.focusFilterResult = null;
+			this.focusFilterOpen = false;
 			elements.searchInput.disabled = true;
 			elements.searchInput.value = "";
+			elements.searchFilterButton.disabled = true;
 			this.searchResultsOpen = false;
 			this.renderSearchResults();
+			this.renderFocusFilterPanel();
 			return;
 		}
 
 		elements.searchInput.disabled = false;
+		elements.searchFilterButton.disabled = false;
 		if (
 			this.searchIndex === null ||
 			this.searchIndex.path !== frame.document.source.path ||
 			this.searchIndex.sourceRevision !==
 				frame.document.document.sourceRevision
 		) {
+			if (
+				this.searchIndex !== null &&
+				this.searchIndex.path !== frame.document.source.path
+			) {
+				this.focusFilter = createDefaultMindMapFocusFilter();
+			}
 			this.searchIndex = createMindMapDocumentSearchIndex(
 				frame.document.document,
 			);
+			this.focusFilterResult = filterMindMapDocument(
+				this.searchIndex,
+				this.focusFilter,
+			);
 		}
 		this.renderSearchResults();
+		this.renderFocusFilterPanel();
 	}
 
 	private renderSearchResults(): void {
@@ -5328,6 +5478,24 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				"obmind-search-result-text",
 			);
 			text.textContent = match.text;
+			const meta = createElement(
+				button.ownerDocument,
+				"span",
+				"obmind-search-result-meta",
+			);
+			if (match.matchSource === "body" || match.matchSource === "both") {
+				const badge = createElement(
+					button.ownerDocument,
+					"span",
+					"obmind-search-result-badge",
+				);
+				badge.textContent = this.t(
+					match.matchSource === "both"
+						? "frontend.search.match-both"
+						: "frontend.search.match-body",
+				);
+				meta.append(badge);
+			}
 			const line = createElement(
 				button.ownerDocument,
 				"span",
@@ -5336,7 +5504,8 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			line.textContent = this.t("frontend.search.line", {
 				line: this.translator.formatNumber(match.source.line + 1),
 			});
-			button.append(text, line);
+			meta.append(line);
+			button.append(text, meta);
 			return button;
 		});
 		elements.searchResults.replaceChildren(...buttons);
@@ -5350,12 +5519,81 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		);
 	}
 
+	private renderFocusFilterPanel(): void {
+		const elements = this.elements;
+		if (elements === null) {
+			return;
+		}
+		renderMindMapFocusFilterPanel({
+			button: elements.searchFilterButton,
+			panel: elements.searchFilterPanel,
+			open: this.focusFilterOpen,
+			filter: this.focusFilter,
+			result: this.focusFilterResult,
+			translator: this.translator,
+		});
+	}
+
+	private applyFocusFilter(nextFilter: MindMapFocusFilter): void {
+		this.focusFilter = nextFilter;
+		this.focusFilterResult =
+			this.searchIndex === null
+				? null
+				: filterMindMapDocument(this.searchIndex, nextFilter);
+		this.renderFocusFilterPanel();
+		if (this.currentFrame !== null) {
+			this.update(this.currentFrame);
+		}
+	}
+
+	private readonly handleSearchFilterToggle = (event: MouseEvent): void => {
+		event.preventDefault();
+		event.stopPropagation();
+		if (this.elements?.searchFilterButton.disabled) {
+			return;
+		}
+		this.focusFilterOpen = !this.focusFilterOpen;
+		if (this.focusFilterOpen) {
+			this.searchResultsOpen = false;
+			this.renderSearchResults();
+		}
+		this.renderFocusFilterPanel();
+	};
+
+	private readonly handleSearchFilterChange = (event: Event): void => {
+		const nextFilter = parseMindMapFocusFilterChange(
+			event.target,
+			this.focusFilter,
+		);
+		if (nextFilter !== null) {
+			this.applyFocusFilter(nextFilter);
+		}
+	};
+
+	private readonly handleSearchFilterClick = (event: MouseEvent): void => {
+		const target = event.target;
+		if (!(target instanceof Element)) {
+			return;
+		}
+		const clearButton = target.closest<HTMLButtonElement>(
+			'button[data-obmind-filter-action="clear"]',
+		);
+		if (clearButton !== null) {
+			event.preventDefault();
+			this.applyFocusFilter(createDefaultMindMapFocusFilter());
+		}
+	};
+
 	private readonly handleSearchInput = (): void => {
+		this.focusFilterOpen = false;
+		this.renderFocusFilterPanel();
 		this.searchResultsOpen = true;
 		this.renderSearchResults();
 	};
 
 	private readonly handleSearchFocus = (): void => {
+		this.focusFilterOpen = false;
+		this.renderFocusFilterPanel();
 		this.searchResultsOpen = true;
 		this.renderSearchResults();
 	};
@@ -6699,9 +6937,12 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				: [],
 		);
 		elements.searchInput.disabled = !ready || active || stale;
+		elements.searchFilterButton.disabled = !ready || active || stale;
 		if (active || stale) {
 			this.searchResultsOpen = false;
+			this.focusFilterOpen = false;
 			this.renderSearchResults();
+			this.renderFocusFilterPanel();
 			this.closeShortcutsHelp();
 		}
 
@@ -7651,6 +7892,66 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 					continuation: event.continuation,
 				});
 				return;
+			case "node-body-note-commit":
+				this.dispatch({
+					type: "edit-node-body-note",
+					nodeId: event.nodeId,
+					sourceSnapshot: event.sourceSnapshot,
+					noteText: event.noteText,
+				});
+				return;
+			case "node-convert-request":
+				this.dispatch({
+					type: "convert-nodes",
+					nodeIds: event.nodeIds,
+					targetKind: event.targetKind,
+					sourceRevision: event.sourceRevision,
+				});
+				return;
+			case "node-link-hover": {
+				const frame = this.currentFrame;
+				const node = this.findFrameNode(event.nodeId);
+				const link = node?.links[event.linkIndex];
+				if (frame?.document.status === "ready" && link !== undefined) {
+					this.dispatch({
+						type: "hover-node-link",
+						sourcePath: frame.document.source.path,
+						link: { ...link },
+						targetElement: event.targetElement,
+					});
+				}
+				return;
+			}
+			case "node-external-drop":
+				this.dispatch({
+					type: "drop-external-onto-node",
+					nodeId: event.nodeId,
+					sourceSnapshot: event.sourceSnapshot,
+					droppedText: event.droppedText,
+					...(event.obsidianUri !== undefined
+						? { obsidianUri: event.obsidianUri }
+						: {}),
+				});
+				return;
+			case "node-extract-branch":
+				this.dispatch({
+					type: "extract-branch",
+					nodeId: event.nodeId,
+					sourceRevision: event.sourceRevision,
+				});
+				return;
+			case "node-layout-override":
+				this.dispatch({
+					type: "apply-presentation-patch",
+					patch: {
+						nodeLayouts: new Map([[event.nodeId, event.engineId]]),
+					},
+					scope: "document",
+					action: createMindMapPresentationHistoryAction(
+						"history.change-presentation",
+					),
+				});
+				return;
 			case "node-focus":
 				this.dispatch({
 					type: "focus-change",
@@ -7722,6 +8023,407 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 					decorationId: event.decorationId,
 				});
 				return;
+			case "decoration-delete": {
+				const frame = this.currentFrame;
+				if (frame?.document.status !== "ready") {
+					return;
+				}
+				const existing = frame.presentation.decorations.find(
+					(item) => item.id === event.decorationId,
+				);
+				if (existing === undefined) {
+					return;
+				}
+				this.applyDecorationCommand(
+					frame,
+					{ type: "delete", id: event.decorationId },
+					createMindMapPresentationHistoryAction(
+						"frontend.decorations.deleteHistory",
+					),
+				);
+				return;
+			}
+			case "decoration-update-text": {
+				const frame = this.currentFrame;
+				if (frame?.document.status !== "ready") {
+					return;
+				}
+				const current = frame.presentation.decorations.find(
+					(item) => item.id === event.decorationId,
+				);
+				if (current === undefined) {
+					return;
+				}
+				const text = normalizeMindMapDecorationText(event.text);
+				if (!this.canUpdateDecoration(frame, current, text)) {
+					this.showDecorationValidationMessage(
+						current.kind,
+						this.getDecorationTargetNodeIds(current),
+						text,
+					);
+					return;
+				}
+				const optionalLabel = text.length === 0 ? undefined : text;
+				switch (current.kind) {
+					case "relationship":
+						this.applyDecorationCommand(
+							frame,
+							{
+								type: "update",
+								id: current.id,
+								decoration: {
+									kind: "relationship",
+									fromNodeId: current.fromNodeId,
+									toNodeId: current.toNodeId,
+									...(current.variant === undefined
+										? {}
+										: { variant: current.variant }),
+									...(current.controlOffset === undefined
+										? {}
+										: { controlOffset: current.controlOffset }),
+									...(optionalLabel === undefined
+										? {}
+										: { label: optionalLabel }),
+								},
+							},
+							createMindMapPresentationHistoryAction(
+								"frontend.decorations.updateHistory",
+							),
+						);
+						return;
+					case "boundary":
+						this.applyDecorationCommand(
+							frame,
+							{
+								type: "update",
+								id: current.id,
+								decoration: {
+									kind: "boundary",
+									nodeIds: [...current.nodeIds],
+									...(current.variant === undefined
+										? {}
+										: { variant: current.variant }),
+									...(optionalLabel === undefined
+										? {}
+										: { label: optionalLabel }),
+								},
+							},
+							createMindMapPresentationHistoryAction(
+								"frontend.decorations.updateHistory",
+							),
+						);
+						return;
+					case "summary":
+						this.applyDecorationCommand(
+							frame,
+							{
+								type: "update",
+								id: current.id,
+								decoration: {
+									kind: "summary",
+									nodeIds: [...current.nodeIds],
+									...(current.variant === undefined
+										? {}
+										: { variant: current.variant }),
+									text,
+								},
+							},
+							createMindMapPresentationHistoryAction(
+								"frontend.decorations.updateHistory",
+							),
+						);
+						return;
+					case "marker":
+						this.applyDecorationCommand(
+							frame,
+							{
+								type: "update",
+								id: current.id,
+								decoration: {
+									kind: "marker",
+									nodeId: current.nodeId,
+									markerId: current.markerId,
+									...(current.variant === undefined
+										? {}
+										: { variant: current.variant }),
+									...(this.isTagMarker(frame, current)
+										? { label: text }
+										: optionalLabel === undefined
+											? {}
+											: { label: optionalLabel }),
+								},
+							},
+							createMindMapPresentationHistoryAction(
+								"frontend.decorations.updateHistory",
+							),
+						);
+						return;
+				}
+				return;
+			}
+			case "decoration-rebind-targets": {
+				const frame = this.currentFrame;
+				if (frame?.document.status !== "ready") {
+					return;
+				}
+				const current = frame.presentation.decorations.find(
+					(item) => item.id === event.decorationId,
+				);
+				if (current === undefined) {
+					return;
+				}
+				const context = this.getDecorationValidationContext(frame);
+				const nodeIds = event.nodeIds.filter(
+					(id) => context.nodeIds?.has(id) ?? true,
+				);
+				if (current.kind === "relationship") {
+					if (nodeIds.length !== 2) {
+						this.showInformationalStatus(
+							this.t("frontend.decorations.requiresTwo"),
+						);
+						return;
+					}
+					const fromNodeId = nodeIds[0];
+					const toNodeId = nodeIds[1];
+					if (fromNodeId === undefined || toNodeId === undefined) {
+						return;
+					}
+					this.applyDecorationCommand(
+						frame,
+						{
+							type: "update",
+							id: current.id,
+							decoration: {
+								kind: "relationship",
+								fromNodeId,
+								toNodeId,
+								...(current.variant === undefined
+									? {}
+									: { variant: current.variant }),
+								...(current.controlOffset === undefined
+									? {}
+									: { controlOffset: current.controlOffset }),
+								...(current.label === undefined
+									? {}
+									: { label: current.label }),
+							},
+						},
+						createMindMapPresentationHistoryAction(
+							"frontend.decorations.updateHistory",
+						),
+					);
+					return;
+				}
+				if (nodeIds.length === 0) {
+					this.showInformationalStatus(
+						this.t("frontend.decorations.requiresTopics"),
+					);
+					return;
+				}
+				if (current.kind === "boundary") {
+					this.applyDecorationCommand(
+						frame,
+						{
+							type: "update",
+							id: current.id,
+							decoration: {
+								kind: "boundary",
+								nodeIds,
+								...(current.variant === undefined
+									? {}
+									: { variant: current.variant }),
+								...(current.label === undefined
+									? {}
+									: { label: current.label }),
+							},
+						},
+						createMindMapPresentationHistoryAction(
+							"frontend.decorations.updateHistory",
+						),
+					);
+					return;
+				}
+				if (current.kind === "summary") {
+					this.applyDecorationCommand(
+						frame,
+						{
+							type: "update",
+							id: current.id,
+							decoration: {
+								kind: "summary",
+								nodeIds,
+								...(current.variant === undefined
+									? {}
+									: { variant: current.variant }),
+								text: current.text,
+							},
+						},
+						createMindMapPresentationHistoryAction(
+							"frontend.decorations.updateHistory",
+						),
+					);
+					return;
+				}
+				const targetNodeId = nodeIds[0];
+				if (targetNodeId === undefined) {
+					return;
+				}
+				this.applyDecorationCommand(
+					frame,
+					{
+						type: "update",
+						id: current.id,
+						decoration: {
+							kind: "marker",
+							nodeId: targetNodeId,
+							markerId: current.markerId,
+							...(current.variant === undefined
+								? {}
+								: { variant: current.variant }),
+							...(current.label === undefined
+								? {}
+								: { label: current.label }),
+						},
+					},
+					createMindMapPresentationHistoryAction(
+						"frontend.decorations.updateHistory",
+					),
+				);
+				return;
+			}
+			case "decoration-relationship-control-drag": {
+				if (event.phase !== "commit") {
+					return;
+				}
+				const frame = this.currentFrame;
+				if (frame?.document.status !== "ready") {
+					return;
+				}
+				const existing = frame.presentation.decorations.find(
+					(item) =>
+						item.id === event.decorationId &&
+						item.kind === "relationship",
+				);
+				if (existing === undefined || existing.kind !== "relationship") {
+					return;
+				}
+				this.applyDecorationCommand(
+					frame,
+					{
+						type: "update",
+						id: existing.id,
+						decoration: {
+							kind: "relationship",
+							fromNodeId: existing.fromNodeId,
+							toNodeId: existing.toNodeId,
+							...(existing.variant === undefined
+								? {}
+								: { variant: existing.variant }),
+							...(existing.label === undefined
+								? {}
+								: { label: existing.label }),
+							controlOffset: event.controlOffset,
+						},
+					},
+					createMindMapPresentationHistoryAction(
+						"frontend.decorations.updateHistory",
+					),
+				);
+				return;
+			}
+			case "decoration-quick-create": {
+				const frame = this.currentFrame;
+				if (frame?.document.status !== "ready") {
+					return;
+				}
+				const context = this.getDecorationValidationContext(frame);
+				const nodeIds = event.nodeIds.filter((id) =>
+					context.nodeIds?.has(id) ?? true,
+				);
+				if (event.kind === "relationship") {
+					if (nodeIds.length !== 2) {
+						this.showInformationalStatus(
+							this.t("frontend.decorations.requiresTwo"),
+						);
+						return;
+					}
+					this.applyDecorationCommand(
+						frame,
+						{
+							type: "create",
+							decoration: createMindMapRelationshipDecorationDraft(
+								nodeIds,
+								{},
+								context,
+							),
+						},
+						createMindMapPresentationHistoryAction(
+							"frontend.decorations.createHistory",
+						),
+					);
+					return;
+				}
+				if (nodeIds.length === 0) {
+					return;
+				}
+				if (event.kind === "boundary") {
+					const existing = findExistingGroupDecoration(
+						frame.presentation.decorations,
+						"boundary",
+						nodeIds,
+					);
+					if (existing !== undefined) {
+						this.dispatch({
+							type: "select-decoration",
+							decorationId: existing.id,
+						});
+						return;
+					}
+					this.applyDecorationCommand(
+						frame,
+						{
+							type: "create",
+							decoration: createMindMapBoundaryDecorationDraft(
+								nodeIds,
+								{},
+								context,
+							),
+						},
+						createMindMapPresentationHistoryAction(
+							"frontend.decorations.createHistory",
+						),
+					);
+					return;
+				}
+				const existingSummary = findExistingGroupDecoration(
+					frame.presentation.decorations,
+					"summary",
+					nodeIds,
+				);
+				if (existingSummary !== undefined) {
+					this.dispatch({
+						type: "select-decoration",
+						decorationId: existingSummary.id,
+					});
+					return;
+				}
+				this.applyDecorationCommand(
+					frame,
+					{
+						type: "create",
+						decoration: createMindMapSummaryDecorationDraft(
+							nodeIds,
+							this.t("frontend.decorations.defaultSummaryText"),
+							{},
+							context,
+						),
+					},
+					createMindMapPresentationHistoryAction(
+						"frontend.decorations.createHistory",
+					),
+				);
+				return;
+			}
 			case "canvas-clear-selection":
 				this.dispatch({
 					type: "selection-change",
@@ -7903,6 +8605,11 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		) {
 			return;
 		}
+		if (this.handleDecorationKeyboardShortcut(event)) {
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
 		if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
 			let foldLevel: number | undefined;
 			if (event.code === "Digit1" || event.key === "1") {
@@ -7932,6 +8639,120 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			this.toggleShortcutsHelp();
 		}
 	};
+
+	private handleDecorationKeyboardShortcut(gesture: {
+		readonly key: string;
+		readonly altKey?: boolean;
+		readonly ctrlKey?: boolean;
+		readonly isComposing?: boolean;
+		readonly metaKey?: boolean;
+		readonly repeat?: boolean;
+		readonly shiftKey?: boolean;
+	}): boolean {
+		if (
+			!this.viewActive ||
+			gesture.isComposing === true ||
+			gesture.repeat === true
+		) {
+			return false;
+		}
+		const activeElement =
+			this.elements?.root.ownerDocument.activeElement ?? null;
+		if (
+			activeElement instanceof HTMLInputElement ||
+			activeElement instanceof HTMLTextAreaElement ||
+			activeElement instanceof HTMLSelectElement ||
+			(activeElement instanceof HTMLElement && activeElement.isContentEditable)
+		) {
+			return false;
+		}
+		const hasPrimaryModifier =
+			gesture.ctrlKey === true || gesture.metaKey === true;
+		if (!hasPrimaryModifier || gesture.altKey === true || gesture.shiftKey === true) {
+			return false;
+		}
+		const normalizedKey = gesture.key.toLowerCase();
+		if (normalizedKey === "g") {
+			return this.toggleGroupDecoration("boundary");
+		}
+		if (normalizedKey === "]" || normalizedKey === "】") {
+			return this.toggleGroupDecoration("summary");
+		}
+		return false;
+	}
+
+	private toggleGroupDecoration(kind: "boundary" | "summary"): boolean {
+		const frame = this.currentFrame;
+		const slideshow = frame?.slideshow;
+		if (
+			frame?.document.status !== "ready" ||
+			frame.interactionMode === "slideshow" ||
+			(slideshow !== undefined &&
+				(isMindMapSlideshowActive(slideshow) || slideshow.status === "stale"))
+		) {
+			return false;
+		}
+		const selectedDecorationId = frame.interaction.selectedDecorationId;
+		if (selectedDecorationId !== null) {
+			const selectedDecoration = frame.presentation.decorations.find(
+				(decoration) => decoration.id === selectedDecorationId,
+			);
+			if (selectedDecoration !== undefined && selectedDecoration.kind === kind) {
+				this.applyDecorationCommand(
+					frame,
+					{ type: "delete", id: selectedDecoration.id },
+					createMindMapPresentationHistoryAction(
+						"frontend.decorations.deleteHistory",
+					),
+				);
+				return true;
+			}
+		}
+
+		const context = this.getDecorationValidationContext(frame);
+		const nodeIds = Array.from(frame.interaction.selectedNodeIds).filter(
+			(id) => context.nodeIds?.has(id) ?? true,
+		);
+		if (nodeIds.length === 0) {
+			return false;
+		}
+
+		const existing = findExistingGroupDecoration(
+			frame.presentation.decorations,
+			kind,
+			nodeIds,
+		);
+		if (existing !== undefined) {
+			this.applyDecorationCommand(
+				frame,
+				{ type: "delete", id: existing.id },
+				createMindMapPresentationHistoryAction(
+					"frontend.decorations.deleteHistory",
+				),
+			);
+			return true;
+		}
+
+		this.applyDecorationCommand(
+			frame,
+			{
+				type: "create",
+				decoration:
+					kind === "boundary"
+						? createMindMapBoundaryDecorationDraft(nodeIds, {}, context)
+						: createMindMapSummaryDecorationDraft(
+								nodeIds,
+								this.t("frontend.decorations.defaultSummaryText"),
+								{},
+								context,
+							),
+			},
+			createMindMapPresentationHistoryAction(
+				"frontend.decorations.createHistory",
+			),
+		);
+		return true;
+	}
 
 	private async copyMapImageToClipboard(): Promise<void> {
 		const frame = this.currentFrame;
@@ -8127,6 +8948,8 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 					["Enter", "frontend.shortcuts.item.sibling"],
 					["F2 / Space", "frontend.shortcuts.item.edit"],
 					["Ctrl/Cmd + Shift + P", "frontend.shortcuts.item.parent"],
+					["Ctrl/Cmd + G", "frontend.shortcuts.item.toggleGroup"],
+					["Ctrl/Cmd + ]", "frontend.shortcuts.item.toggleSummary"],
 				],
 			},
 			{
@@ -10103,6 +10926,7 @@ interface BasicMindMapExportFormatPanelElements {
 	readonly encoder: MindMapExportEncoderCapability;
 	readonly panel: HTMLElement;
 	readonly backgroundSelect: HTMLSelectElement | null;
+	readonly pdfLayoutSelect: HTMLSelectElement | null;
 	readonly dpiInput: HTMLInputElement | HTMLSelectElement | null;
 	readonly safeDpiButton: HTMLButtonElement | null;
 	readonly qualityInput: HTMLInputElement | null;
@@ -10466,6 +11290,10 @@ class BasicMindMapExportModal {
 				"change",
 				this.handlePreflightInput,
 			);
+			panel.pdfLayoutSelect?.addEventListener(
+				"change",
+				this.handlePreflightInput,
+			);
 			panel.dpiInput?.addEventListener("input", this.handlePreflightInput);
 			panel.dpiInput?.addEventListener("change", this.handlePreflightInput);
 			panel.qualityInput?.addEventListener("input", this.handleQualityInput);
@@ -10522,6 +11350,10 @@ class BasicMindMapExportModal {
 			}
 			for (const panel of elements.panels.values()) {
 				panel.backgroundSelect?.removeEventListener(
+					"change",
+					this.handlePreflightInput,
+				);
+				panel.pdfLayoutSelect?.removeEventListener(
 					"change",
 					this.handlePreflightInput,
 				);
@@ -10741,6 +11573,12 @@ class BasicMindMapExportModal {
 		) {
 			throw new ObMindLocalizedError("frontend.export.jpegQuality");
 		}
+		const pdfLayout: MindMapExportPdfLayout | null =
+			panel.pdfLayoutSelect === null
+				? null
+				: panel.pdfLayoutSelect.value === "tiled-a4"
+					? "tiled-a4"
+					: "single-page";
 		return {
 			format,
 			fileName: elements.fileNameInput.value,
@@ -10753,6 +11591,7 @@ class BasicMindMapExportModal {
 			padding: 32,
 			...(dpi === null ? {} : { dpi }),
 			...(jpegQuality === null ? {} : { jpegQuality }),
+			...(pdfLayout === null ? {} : { pdfLayout }),
 		};
 	}
 
@@ -11194,6 +12033,29 @@ function createMindMapExportFormatPanel(
 		fields.append(note);
 	}
 
+	let pdfLayoutSelect: HTMLSelectElement | null = null;
+	if (encoder.format === "pdf") {
+		const pdfLayout = createExportSelectInput(
+			ownerDocument,
+			"frontend.export.pdfLayout",
+			"frontend.export.pdfLayout.aria",
+			[
+				{
+					value: "single-page",
+					label: translator.t("frontend.export.pdfLayout.singlePage"),
+				},
+				{
+					value: "tiled-a4",
+					label: translator.t("frontend.export.pdfLayout.tiledA4"),
+				},
+			],
+			translator,
+		);
+		pdfLayout.select.value = "single-page";
+		pdfLayoutSelect = pdfLayout.select;
+		fields.append(pdfLayout.field);
+	}
+
 	let dpiInput: HTMLInputElement | HTMLSelectElement | null = null;
 	let safeDpiButton: HTMLButtonElement | null = null;
 	if (encoder.dpi !== null) {
@@ -11260,6 +12122,7 @@ function createMindMapExportFormatPanel(
 		encoder,
 		panel,
 		backgroundSelect,
+		pdfLayoutSelect,
 		dpiInput,
 		safeDpiButton,
 		qualityInput,
@@ -11278,6 +12141,7 @@ function getMindMapExportPanelControls(
 ): readonly (HTMLInputElement | HTMLSelectElement | HTMLButtonElement)[] {
 	return [
 		...(panel.backgroundSelect === null ? [] : [panel.backgroundSelect]),
+		...(panel.pdfLayoutSelect === null ? [] : [panel.pdfLayoutSelect]),
 		...(panel.dpiInput === null ? [] : [panel.dpiInput]),
 		...(panel.safeDpiButton === null ? [] : [panel.safeDpiButton]),
 		...(panel.qualityInput === null ? [] : [panel.qualityInput]),
@@ -11468,6 +12332,7 @@ function getMindMapExportOptionsKey(options: MindMapExportOptions): string {
 		options.padding,
 		options.dpi ?? null,
 		options.jpegQuality ?? null,
+		options.pdfLayout ?? null,
 	]);
 }
 
@@ -13086,6 +13951,8 @@ function createToolbarSearch(
 ): {
 	readonly input: HTMLInputElement;
 	readonly results: HTMLElement;
+	readonly filterButton: HTMLButtonElement;
+	readonly filterPanel: HTMLElement;
 } {
 	const ownerDocument = container.ownerDocument;
 	const wrapper = createElement(
@@ -13116,6 +13983,33 @@ function createToolbarSearch(
 	input.spellcheck = false;
 	setLocalizedAttribute(input, "aria-label", "frontend.search.aria", translator);
 	input.setAttribute("aria-expanded", "false");
+	const filterButton = createElement(
+		ownerDocument,
+		"button",
+		"obmind-toolbar-filter-button",
+	);
+	filterButton.type = "button";
+	filterButton.setAttribute("aria-expanded", "false");
+	filterButton.dataset.obmindFilterActive = "false";
+	const filterTitle = translator.t("frontend.filter.toggle");
+	filterButton.title = filterTitle;
+	filterButton.setAttribute("aria-label", filterTitle);
+	const filterIcon = createPreviewSvgElement(ownerDocument, "svg");
+	filterIcon.setAttribute("viewBox", "0 0 16 16");
+	filterIcon.setAttribute("width", "13");
+	filterIcon.setAttribute("height", "13");
+	filterIcon.setAttribute("aria-hidden", "true");
+	const filterPath = createPreviewSvgElement(ownerDocument, "path");
+	filterPath.setAttribute(
+		"d",
+		"M2 3.5h12l-4.5 5v4l-3 1.5v-5.5L2 3.5Z",
+	);
+	filterPath.setAttribute("fill", "none");
+	filterPath.setAttribute("stroke", "currentColor");
+	filterPath.setAttribute("stroke-width", "1.4");
+	filterPath.setAttribute("stroke-linejoin", "round");
+	filterIcon.append(filterPath);
+	filterButton.append(filterIcon);
 	const results = createElement(
 		ownerDocument,
 		"div",
@@ -13127,9 +14021,15 @@ function createToolbarSearch(
 	input.setAttribute("aria-controls", results.id);
 	results.setAttribute("role", "listbox");
 	results.hidden = true;
-	wrapper.append(searchIcon, input, results);
+	const filterPanel = createElement(
+		ownerDocument,
+		"div",
+		"obmind-focus-filter-panel",
+	);
+	filterPanel.hidden = true;
+	wrapper.append(searchIcon, input, filterButton, results, filterPanel);
 	container.append(wrapper);
-	return { input, results };
+	return { input, results, filterButton, filterPanel };
 }
 
 
@@ -14182,6 +15082,33 @@ function canSkipSidebarAndChromeUpdates(
 			next.interaction.collapsedNodeIds,
 		)
 	);
+}
+
+function canonicalDecorationTargetKey(nodeIds: readonly string[]): string {
+	return [...new Set(nodeIds)].sort().join("\0");
+}
+
+function findExistingGroupDecoration<K extends "boundary" | "summary">(
+	decorations: MindMapFrontendFrame["presentation"]["decorations"],
+	kind: K,
+	nodeIds: readonly string[],
+): Extract<
+	MindMapFrontendFrame["presentation"]["decorations"][number],
+	{ readonly kind: K }
+> | undefined {
+	const targetKey = canonicalDecorationTargetKey(nodeIds);
+	for (const decoration of decorations) {
+		if (
+			decoration.kind === kind &&
+			canonicalDecorationTargetKey(decoration.nodeIds) === targetKey
+		) {
+			return decoration as Extract<
+				MindMapFrontendFrame["presentation"]["decorations"][number],
+				{ readonly kind: K }
+			>;
+		}
+	}
+	return undefined;
 }
 
 function stringSetsEqual(

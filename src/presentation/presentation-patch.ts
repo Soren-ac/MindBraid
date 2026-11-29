@@ -46,6 +46,11 @@ export interface MindMapPresentationPatch {
 	readonly edges?: ReadonlyMap<string, MindMapEdgePresentation | null>;
 	/** When present, replaces the complete decoration list. */
 	readonly decorations?: readonly MindMapDecoration[];
+	/**
+	 * Sparse subtree layout engine ID overrides keyed by node ID. `null` clears
+	 * an override.
+	 */
+	readonly nodeLayouts?: ReadonlyMap<string, string | null>;
 }
 
 export interface MindMapPresentationPatchContext {
@@ -115,6 +120,11 @@ export function applyMindMapPresentationPatch(
 		patch.decorations === undefined
 			? cloneDecorations(current.decorations)
 			: validateDecorations(patch.decorations, context);
+	const nodeLayouts = applyNodeLayoutOverrides(
+		current.nodeLayouts,
+		patch.nodeLayouts,
+		context,
+	);
 
 	return {
 		revision: current.revision + 1,
@@ -124,6 +134,7 @@ export function applyMindMapPresentationPatch(
 		nodes,
 		edges,
 		decorations,
+		...(nodeLayouts.size > 0 ? { nodeLayouts } : {}),
 	};
 }
 
@@ -173,6 +184,19 @@ export function createMindMapPresentationPatch(
 		...(decorationsEqual(previous.decorations, next.decorations)
 			? {}
 			: { decorations: cloneDecorations(next.decorations) }),
+		...(mapEquals(
+			previous.nodeLayouts ?? EMPTY_STRING_MAP,
+			next.nodeLayouts ?? EMPTY_STRING_MAP,
+			(left, right) => left === right,
+		)
+			? {}
+			: {
+					nodeLayouts: replacementMap(
+						previous.nodeLayouts ?? EMPTY_STRING_MAP,
+						next.nodeLayouts ?? EMPTY_STRING_MAP,
+						(left, right) => left === right,
+					),
+				}),
 	};
 }
 
@@ -597,6 +621,37 @@ function resolveAvailableConnectorProfileId(
 		: capabilities.defaultConnectorProfileId;
 }
 
+const EMPTY_STRING_MAP: ReadonlyMap<string, string> = new Map();
+
+function applyNodeLayoutOverrides(
+	current: ReadonlyMap<string, string> | undefined,
+	patch: MindMapPresentationPatch["nodeLayouts"],
+	context: MindMapPresentationPatchContext,
+): ReadonlyMap<string, string> {
+	const result = new Map(current ?? []);
+	if (patch === undefined) {
+		return result;
+	}
+	for (const [nodeId, engineId] of patch) {
+		requireCurrentId(nodeId, context.nodeIds, "node");
+		if (engineId === null) {
+			result.delete(nodeId);
+			continue;
+		}
+		if (
+			!context.capabilities.layouts.some(
+				(candidate) => candidate.engineId === engineId,
+			)
+		) {
+			throw new RangeError(
+				`Unsupported subtree layout engine "${engineId}".`,
+			);
+		}
+		result.set(nodeId, engineId);
+	}
+	return result;
+}
+
 function applyNodeOverrides(
 	current: ReadonlyMap<string, MindMapNodePresentation>,
 	patch: MindMapPresentationPatch["nodes"],
@@ -947,8 +1002,14 @@ function cloneDecorations(
 	return decorations.map((decoration) => {
 		switch (decoration.kind) {
 			case "marker":
-			case "relationship":
 				return { ...decoration };
+			case "relationship":
+				return {
+					...decoration,
+					...(decoration.controlOffset === undefined
+						? {}
+						: { controlOffset: { ...decoration.controlOffset } }),
+				};
 			case "boundary":
 			case "summary":
 				return { ...decoration, nodeIds: [...decoration.nodeIds] };

@@ -19,6 +19,17 @@ import {
 
 import { BasicMindMapFrontend } from "../ui/basic-frontend";
 import { OBMIND_ICON_ID, OBMIND_ICON_SVG } from "../ui/branding";
+import { ObMindCodeBlockChild } from "./codeblock";
+import {
+  allocateUniqueMarkdownNotePath,
+  ensureVaultFolderExists,
+} from "./note-commands";
+import {
+  createTemplateInitialDocumentAnnotation,
+  sanitizeTemplateNoteTitle,
+  type ResolvedMindMapScenarioTemplate,
+} from "../application/templates";
+import { ObMindTemplateModal } from "./template-modal";
 import {
   applyCollapsedNodeIdDelta,
   areAnnotationStoresEqual,
@@ -132,9 +143,18 @@ import {
   findMindMapNodeAtLine,
   type IndexedMindMapNode,
 } from "../topic/mutation/node-mutation";
+import { planNodeParentInsertionInContent } from "../topic/mutation/node-parent";
+import { planNodeBodyNoteUpdateInContent } from "../topic/mutation/node-body-note";
 import {
-  planNodeParentInsertionInContent,
-} from "../topic/mutation/node-parent";
+  planNodeKindConvertInContent,
+  type NodeConvertTargetKind,
+} from "../topic/mutation/node-convert";
+import {
+  planBranchExtractionInContent,
+  type BranchExtractionPlan,
+  resolveExternalDropTopicText,
+  sanitizeExtractedNoteTitle,
+} from "../topic/mutation/node-extract";
 import { planNodeTaskToggleInContent } from "../topic/mutation/node-task";
 import { parseMarkdown } from "../core/parser";
 import {
@@ -343,9 +363,12 @@ export default class ObMindPlugin
   private importFilePicker: MindMapImportFilePicker | null = null;
   private importModal: MindMapImportModal | null = null;
   private importCommitInFlight = false;
+  private templateModal: ObMindTemplateModal | null = null;
+  private templateCommitInFlight = false;
   private ribbonButton: HTMLElement | null = null;
   private openMindMapCommand: Command | null = null;
   private importMindMapCommand: Command | null = null;
+  private createFromTemplateCommand: Command | null = null;
   private foldLevel1Command: Command | null = null;
   private foldLevel2Command: Command | null = null;
   private foldLevel3Command: Command | null = null;
@@ -355,6 +378,9 @@ export default class ObMindPlugin
   private toggleSplitSyncCommand: Command | null = null;
   private toggleQuickSlideshowCommand: Command | null = null;
   private shortcutsHelpCommand: Command | null = null;
+  private extractBranchCommand: Command | null = null;
+  private toggleBoundaryGroupCommand: Command | null = null;
+  private toggleBranchSummaryCommand: Command | null = null;
   private mathJaxReady = false;
   private mathJaxLoading = false;
   private editorSyncDebounceTimer: number | null = null;
@@ -465,11 +491,70 @@ export default class ObMindPlugin
       name: this.t("command.show-shortcuts"),
       checkCallback: (checking) => this.runViewCommand(checking, (view) => view.toggleShortcutsHelp()),
     });
+    this.extractBranchCommand = this.addCommand({
+      id: "extract-branch-to-note",
+      name: this.t("command.extract-branch"),
+      checkCallback: (checking) =>
+        this.runViewCommand(checking, (view) => void view.extractSelectedBranch()),
+    });
+    this.toggleBoundaryGroupCommand = this.addCommand({
+      id: "toggle-boundary-group",
+      name: this.t("command.toggle-boundary-group"),
+      checkCallback: (checking) =>
+        this.runViewCommand(checking, (view) => view.toggleBoundaryGroup()),
+    });
+    this.toggleBranchSummaryCommand = this.addCommand({
+      id: "toggle-branch-summary",
+      name: this.t("command.toggle-branch-summary"),
+      checkCallback: (checking) =>
+        this.runViewCommand(checking, (view) => view.toggleBranchSummary()),
+    });
+
+    this.createFromTemplateCommand = this.addCommand({
+      id: "create-mind-map-from-template",
+      name: this.t("command.create-from-template"),
+      callback: () => {
+        this.openCreateFromTemplateModal();
+      },
+    });
 
     this.refreshLocalizedPluginChrome();
 
     this.settingTab = new ObMindSettingTab(this.app, this);
     this.addSettingTab(this.settingTab);
+    this.registerMarkdownCodeBlockProcessor("mindbraid", (source, el, ctx) => {
+      const child = new ObMindCodeBlockChild(el, source, ctx.sourcePath, {
+        app: this.app,
+        getMindMapLanguage: () => this.getMindMapLanguage(),
+        getMindMapAppearanceMode: () => this.getMindMapAppearanceMode(),
+        getDefaultMindMapPresentation: () =>
+          this.defaultPresentation ??
+          this.createConfiguredPresentation(this.settings.layoutOrientation),
+        getCodeBlockRendererAdapters: () => ({
+          layoutEngines: BUILT_IN_MIND_MAP_LAYOUT_ENGINE_REGISTRY,
+          effects: this.frontendComposition.effects,
+          richContentAdapter: {
+            resolveLocalImageUrl: (sourcePath, target) =>
+              this.resolveLocalImageResourceUrl(sourcePath, target),
+            renderInlineMath: (latex, container) =>
+              this.renderMathIntoElement(latex, container, false),
+            renderBlockMath: (latex, container) =>
+              this.renderMathIntoElement(latex, container, true),
+          },
+        }),
+        resolveCodeBlockTheme: (base, styleId, paletteId) => ({
+          ...base,
+          theme: this.frontendComposition.themeComposition.composeOrDefault(
+            styleId ?? base.theme.styleId,
+            paletteId ?? base.theme.paletteId,
+          ),
+        }),
+        openMindMapLink: (sourcePath, link) =>
+          this.openMindMapLink(sourcePath, link),
+        openFileInMindMapView: (file) => this.openFileInMindMapView(file),
+      });
+      ctx.addChild(child);
+    });
     this.registerWorkspaceEvents();
 
     this.app.workspace.onLayoutReady(() => {
@@ -502,6 +587,8 @@ export default class ObMindPlugin
     this.importFilePicker = null;
     this.importModal?.forceClose();
     this.importModal = null;
+    this.templateModal?.forceClose();
+    this.templateModal = null;
     this.defaultPresentationMutations?.close();
     this.defaultPresentationMutations = null;
     this.pluginDataStore?.close();
@@ -673,7 +760,9 @@ export default class ObMindPlugin
           resolveLocalImageUrl: (sourcePath, target) =>
             this.resolveLocalImageResourceUrl(sourcePath, target),
           renderInlineMath: (latex, container) =>
-            this.renderInlineMathIntoElement(latex, container),
+            this.renderMathIntoElement(latex, container, false),
+          renderBlockMath: (latex, container) =>
+            this.renderMathIntoElement(latex, container, true),
         },
       }),
       setIcon,
@@ -698,9 +787,10 @@ export default class ObMindPlugin
     return this.app.vault.getResourcePath(destination);
   }
 
-  private renderInlineMathIntoElement(
+  private renderMathIntoElement(
     latex: string,
     container: HTMLElement,
+    display: boolean,
   ): boolean {
     if (!this.mathJaxReady) {
       if (!this.mathJaxLoading) {
@@ -722,7 +812,7 @@ export default class ObMindPlugin
       return false;
     }
     try {
-      const rendered = renderMath(latex, false);
+      const rendered = renderMath(latex, display);
       container.replaceChildren(rendered);
       void finishRenderMath();
       return true;
@@ -752,6 +842,32 @@ export default class ObMindPlugin
 
   public getMindMapLanguage(): ObMindLanguage {
     return this.settings.language;
+  }
+
+  public getMindMapShowTaskProgressRollup(): boolean {
+    return this.settings.showTaskProgressRollup ?? true;
+  }
+
+  public async setShowTaskProgressRollup(
+    showTaskProgressRollup: boolean,
+  ): Promise<void> {
+    await this.persistPluginDataMutation((data) =>
+      createObMindPluginData(
+        {
+          ...data.settings,
+          showTaskProgressRollup,
+        },
+        data.annotations,
+        data.presentationLibrary,
+        { deckStore: data.deckStore },
+      ),
+    );
+    if (this.unloading || this.mindMapController === null) {
+      return;
+    }
+    this.settings = this.requirePluginDataStore().getSnapshot().settings;
+    this.visualRevision += 1;
+    this.refreshMindMapViews();
   }
 
   public getMindMapTopicCommandAvailability(
@@ -1622,7 +1738,10 @@ export default class ObMindPlugin
       layout: {
         ...presentation.layout,
         revision: nextRevision(presentation.layout.revision),
-        orientation: layoutDirection,
+        orientation: this.resolveDefaultOrientationForEngine(
+          presentation.layout.engineId,
+          layoutDirection,
+        ),
       },
     }));
   }
@@ -1638,6 +1757,14 @@ export default class ObMindPlugin
         ...presentation.layout,
         revision: nextRevision(presentation.layout.revision),
         engineId: layoutEngineId,
+        orientation: this.resolveDefaultOrientationForEngine(
+          layoutEngineId,
+          presentation.layout.orientation,
+        ),
+        options:
+          presentation.layout.engineId === layoutEngineId
+            ? presentation.layout.options
+            : {},
       },
     }));
   }
@@ -1725,6 +1852,7 @@ export default class ObMindPlugin
     this.refreshLocalizedPluginChrome();
     this.refreshMindMapLanguages();
     this.importModal?.setLanguage(language);
+    this.templateModal?.setLanguage(language);
     this.settingTab?.refreshLanguage();
   }
 
@@ -1815,6 +1943,25 @@ export default class ObMindPlugin
     }
   }
 
+  private resolveDefaultOrientationForEngine(
+    engineId: string,
+    orientation: LayoutOrientation,
+  ): LayoutOrientation {
+    const capability = this.frontendComposition.capabilities.layouts.find(
+      (layout) => layout.engineId === engineId,
+    );
+    const supportedOrientations =
+      capability?.defaultOrientations ?? capability?.orientations;
+    if (
+      supportedOrientations === undefined ||
+      supportedOrientations.length === 0 ||
+      supportedOrientations.includes(orientation)
+    ) {
+      return orientation;
+    }
+    return supportedOrientations[0] ?? orientation;
+  }
+
   private normalizeDefaultPresentation(
     presentation: MindMapPresentation,
   ): MindMapPresentation {
@@ -1836,8 +1983,9 @@ export default class ObMindPlugin
       presentation.formatting.connectorWidth.id,
       presentation.formatting.connectorProfile.id,
     );
-    const orientation = requireDefaultLayoutOrientation(
-      presentation.layout.orientation,
+    const orientation = this.resolveDefaultOrientationForEngine(
+      presentation.layout.engineId,
+      requireDefaultLayoutOrientation(presentation.layout.orientation),
     );
 
     return {
@@ -1894,8 +2042,11 @@ export default class ObMindPlugin
         presentation,
         composition.themeComposition,
       );
-      const orientation = requireDefaultLayoutOrientation(
-        effectivePresentation.layout.orientation,
+      const orientation = this.resolveDefaultOrientationForEngine(
+        effectivePresentation.layout.engineId,
+        requireDefaultLayoutOrientation(
+          effectivePresentation.layout.orientation,
+        ),
       );
       const direction = layoutDirectionForOrientation(orientation);
       const layoutSpacing = normalizeLayoutSpacing(
@@ -2097,6 +2248,24 @@ export default class ObMindPlugin
     if (this.shortcutsHelpCommand !== null) {
       this.shortcutsHelpCommand.name = this.t("command.show-shortcuts");
     }
+    if (this.extractBranchCommand !== null) {
+      this.extractBranchCommand.name = this.t("command.extract-branch");
+    }
+    if (this.toggleBoundaryGroupCommand !== null) {
+      this.toggleBoundaryGroupCommand.name = this.t(
+        "command.toggle-boundary-group",
+      );
+    }
+    if (this.toggleBranchSummaryCommand !== null) {
+      this.toggleBranchSummaryCommand.name = this.t(
+        "command.toggle-branch-summary",
+      );
+    }
+    if (this.createFromTemplateCommand !== null) {
+      this.createFromTemplateCommand.name = this.t(
+        "command.create-from-template",
+      );
+    }
   }
 
   private t(
@@ -2235,6 +2404,312 @@ export default class ObMindPlugin
         document: applied.document,
         nodeId: toggled.id,
       };
+    });
+  }
+
+  public async updateMindMapNodeBodyNote(
+    node: MindMapNodeEditSnapshot,
+    noteText: string,
+  ): Promise<MindMapNodeEditResult> {
+    return this.runSourceMutation(async () => {
+      if (this.unloading) {
+        throw new Error("MindBraid is unloading.");
+      }
+      const file = this.app.vault.getFileByPath(node.source.path);
+      if (file === null || file.extension.toLowerCase() !== "md") {
+        throw new ObMindLocalizedError("notice.source-unavailable");
+      }
+      const applied = await this.applyPlannedSourceMutationNow(
+        file,
+        "obmind-body-note-edit",
+        (content) =>
+          planNodeBodyNoteUpdateInContent({
+            node,
+            content,
+            noteText,
+          }),
+        false,
+      );
+      const updatedNode =
+        node.kind === "root"
+          ? applied.document.root
+          : findMindMapNodeAtLine(
+              applied.document.root,
+              applied.plan.sourceLine,
+            );
+      const nextNodeId = updatedNode?.id ?? applied.document.root.id;
+      if (applied.plan.changed) {
+        this.recordContentMutation({
+          path: file.path,
+          beforeContent: applied.beforeContent,
+          afterContent: applied.updatedContent,
+          beforeDocument: parseMarkdown(
+            applied.beforeContent,
+            file.path,
+            file.basename,
+          ),
+          beforeNodeId: node.id,
+          afterDocument: applied.document,
+          afterNodeId: nextNodeId,
+          label: this.t("history.edit-body-note"),
+        });
+      }
+      return {
+        document: applied.document,
+        nodeId: nextNodeId,
+      };
+    });
+  }
+
+  public async convertMindMapNodes(
+    document: MindMapDocument,
+    nodeIds: readonly string[],
+    targetKind: NodeConvertTargetKind,
+    sourceRevision: string,
+  ): Promise<MindMapTopicCommandResult> {
+    return this.runSourceMutation(async () => {
+      if (this.unloading) {
+        throw new Error("MindBraid is unloading.");
+      }
+      if (document.sourceRevision !== sourceRevision) {
+        throw new ObMindLocalizedError("error.stale-source");
+      }
+      const file = this.app.vault.getFileByPath(document.root.source.path);
+      if (file === null || file.extension.toLowerCase() !== "md") {
+        throw new ObMindLocalizedError("notice.source-unavailable");
+      }
+      const applied = await this.applyPlannedSourceMutationNow(
+        file,
+        "obmind-node-convert",
+        (content) =>
+          planNodeKindConvertInContent({
+            document,
+            content,
+            sourceRevision,
+            nodeIds,
+            targetKind,
+          }),
+        false,
+      );
+      const selectedNodes = applied.plan.sourceLines
+        .map((line) => findMindMapNodeAtLine(applied.document.root, line))
+        .filter((item): item is MindMapNode => item !== null);
+      const selectedIds =
+        selectedNodes.length > 0
+          ? selectedNodes.map((item) => item.id)
+          : [applied.document.root.id];
+      const primaryId = selectedIds[0] ?? null;
+      if (applied.plan.changed) {
+        this.recordContentMutation({
+          path: file.path,
+          beforeContent: applied.beforeContent,
+          afterContent: applied.updatedContent,
+          beforeDocument: document,
+          beforeNodeId: nodeIds[0] ?? null,
+          afterDocument: applied.document,
+          afterNodeId: primaryId,
+          label: this.t("history.convert-topic"),
+        });
+      }
+      return createTopicCommandResult(
+        applied.document,
+        selectedIds,
+        primaryId,
+        applied.plan.changed,
+      );
+    });
+  }
+
+  public async dropExternalTextOntoNode(
+    document: MindMapDocument,
+    node: MindMapNodeEditSnapshot,
+    droppedText: string,
+    obsidianUri?: string,
+  ): Promise<MindMapTopicCommandResult> {
+    const resolvedText = resolveExternalDropTopicText({
+      droppedText,
+      ...(obsidianUri !== undefined ? { obsidianUri } : {}),
+    });
+    if (resolvedText === null) {
+      return createTopicCommandResult(document, [node.id], node.id, false);
+    }
+    return this.runSourceMutation(async () => {
+      if (this.unloading) {
+        throw new Error("MindBraid is unloading.");
+      }
+      if (
+        document.root.source.path !== node.source.path ||
+        document.sourceRevision !== node.sourceRevision
+      ) {
+        throw new ObMindLocalizedError("error.stale-source");
+      }
+      const file = this.app.vault.getFileByPath(node.source.path);
+      if (file === null || file.extension.toLowerCase() !== "md") {
+        throw new ObMindLocalizedError("notice.source-unavailable");
+      }
+      const applied = await this.applyPlannedSourceMutationNow(
+        file,
+        "obmind-external-drop",
+        (content) => {
+          const insertionPlan = planNodeInsertionInContent({
+            document,
+            content,
+            targetNodeId: node.id,
+            sourceRevision: node.sourceRevision,
+            createKind: "child",
+            text: resolvedText,
+          });
+          return {
+            updatedContent: insertionPlan.updatedContent,
+            replacementStartOffset: insertionPlan.insertionOffset,
+            replacementEndOffset: insertionPlan.insertionOffset,
+            replacementText: insertionPlan.insertionText,
+            insertionPlan,
+          };
+        },
+        false,
+      );
+      const insertedNode = findCreatedMindMapNode(
+        applied.updatedContent,
+        file,
+        applied.plan.insertionPlan,
+      );
+      this.recordContentMutation({
+        path: file.path,
+        beforeContent: applied.beforeContent,
+        afterContent: applied.updatedContent,
+        beforeDocument: document,
+        beforeNodeId: node.id,
+        afterDocument: applied.document,
+        afterNodeId: insertedNode.id,
+        label: this.t("history.drop-external-topic"),
+      });
+      return createTopicCommandResult(
+        applied.document,
+        [insertedNode.id],
+        insertedNode.id,
+        true,
+      );
+    });
+  }
+
+  public async extractBranchToNewNote(
+    document: MindMapDocument,
+    nodeId: string,
+    sourceRevision: string,
+  ): Promise<MindMapTopicCommandResult> {
+    return this.runSourceMutation(async () => {
+      if (this.unloading) {
+        throw new Error("MindBraid is unloading.");
+      }
+      if (document.sourceRevision !== sourceRevision) {
+        throw new ObMindLocalizedError("error.stale-source");
+      }
+      const file = this.app.vault.getFileByPath(document.root.source.path);
+      if (file === null || file.extension.toLowerCase() !== "md") {
+        throw new ObMindLocalizedError("notice.source-unavailable");
+      }
+
+      const folderPath =
+        file.parent !== null &&
+        file.parent.path.length > 0 &&
+        file.parent.path !== "/"
+          ? file.parent.path
+          : "";
+      const openLeaf = this.findOpenMarkdownLeaf(file.path);
+      const initialContent =
+        openLeaf?.view instanceof MarkdownView
+          ? openLeaf.view.editor.getValue()
+          : await this.app.vault.read(file);
+      const previewPlan = planBranchExtractionInContent({
+        document,
+        content: initialContent,
+        sourceRevision,
+        nodeId,
+      });
+      const baseTitle = sanitizeExtractedNoteTitle(previewPlan.suggestedNoteTitle);
+      const { candidateName, path: targetPath } = allocateUniqueMarkdownNotePath(
+        this.app.vault,
+        folderPath,
+        baseTitle,
+      );
+
+      const finalPlan = planBranchExtractionInContent({
+        document,
+        content: initialContent,
+        sourceRevision,
+        nodeId,
+        linkTarget: candidateName,
+      });
+      const extracted = await this.app.vault.create(
+        targetPath,
+        finalPlan.extractedNoteContent,
+      );
+
+      let sourceWritten = false;
+      let applied: AppliedSourceMutation<BranchExtractionPlan>;
+      try {
+        applied = await this.applyPlannedSourceMutationNow(
+          file,
+          "obmind-branch-extract",
+          (content) =>
+            planBranchExtractionInContent({
+              document,
+              content,
+              sourceRevision,
+              nodeId,
+              linkTarget: candidateName,
+            }),
+          false,
+          () => {
+            sourceWritten = true;
+          },
+        );
+      } catch (error: unknown) {
+        if (!sourceWritten) {
+          try {
+            const currentSource = await this.readCurrentContent(file);
+            const targetContent = await this.app.vault.read(extracted);
+            if (
+              !currentSource.includes(`[[${candidateName}`) &&
+              this.app.vault.getFileByPath(targetPath) === extracted &&
+              this.findOpenMarkdownLeaf(targetPath) === null &&
+              targetContent === finalPlan.extractedNoteContent
+            ) {
+              await this.app.fileManager.trashFile(extracted);
+            } else {
+              new Notice(this.t("notice.branch-extraction-kept-note", {
+                path: extracted.path,
+              }));
+            }
+          } catch {
+            new Notice(this.t("notice.branch-extraction-kept-note", {
+              path: extracted.path,
+            }));
+          }
+        }
+        throw error;
+      }
+      const replacementNode =
+        findMindMapNodeAtLine(applied.document.root, applied.plan.nodeLine) ??
+        applied.document.root;
+      this.recordContentMutation({
+        path: file.path,
+        beforeContent: applied.beforeContent,
+        afterContent: applied.updatedContent,
+        beforeDocument: document,
+        beforeNodeId: nodeId,
+        afterDocument: applied.document,
+        afterNodeId: replacementNode.id,
+        label: this.t("history.extract-branch"),
+      });
+      new Notice(this.t("notice.branch-extracted", { path: targetPath }));
+      return createTopicCommandResult(
+        applied.document,
+        [replacementNode.id],
+        replacementNode.id,
+        true,
+      );
     });
   }
 
@@ -2917,6 +3392,7 @@ export default class ObMindPlugin
     origin: string,
     createPlan: (content: string) => TPlan,
     structural = true,
+    onSourceWritten?: () => void,
   ): Promise<AppliedSourceMutation<TPlan>> {
     let beforeContent: string;
     let plan: TPlan;
@@ -2935,6 +3411,7 @@ export default class ObMindPlugin
           editor.offsetToPos(plan.replacementEndOffset),
           origin,
         );
+        onSourceWritten?.();
       }
       updatedContent = editor.getValue();
       if (updatedContent !== plan.updatedContent) {
@@ -2952,6 +3429,7 @@ export default class ObMindPlugin
           return nextPlan.updatedContent;
         },
       );
+      onSourceWritten?.();
       if (processedPlan === null || processedBeforeContent === null) {
         throw new ObMindLocalizedError("error.source-update-failed");
       }
@@ -3281,6 +3759,22 @@ export default class ObMindPlugin
     this.settings = loaded.data.settings;
   }
 
+  private async openFileInMindMapView(file: TFile): Promise<void> {
+    if (this.unloading) {
+      return;
+    }
+    this.activateFile(file);
+    const leaf = this.app.workspace.getLeaf("tab");
+    await leaf.setViewState({
+      type: VIEW_TYPE_MIND_MAP,
+      active: true,
+    });
+    if (this.unloading) {
+      return;
+    }
+    await this.app.workspace.revealLeaf(leaf);
+  }
+
   private async openMindMap(): Promise<void> {
     if (this.unloading) {
       return;
@@ -3437,6 +3931,93 @@ export default class ObMindPlugin
           plan.topicCount,
         ),
         path: normalizedPath,
+      }),
+    );
+  }
+
+  private resolveUniqueTemplatePath(folderPath: string, title: string): string {
+    const baseTitle = sanitizeTemplateNoteTitle(title, "MindBraid");
+    return allocateUniqueMarkdownNotePath(this.app.vault, folderPath, baseTitle)
+      .path;
+  }
+
+  private async ensureVaultFolderPath(folderPath: string): Promise<void> {
+    await ensureVaultFolderExists(this.app.vault, folderPath);
+  }
+
+  private openCreateFromTemplateModal(): void {
+    if (this.unloading) {
+      return;
+    }
+    if (this.templateModal !== null || this.templateCommitInFlight) {
+      return;
+    }
+    const activePath = this.app.workspace.getActiveFile()?.path ?? "";
+    const parent = this.app.fileManager.getNewFileParent(activePath, "");
+    const initialFolderPath = parent.isRoot() ? "" : parent.path;
+
+    const modal = new ObMindTemplateModal(this.app, {
+      language: this.getMindMapLanguage(),
+      initialFolderPath,
+      resolveDestinationPath: (folderPath, title) =>
+        this.resolveUniqueTemplatePath(folderPath, title),
+      confirmCreate: async ({ template, folderPath, title }) => {
+        if (this.templateCommitInFlight) {
+          throw new ObMindLocalizedError("notice.template-create-failed");
+        }
+        this.templateCommitInFlight = true;
+        try {
+          await this.createNoteFromTemplate(template, folderPath, title);
+        } finally {
+          this.templateCommitInFlight = false;
+        }
+      },
+      closed: () => {
+        if (this.templateModal === modal) {
+          this.templateModal = null;
+        }
+      },
+    });
+    this.templateModal = modal;
+    modal.open();
+  }
+
+  private async createNoteFromTemplate(
+    template: ResolvedMindMapScenarioTemplate,
+    folderPath: string,
+    title: string,
+  ): Promise<void> {
+    if (this.unloading) {
+      throw new Error("MindBraid is unloading.");
+    }
+    const createdFile = await this.runSourceMutation(async () => {
+      await this.ensureVaultFolderPath(folderPath);
+      const destinationPath = this.resolveUniqueTemplatePath(folderPath, title);
+      return this.app.vault.create(destinationPath, template.markdown);
+    });
+    if (this.unloading) {
+      return;
+    }
+    await this.presentationPersistenceQueue.run(async () => {
+      await this.persistPluginDataMutation((data) =>
+        createObMindPluginData(
+          data.settings,
+          upsertDocumentAnnotationRecord(
+            data.annotations,
+            createTemplateInitialDocumentAnnotation(createdFile.path, template),
+          ),
+          data.presentationLibrary,
+          { deckStore: data.deckStore },
+        ),
+      );
+    });
+    if (this.unloading) {
+      return;
+    }
+    await this.openFileInMindMapView(createdFile);
+    new Notice(
+      this.t("notice.template-created", {
+        path: createdFile.path,
       }),
     );
   }

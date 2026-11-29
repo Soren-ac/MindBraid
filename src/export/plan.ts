@@ -74,13 +74,37 @@ export function planMindMapExport(
 		logicalDimensions,
 		effectiveLimits,
 	);
-	const rasterDimensions = calculateRasterDimensionsIfValid(
-		logicalDimensions,
-		dpi,
-		effectiveLimits,
-		diagnostics,
-	);
+	const isTiledA4Pdf =
+		options.format === "pdf" && options.pdfLayout === "tiled-a4";
+	const tiledPageSize =
+		isTiledA4Pdf && Number.isFinite(dpi)
+			? calculateTiledA4PagePlanDimensions(logicalDimensions, dpi)
+			: null;
+	const rasterDimensions = isTiledA4Pdf
+		? tiledPageSize === null
+			? null
+			: {
+					logicalWidth: logicalDimensions.width,
+					logicalHeight: logicalDimensions.height,
+					pixelWidth: tiledPageSize.tileWidth,
+					pixelHeight: tiledPageSize.tileHeight,
+					dpi,
+				}
+		: calculateRasterDimensionsIfValid(
+				logicalDimensions,
+				dpi,
+				effectiveLimits,
+				diagnostics,
+			);
+	if (isTiledA4Pdf && tiledPageSize !== null && tiledPageSize.pageCount > 64) {
+		diagnostics.push({
+			severity: "error",
+			code: "raster-too-large",
+			message: `Tiled A4 PDF export requires ${String(tiledPageSize.pageCount)} pages, exceeding the safe 64-page limit.`,
+		});
+	}
 	if (
+		!isTiledA4Pdf &&
 		maximumSafeDpi === null &&
 		logicalDimensions.width > 0 &&
 		logicalDimensions.height > 0 &&
@@ -327,6 +351,39 @@ function calculateRasterDimensionsIfValid(
 		pixelWidth,
 		pixelHeight,
 		dpi,
+	};
+}
+
+function calculateTiledA4PagePlanDimensions(
+	logicalDimensions: MindMapExportLogicalDimensions,
+	dpi: number,
+): {
+	readonly tileWidth: number;
+	readonly tileHeight: number;
+	readonly pageCount: number;
+} | null {
+	if (
+		logicalDimensions.width <= 0 ||
+		logicalDimensions.height <= 0 ||
+		!Number.isFinite(dpi) ||
+		dpi <= 0
+	) {
+		return null;
+	}
+	const scale = dpi / CSS_PIXELS_PER_INCH;
+	const fullWidth = Math.max(1, Math.ceil(logicalDimensions.width * scale));
+	const fullHeight = Math.max(1, Math.ceil(logicalDimensions.height * scale));
+	const portraitPages =
+		Math.max(1, Math.ceil(fullWidth / 1_240)) *
+		Math.max(1, Math.ceil(fullHeight / 1_754));
+	const landscapePages =
+		Math.max(1, Math.ceil(fullWidth / 1_754)) *
+		Math.max(1, Math.ceil(fullHeight / 1_240));
+	const useLandscape = landscapePages <= portraitPages;
+	return {
+		tileWidth: useLandscape ? 1_754 : 1_240,
+		tileHeight: useLandscape ? 1_240 : 1_754,
+		pageCount: Math.min(portraitPages, landscapePages),
 	};
 }
 

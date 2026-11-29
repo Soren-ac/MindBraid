@@ -337,7 +337,7 @@ describe("presentation decorations", () => {
 			throw new Error("Expected a boundary descriptor.");
 		}
 		expect(boundary.bounds).toEqual({ x: -10, y: -10, width: 300, height: 160 });
-		expect(boundary.labelAnchor).toEqual({ x: 0, y: 0 });
+		expect(boundary.labelAnchor).toEqual({ x: 2, y: -10 });
 
 		const summary = resolution.descriptors.find(
 			(descriptor) => descriptor.id === "summary-1",
@@ -406,5 +406,116 @@ describe("presentation decorations", () => {
 		expect(unresolved.unresolvedDecorationIds).toEqual(["summary-1"]);
 
 		expect(DEFAULT_MIND_MAP_BOUNDARY_PADDING).toBeGreaterThan(0);
+	});
+
+	it("keeps boundary labels on top borders and separates overlapping boundary labels", () => {
+		const resolution = resolveMindMapDecorationGeometry(
+			[
+				{
+					id: "boundary-1",
+					kind: "boundary",
+					nodeIds: ["a"],
+					label: "Group A",
+				},
+				{
+					id: "boundary-2",
+					kind: "boundary",
+					nodeIds: ["a", "b"],
+					label: "Group B",
+				},
+			],
+			{
+				orientation: "left-to-right",
+				nodeBounds: [
+					{ id: "a", x: 100, y: 50, width: 140, height: 40 },
+					{ id: "b", x: 100, y: 110, width: 140, height: 40 },
+				],
+			},
+		);
+
+		const first = resolution.descriptors[0];
+		const second = resolution.descriptors[1];
+		if (first?.kind !== "boundary" || second?.kind !== "boundary") {
+			throw new Error("Expected two boundary descriptors.");
+		}
+		expect(first.labelAnchor?.y).toBe(first.bounds.y);
+		expect(first.labelAnchor?.y).toBeLessThan(50);
+		expect(second.labelAnchor?.x).toBeGreaterThan(first.labelAnchor?.x ?? 0);
+	});
+
+	it("clears enclosing boundaries and de-collides multiple summaries across all orientations", () => {
+		const sceneBounds = [
+			{ id: "a", x: 100, y: 40, width: 120, height: 40 },
+			{ id: "b", x: 100, y: 100, width: 120, height: 40 },
+		] as const;
+
+		// With default paddings, summary alongside a boundary sits outside boundary right edge
+		const withBoundary = resolveMindMapDecorationGeometry(
+			[
+				{
+					id: "boundary-1",
+					kind: "boundary",
+					nodeIds: ["a", "b"],
+					label: "123",
+				},
+				{
+					id: "summary-1",
+					kind: "summary",
+					nodeIds: ["a", "b"],
+					text: "概要",
+				},
+				{
+					id: "summary-2",
+					kind: "summary",
+					nodeIds: ["a", "b"],
+					text: "123123",
+				},
+			],
+			{
+				orientation: "left-to-right",
+				nodeBounds: sceneBounds,
+			},
+		);
+		const boundaryDesc = withBoundary.descriptors[0];
+		const sum1 = withBoundary.descriptors[1];
+		const sum2 = withBoundary.descriptors[2];
+		if (
+			boundaryDesc?.kind !== "boundary" ||
+			sum1?.kind !== "summary" ||
+			sum2?.kind !== "summary"
+		) {
+			throw new Error("Expected boundary and two summary descriptors.");
+		}
+		expect(sum1.bracket[0]?.x).toBeGreaterThan(
+			boundaryDesc.bounds.x + boundaryDesc.bounds.width,
+		);
+		expect(sum2.bracket[0]?.x).toBeGreaterThan(sum1.textAnchor.x);
+		expect(sum2.textAnchor.x).toBeGreaterThan(sum1.textAnchor.x);
+
+		// Check all 4 orientations shift overlapping second summary outward without stacking
+		const pairs: Array<[
+			"left-to-right" | "right-to-left" | "top-to-bottom" | "bottom-to-top",
+			(d1: Extract<typeof sum1, { kind: "summary" }>, d2: Extract<typeof sum2, { kind: "summary" }>) => void,
+		]> = [
+			["left-to-right", (d1, d2) => expect(d2.textAnchor.x).toBeGreaterThan(d1.textAnchor.x)],
+			["right-to-left", (d1, d2) => expect(d2.textAnchor.x).toBeLessThan(d1.textAnchor.x)],
+			["top-to-bottom", (d1, d2) => expect(d2.textAnchor.y).toBeGreaterThan(d1.textAnchor.y)],
+			["bottom-to-top", (d1, d2) => expect(d2.textAnchor.y).toBeLessThan(d1.textAnchor.y)],
+		];
+		for (const [orientation, assertSeparated] of pairs) {
+			const res = resolveMindMapDecorationGeometry(
+				[
+					{ id: "s1", kind: "summary", nodeIds: ["a"], text: "Alpha" },
+					{ id: "s2", kind: "summary", nodeIds: ["a", "b"], text: "Beta" },
+				],
+				{ orientation, nodeBounds: sceneBounds },
+			);
+			const d1 = res.descriptors[0];
+			const d2 = res.descriptors[1];
+			if (d1?.kind !== "summary" || d2?.kind !== "summary") {
+				throw new Error("Expected two summary descriptors.");
+			}
+			assertSeparated(d1, d2);
+		}
 	});
 });

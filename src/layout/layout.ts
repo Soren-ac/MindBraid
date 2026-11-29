@@ -12,6 +12,20 @@ export interface NodeSize {
   readonly height: number;
 }
 
+export interface LayoutNodeInset {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+export const ZERO_LAYOUT_NODE_INSET: Readonly<LayoutNodeInset> = Object.freeze({
+  top: 0,
+  right: 0,
+  bottom: 0,
+  left: 0,
+});
+
 /**
  * Axis-independent tree spacing. The primary axis follows the layout
  * direction; the secondary axis separates sibling subtrees.
@@ -39,6 +53,7 @@ export interface LayoutTreeOptions {
    * compactness options use this rather than mutating persisted spacing.
    */
   readonly spacingScale?: number;
+  readonly nodeInsets?: ReadonlyMap<string, LayoutNodeInset>;
 }
 
 /**
@@ -59,6 +74,7 @@ export interface LayoutRequest {
   readonly orientation: LayoutOrientation;
   readonly collapsedIds: ReadonlySet<string>;
   readonly spacing: LayoutSpacing;
+  readonly nodeInsets?: ReadonlyMap<string, LayoutNodeInset>;
   /**
    * Engine-specific, renderer-neutral configuration. The built-in tree engine
    * strictly validates its registered keys; custom engines own validation for
@@ -206,10 +222,64 @@ export const DEFAULT_LAYOUT_SPACING: Readonly<LayoutSpacing> = Object.freeze({
 
 export const TREE_LAYOUT_ENGINE_ID = "tree";
 
-const DEFAULT_NODE_SIZE: NodeSize = {
+export const DEFAULT_NODE_SIZE: NodeSize = {
   width: 140,
   height: 40,
 };
+
+/** Resolve measured topic dimensions with deterministic default fallback. */
+export function measureLayoutNodeSize(
+  node: MindMapNode,
+  measuredNodes: ReadonlyMap<string, NodeSize>,
+): NodeSize {
+  const measured = measuredNodes.get(node.id);
+  return {
+    width: validDimension(measured?.width, DEFAULT_NODE_SIZE.width),
+    height: validDimension(measured?.height, DEFAULT_NODE_SIZE.height),
+  };
+}
+
+export function resolveLayoutNodeInset(
+  insets: ReadonlyMap<string, LayoutNodeInset> | undefined,
+  nodeId: string,
+): LayoutNodeInset {
+  const raw = insets?.get(nodeId);
+  if (raw === undefined) {
+    return ZERO_LAYOUT_NODE_INSET;
+  }
+  const sanitize = (value: number): number =>
+    Number.isFinite(value) && value > 0 ? value : 0;
+  return {
+    top: sanitize(raw.top),
+    right: sanitize(raw.right),
+    bottom: sanitize(raw.bottom),
+    left: sanitize(raw.left),
+  };
+}
+
+export function orientLayoutNodeInsets(
+  insets: ReadonlyMap<string, LayoutNodeInset> | undefined,
+  orientation: LayoutOrientation,
+): ReadonlyMap<string, LayoutNodeInset> | undefined {
+  if (
+    insets === undefined ||
+    insets.size === 0 ||
+    orientation === "left-to-right" ||
+    orientation === "top-to-bottom"
+  ) {
+    return insets;
+  }
+  const oriented = new Map<string, LayoutNodeInset>();
+  for (const [nodeId, inset] of insets) {
+    oriented.set(
+      nodeId,
+      orientation === "right-to-left"
+        ? { ...inset, left: inset.right, right: inset.left }
+        : { ...inset, top: inset.bottom, bottom: inset.top },
+    );
+  }
+  return oriented;
+}
 
 interface AxisSize {
   primary: number;
@@ -220,6 +290,7 @@ interface VisibleNode {
   node: MindMapNode;
   depth: number;
   size: NodeSize;
+  inset: LayoutNodeInset;
   axisSize: AxisSize;
   children: VisibleNode[];
   childGaps: number[];
@@ -259,9 +330,14 @@ export function layoutTree(
 
   const calculateSpan = (node: MindMapNode, depth: number): VisibleNode => {
     const size = measure(node);
+    const inset = resolveLayoutNodeInset(options.nodeInsets, node.id);
+    const envelopeSize: NodeSize = {
+      width: size.width + inset.left + inset.right,
+      height: size.height + inset.top + inset.bottom,
+    };
     const axisSize: AxisSize = topToBottom
-      ? { primary: size.height, secondary: size.width }
-      : { primary: size.width, secondary: size.height };
+      ? { primary: envelopeSize.height, secondary: envelopeSize.width }
+      : { primary: envelopeSize.width, secondary: envelopeSize.height };
 
     maximumPrimaryByDepth[depth] = Math.max(
       maximumPrimaryByDepth[depth] ?? 0,
@@ -277,6 +353,7 @@ export function layoutTree(
         node,
         depth,
         size,
+        inset,
         axisSize,
         children,
         childGaps: [],
@@ -325,6 +402,7 @@ export function layoutTree(
       node,
       depth,
       size,
+      inset,
       axisSize,
       children,
       childGaps,
@@ -358,11 +436,13 @@ export function layoutTree(
     const primaryPosition = alignSameLevel
       ? (primaryPositions[visibleNode.depth] ?? 0)
       : branchPrimaryPosition;
+    const envelopeX = topToBottom ? secondaryPosition : primaryPosition;
+    const envelopeY = topToBottom ? primaryPosition : secondaryPosition;
 
     nodes.push({
       node: visibleNode.node,
-      x: topToBottom ? secondaryPosition : primaryPosition,
-      y: topToBottom ? primaryPosition : secondaryPosition,
+      x: envelopeX + visibleNode.inset.left,
+      y: envelopeY + visibleNode.inset.top,
       width: visibleNode.size.width,
       height: visibleNode.size.height,
       depth: visibleNode.depth,
@@ -399,7 +479,7 @@ export function layoutTree(
   return {
     nodes,
     edges,
-    bounds: calculateLayoutBounds(nodes, edges),
+    bounds: calculateLayoutBounds(nodes, edges, options.nodeInsets),
   };
 }
 
@@ -448,6 +528,10 @@ export const BUILT_IN_TREE_LAYOUT_ENGINE: LayoutEngine = Object.freeze({
   layout(request: LayoutRequest): LayoutResult {
     const options = resolveMindMapTreeLayoutOptions(request.options);
     const direction = baseDirectionForOrientation(request.orientation);
+    const canonicalInsets = orientLayoutNodeInsets(
+      request.nodeInsets,
+      request.orientation,
+    );
     const result = layoutTree(
       request.root,
       request.sizes,
@@ -457,16 +541,17 @@ export const BUILT_IN_TREE_LAYOUT_ENGINE: LayoutEngine = Object.freeze({
         spacing: request.spacing,
         spacingScale: options.spacingScale,
         alignSameLevel: options.alignSameLevel,
+        nodeInsets: canonicalInsets,
       },
     );
-    return orientLayoutResult(result, request.orientation);
+    return orientLayoutResult(result, request.orientation, request.nodeInsets);
   },
 });
 
 export const BUILT_IN_LAYOUT_ENGINE_RESOLVER: LayoutEngineResolver =
   createLayoutEngineResolver([BUILT_IN_TREE_LAYOUT_ENGINE]);
 
-function resolveLayoutSpacing(
+export function resolveLayoutSpacing(
   spacing: Partial<LayoutSpacing> | undefined,
   scale: number | undefined,
 ): Required<LayoutSpacing> {
@@ -511,6 +596,7 @@ function baseDirectionForOrientation(
 function orientLayoutResult(
   result: LayoutResult,
   orientation: LayoutOrientation,
+  nodeInsets?: ReadonlyMap<string, LayoutNodeInset>,
 ): LayoutResult {
   if (
     orientation === "left-to-right" ||
@@ -566,7 +652,7 @@ function orientLayoutResult(
     ...result,
     nodes,
     edges,
-    bounds: calculateLayoutBounds(nodes, edges),
+    bounds: calculateLayoutBounds(nodes, edges, nodeInsets),
   };
 }
 
@@ -623,6 +709,7 @@ export function getLayoutPathPoints(path: LayoutPath): readonly LayoutPoint[] {
 export function calculateLayoutBounds(
   nodes: readonly PositionedNode[],
   edges: readonly LayoutEdge[] = [],
+  nodeInsets?: ReadonlyMap<string, LayoutNodeInset>,
 ): LayoutBounds {
   let minimumX = Number.POSITIVE_INFINITY;
   let minimumY = Number.POSITIVE_INFINITY;
@@ -630,10 +717,11 @@ export function calculateLayoutBounds(
   let maximumY = Number.NEGATIVE_INFINITY;
 
   for (const node of nodes) {
-    minimumX = Math.min(minimumX, node.x);
-    minimumY = Math.min(minimumY, node.y);
-    maximumX = Math.max(maximumX, node.x + node.width);
-    maximumY = Math.max(maximumY, node.y + node.height);
+    const inset = resolveLayoutNodeInset(nodeInsets, node.node.id);
+    minimumX = Math.min(minimumX, node.x - inset.left);
+    minimumY = Math.min(minimumY, node.y - inset.top);
+    maximumX = Math.max(maximumX, node.x + node.width + inset.right);
+    maximumY = Math.max(maximumY, node.y + node.height + inset.bottom);
   }
 
   for (const edge of edges) {

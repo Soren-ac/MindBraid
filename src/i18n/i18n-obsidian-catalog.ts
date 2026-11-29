@@ -15,6 +15,9 @@ export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 	"command.expand-all": "Expand all branches",
 	"command.toggle-split-sync": "Toggle Markdown split cursor sync",
 	"command.show-shortcuts": "Show mind-map shortcuts",
+	"command.extract-branch": "Extract selected branch to new note",
+	"command.toggle-boundary-group": "Group / ungroup selected topics (boundary)",
+	"command.toggle-branch-summary": "Add / remove branch summary",
 	"ribbon.open-current-note": "Open mind map for current note",
 
 	"settings.appearance.name": "Appearance",
@@ -42,6 +45,9 @@ export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 	"settings.default-palette.name": "Default color scheme",
 	"settings.default-palette.description":
 		"Choose colors independently from the mind-map style.",
+	"settings.task-rollup.name": "Task progress badges",
+	"settings.task-rollup.description":
+		"Show completed/total task progress badges on the immediate parent of task items.",
 
 	"notice.persistence-failed": "Could not save mind-map presentation data.",
 	"notice.source-unavailable": "The source note is no longer available.",
@@ -64,6 +70,9 @@ export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 		"There is no applicable MindBraid source edit to undo.",
 	"notice.redo-unavailable":
 		"There is no applicable MindBraid source edit to redo.",
+	"notice.branch-extracted": "Extracted branch into {path}.",
+	"notice.branch-extraction-kept-note":
+		"Branch extraction was interrupted. Check the new note at {path} before trying again.",
 	"history.toggle-branch": "Toggle branch",
 	"history.reveal-topic": "Reveal topic",
 	"history.expand-all": "Expand all branches",
@@ -71,6 +80,10 @@ export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 	"history.complete-task": "Complete task",
 	"history.reopen-task": "Reopen task",
 	"history.edit-topic": "Edit topic",
+	"history.edit-body-note": "Edit attached note",
+	"history.convert-topic": "Convert topic type",
+	"history.extract-branch": "Extract branch to note",
+	"history.drop-external-topic": "Drop external link as topic",
 	"history.add-child-topic": "Add child topic",
 	"history.add-sibling-topic": "Add sibling topic",
 	"history.move-topic": "Move topic",
@@ -169,6 +182,27 @@ export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 		"The optional XMind manifest could not be inspected for encryption metadata.",
 	"import-diagnostic.unknown":
 		"Some source-map content may not be preserved by this importer.",
+	"codeblock.badge": "MindBraid",
+	"codeblock.fit": "Fit",
+	"codeblock.open-full": "Open mind map",
+	"codeblock.source-missing": "Could not find referenced note \"{source}\".",
+	"codeblock.heading-missing": "Could not find heading \"{heading}\" in the referenced note.",
+	"command.create-from-template": "Create mind map from template",
+	"template-modal.title": "Create mind map from template",
+	"template-modal.subtitle":
+		"Choose a scenario preset to generate a structured Markdown note with matching layout and visual style.",
+	"template-modal.note-title": "Note title",
+	"template-modal.note-title-placeholder": "Enter note title",
+	"template-modal.folder": "Target folder",
+	"template-modal.folder-placeholder": "Vault root (optional, e.g. Notes/Projects)",
+	"template-modal.destination": "Will create: {path}",
+	"template-modal.preview": "Starter outline preview",
+	"template-modal.meta": "{layout} · {style} · {palette}",
+	"template-modal.create": "Create mind map",
+	"template-modal.creating": "Creating...",
+	"template-modal.cancel": "Cancel",
+	"notice.template-created": "Created mind map note: {path}",
+	"notice.template-create-failed": "Could not create mind map note from template.",
 } as const;
 
 export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
@@ -183,6 +217,9 @@ export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
 	"command.expand-all": "展开所有分支",
 	"command.toggle-split-sync": "切换 Markdown 分屏光标联动",
 	"command.show-shortcuts": "打开思维导图快捷键速查",
+	"command.extract-branch": "将所选分支提取为独立笔记",
+	"command.toggle-boundary-group": "编组 / 取消编组（分组外框）",
+	"command.toggle-branch-summary": "添加 / 移除分支摘要",
 	"ribbon.open-current-note": "为当前笔记打开思维导图",
 
 	"settings.appearance.name": "外观",
@@ -203,6 +240,8 @@ export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
 	"settings.default-style.description": "选择主题形状、字体、连线和视觉处理方式。",
 	"settings.default-palette.name": "默认配色",
 	"settings.default-palette.description": "独立于思维导图样式选择颜色。",
+	"settings.task-rollup.name": "任务完成进度徽章",
+	"settings.task-rollup.description": "仅在待办任务的直接上级主题上显示完成计数与进度环。",
 
 	"notice.persistence-failed": "无法保存思维导图展示数据。",
 	"notice.source-unavailable": "源笔记已不可用。",
@@ -221,6 +260,9 @@ export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
 	"notice.external-paste-too-large": "剪贴板文本超出安全粘贴大小上限。",
 	"notice.undo-unavailable": "没有可撤销的 MindBraid 源文件编辑。",
 	"notice.redo-unavailable": "没有可重做的 MindBraid 源文件编辑。",
+	"notice.branch-extracted": "已将分支提取至 {path}。",
+	"notice.branch-extraction-kept-note":
+		"分支提取中断。请先检查新笔记 {path}，再尝试提取。",
 	"history.toggle-branch": "切换分支折叠状态",
 	"history.reveal-topic": "显示主题",
 	"history.expand-all": "展开所有分支",
@@ -228,6 +270,10 @@ export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
 	"history.complete-task": "完成任务",
 	"history.reopen-task": "重新打开任务",
 	"history.edit-topic": "编辑主题",
+	"history.edit-body-note": "编辑关联正文",
+	"history.convert-topic": "转换节点类型",
+	"history.extract-branch": "提取分支为独立笔记",
+	"history.drop-external-topic": "拖放外部链接生成主题",
 	"history.add-child-topic": "添加子主题",
 	"history.add-sibling-topic": "添加同级主题",
 	"history.move-topic": "移动主题",
@@ -310,4 +356,404 @@ export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
 	"import-diagnostic.xmind-manifest-unreadable":
 		"无法检查可选的 XMind 清单文件中的加密元数据。",
 	"import-diagnostic.unknown": "此导入器可能无法保留源导图中的部分内容。",
+	"codeblock.badge": "MindBraid",
+	"codeblock.fit": "自适应",
+	"codeblock.open-full": "打开完整导图",
+	"codeblock.source-missing": "未找到引用的笔记“{source}”。",
+	"codeblock.heading-missing": "未在引用笔记中找到标题“{heading}”。",
+	"command.create-from-template": "从场景模板新建思维导图",
+	"template-modal.title": "从场景模板新建思维导图",
+	"template-modal.subtitle":
+		"选择一个场景模板，生成带推荐布局与视觉样式的 Markdown 思维导图笔记。",
+	"template-modal.note-title": "笔记标题",
+	"template-modal.note-title-placeholder": "输入笔记标题",
+	"template-modal.folder": "目标文件夹",
+	"template-modal.folder-placeholder": "仓库根目录（可选，例如 Notes/Projects）",
+	"template-modal.destination": "将创建：{path}",
+	"template-modal.preview": "初始大纲预览",
+	"template-modal.meta": "{layout} · {style} · {palette}",
+	"template-modal.create": "创建思维导图",
+	"template-modal.creating": "正在创建...",
+	"template-modal.cancel": "取消",
+	"notice.template-created": "已从模板创建思维导图笔记：{path}",
+	"notice.template-create-failed": "无法从模板创建思维导图笔记。",
+} as const satisfies Record<keyof typeof OBMIND_OBSIDIAN_EN_MESSAGES, string>;
+
+export const OBMIND_OBSIDIAN_ZH_TW_MESSAGES = {
+	"command.open-current-note": "為目前筆記開啟思維導圖",
+	"command.import-file": "匯入思維導圖檔案",
+	"command.toggle-slideshow": "開始 / 退出演示模式",
+	"command.export-map": "匯出思維導圖",
+	"command.copy-image": "複製思維導圖圖片到剪貼簿",
+	"command.fold-level-1": "摺疊到第 1 層",
+	"command.fold-level-2": "摺疊到第 2 層",
+	"command.fold-level-3": "摺疊到第 3 層",
+	"command.expand-all": "展開所有分支",
+	"command.toggle-split-sync": "切換 Markdown 分割游標同步",
+	"command.show-shortcuts": "顯示思維導圖快速鍵",
+	"command.extract-branch": "將選取分支擷取為獨立筆記",
+	"command.toggle-boundary-group": "編組 / 取消編組（分組外框）",
+	"command.toggle-branch-summary": "新增 / 移除分支摘要",
+	"ribbon.open-current-note": "為目前筆記開啟思維導圖",
+	"settings.appearance.name": "外觀",
+	"settings.appearance.description":
+		"跟隨應用程式外觀，或在思維導圖檢視中強制使用淺色／深色配色。",
+	"settings.default-layout.name": "預設佈局",
+	"settings.default-layout.description": "選擇新開啟思維導圖使用的佈局引擎。",
+	"settings.layout-direction.name": "佈局方向",
+	"settings.layout-direction.description":
+		"選擇思維導圖分支從文件根節點展開的方向。",
+	"settings.spacing.level.name": "層級間距",
+	"settings.spacing.level.description": "父主題與子主題層級之間的距離。",
+	"settings.spacing.sibling.name": "同級間距",
+	"settings.spacing.sibling.description": "同一父主題下相鄰主題之間的距離。",
+	"settings.spacing.subtree.name": "分支間距",
+	"settings.spacing.subtree.description": "相鄰主題分支之間的額外分隔距離。",
+	"settings.spacing.pixels": "{value} px",
+	"settings.default-style.name": "預設樣式",
+	"settings.default-style.description":
+		"選擇主題形狀、排版字體、線條與視覺風格。",
+	"settings.default-palette.name": "預設配色方案",
+	"settings.default-palette.description": "獨立於思維導圖樣式單獨選擇配色。",
+	"settings.task-rollup.name": "任務進度彙總徽章",
+	"settings.task-rollup.description":
+		"僅在待辦任務的直接上級主題上顯示完成計數與進度環。",
+	"notice.persistence-failed": "無法儲存思維導圖簡報資料。",
+	"notice.source-unavailable": "來源筆記已不可用。",
+	"notice.link-unavailable":
+		"僅支援在 MindBraid 中開啟本機 Markdown 連結或雙鏈。",
+	"notice.source-open-failed": "無法在 Markdown 編輯器中開啟來源筆記。",
+	"notice.import-already-open": "已有一個思維導圖匯入視窗處於開啟狀態。",
+	"notice.import-file-too-large":
+		"無法讀取思維導圖檔案：所選檔案超過 {limit} 位元組的匯入限制。",
+	"notice.import-file-read-failed": "無法讀取思維導圖檔案。",
+	"notice.import-commit-in-progress": "另一個思維導圖匯入正在寫入中。",
+	"notice.import-open-view-failed":
+		"已將 {count} 個主題匯入到 {path}，但無法開啟新檢視。",
+	"notice.import-complete": "已將 {count} 個主題匯入到 {path}。",
+	"notice.clipboard-required": "請先複製主題或在剪貼簿放入文字後再貼上。",
+	"notice.external-paste-empty": "剪貼簿中沒有可貼上的文字或 Markdown。",
+	"notice.external-paste-too-large": "剪貼簿內容超出安全貼上限制。",
+	"notice.undo-unavailable": "目前沒有可復原的 MindBraid 原始碼編輯。",
+	"notice.redo-unavailable": "目前沒有可重做的 MindBraid 原始碼編輯。",
+	"notice.branch-extracted": "已將分支擷取到筆記：{path}",
+	"notice.branch-extraction-kept-note":
+		"分支擷取中斷。請先檢查新筆記 {path}，再嘗試擷取。",
+	"history.toggle-branch": "展開/收合分支",
+	"history.reveal-topic": "顯示主題",
+	"history.expand-all": "展開所有分支",
+	"history.collapse-all": "收合所有分支",
+	"history.complete-task": "完成任務",
+	"history.reopen-task": "重開任務",
+	"history.edit-topic": "編輯主題",
+	"history.edit-body-note": "編輯關聯正文",
+	"history.convert-topic": "轉換主題類型",
+	"history.extract-branch": "擷取分支為獨立筆記",
+	"history.drop-external-topic": "將拖入連結新增為主題",
+	"history.add-child-topic": "新增子主題",
+	"history.add-sibling-topic": "新增同級主題",
+	"history.move-topic": "移動主題",
+	"history.cut-topic": "剪下主題",
+	"history.delete-branch": "刪除分支",
+	"history.delete-topic": "刪除主題",
+	"history.paste-topic": "貼上主題",
+	"history.insert-parent-topic": "插入父主題",
+	"history.outdent-topic": "提升主題層級",
+	"history.replace-presentation": "替換思維導圖簡報設定",
+	"history.create-custom-style": "建立自訂思維導圖樣式",
+	"history.create-custom-palette": "建立自訂思維導圖配色方案",
+	"history.change-presentation": "修改思維導圖簡報設定",
+	"history.change-viewport": "變更思維導圖檢視區",
+	"import.default-destination-name": "匯入的思維導圖.md",
+	"import.file-picker.aria-label": "選擇要匯入的思維導圖檔案",
+	"import.file-picker.title": "選擇要匯入的思維導圖檔案",
+	"import-modal.title": "匯入思維導圖",
+	"import-modal.no-sheets": "無法預覽沒有畫布分頁的匯入活頁簿。",
+	"import-modal.sheet.name": "畫布分頁",
+	"import-modal.sheet.description": "選擇要轉換為單一 Markdown 筆記的導圖。",
+	"import-modal.sheet.aria-label": "思維導圖畫布分頁",
+	"import-modal.note-name.name": "筆記名稱",
+	"import-modal.note-name.description": "絕不會修改來源檔案；匯入將建立新筆記。",
+	"import-modal.note-name.aria-label": "匯入後的筆記名稱",
+	"import-modal.cancel.aria-label": "取消匯入思維導圖",
+	"import-modal.cancel.title": "取消匯入思維導圖",
+	"import-modal.confirm.aria-label": "匯入思維導圖",
+	"import-modal.confirm.title": "匯入思維導圖",
+	"import-modal.central-topic": "中心主題：{topic}",
+	"import-modal.topics-found":
+		"共發現 {count} 個主題。中心主題會作為筆記名稱；其餘 {attachedCount} 個附屬主題會轉換為巢狀 Markdown 清單。",
+	"import-modal.large-map-warning":
+		"此次匯入包含 {count} 個主題。首次開啟思維導圖檢視時可能會限制顯示層級以確保流暢效能；需要時可手動顯示全部節點。",
+	"import-modal.destination": "目標路徑：{path}",
+	"import-modal.no-losses": "可無已知損耗地匯入主題文字與層級結構。",
+	"import-modal.not-preserved": "以下內容不會保留",
+	"import-modal.import": "匯入",
+	"import-modal.importing": "正在匯入...",
+	"import-modal.import-failed": "無法匯入思維導圖。",
+	"import-modal.import-failed-with-reason": "無法匯入思維導圖：{message}",
+	"import-error.unsupported-format": "所選檔案不是支援的思維導圖格式。",
+	"import-error.invalid-archive": "所選的思維導圖封存檔案無效。",
+	"import-error.encrypted-archive": "不支援受密碼保護的思維導圖封存檔案。",
+	"import-error.unsafe-archive-path": "所選封存檔案包含不安全的項目路徑。",
+	"import-error.duplicate-archive-entry": "所選封存檔案包含重複項目。",
+	"import-error.unsupported-compression": "所選封存檔案使用了不支援的壓縮方式。",
+	"import-error.missing-content": "所選思維導圖檔案中沒有可讀取的導圖內容。",
+	"import-error.invalid-json": "所選思維導圖中的 JSON 無效。",
+	"import-error.invalid-xml": "所選思維導圖中的 XML 無效。",
+	"import-error.unsafe-xml": "所選思維導圖中的 XML 不安全。",
+	"import-error.limit-exceeded": "所選思維導圖檔案超出匯入安全限制。",
+	"import-error.empty-workbook": "所選思維導圖檔案中沒有可匯入的導圖。",
+	"import-diagnostic.root-title-sanitized":
+		"已調整中心主題以產生安全的 Markdown 檔名；匯入前請檢查目標名稱。",
+	"import-diagnostic.root-task-omitted":
+		"中心主題會作為 Markdown 檔名，因此不會保留它的任務狀態。",
+	"import-diagnostic.mindmeister-presentation-omitted":
+		"暫不匯入 MindMeister 的註釋、連結、媒體、位置與視覺樣式。",
+	"import-diagnostic.mindmanager-presentation-omitted":
+		"暫不匯入 MindManager 的註釋、連結、媒體、關係、標註與視覺樣式。",
+	"import-diagnostic.xmind-styles-omitted": "未匯入 XMind 的樣式、主題與佈局選擇。",
+	"import-diagnostic.xmind-detached-topics-omitted":
+		"Markdown 沒有對應的樹關係，因此未匯入 XMind 浮動主題。",
+	"import-diagnostic.xmind-summaries-omitted":
+		"MindBraid 暫不算繪摘要，因此未匯入 XMind 摘要主題。",
+	"import-diagnostic.xmind-relationships-omitted":
+		"MindBraid 暫不支援關係線算繪，因此未匯入 XMind 關係。",
+	"import-diagnostic.xmind-notes-omitted":
+		"MindBraid 的樹模型不表示 Markdown 主題正文，因此未匯入 XMind 主題註釋。",
+	"import-diagnostic.xmind-labels-omitted": "未匯入 XMind 主題標籤。",
+	"import-diagnostic.xmind-images-omitted": "未匯入 XMind 主題圖片與附件。",
+	"import-diagnostic.xmind-boundaries-omitted":
+		"MindBraid 暫不支援邊界算繪，因此未匯入 XMind 邊界。",
+	"import-diagnostic.xmind-markers-omitted":
+		"只能保留明確的 XMind 待辦或完成標記；其他標記未匯入。",
+	"import-diagnostic.xmind-manifest-unreadable":
+		"無法檢查可選的 XMind 清單檔案中的加密中繼資料。",
+	"import-diagnostic.unknown": "此匯入器可能無法保留來源導圖中的部分內容。",
+	"codeblock.badge": "MindBraid",
+	"codeblock.fit": "自適應",
+	"codeblock.open-full": "開啟完整導圖",
+	"codeblock.source-missing": "找不到引用的筆記「{source}」。",
+	"codeblock.heading-missing": "在引用筆記中找不到標題「{heading}」。",
+	"command.create-from-template": "從場景範本新建思維導圖",
+	"template-modal.title": "從場景範本新建思維導圖",
+	"template-modal.subtitle":
+		"選擇一個場景範本，產生帶推薦佈局與視覺樣式的 Markdown 思維導圖筆記。",
+	"template-modal.note-title": "筆記標題",
+	"template-modal.note-title-placeholder": "輸入筆記標題",
+	"template-modal.folder": "目標資料夾",
+	"template-modal.folder-placeholder": "儲存庫根目錄（可選，例如 Notes/Projects）",
+	"template-modal.destination": "將建立：{path}",
+	"template-modal.preview": "初始大綱預覽",
+	"template-modal.meta": "{layout} · {style} · {palette}",
+	"template-modal.create": "建立思維導圖",
+	"template-modal.creating": "正在建立...",
+	"template-modal.cancel": "取消",
+	"notice.template-created": "已從範本建立思維導圖筆記：{path}",
+	"notice.template-create-failed": "無法從範本建立思維導圖筆記。",
+} as const satisfies Record<keyof typeof OBMIND_OBSIDIAN_EN_MESSAGES, string>;
+
+export const OBMIND_OBSIDIAN_JA_MESSAGES = {
+	"command.open-current-note": "現在のノートのマインドマップを開く",
+	"command.import-file": "マインドマップファイルをインポート",
+	"command.toggle-slideshow": "プレゼンテーションモードを開始 / 終了",
+	"command.export-map": "マインドマップをエクスポート",
+	"command.copy-image": "マインドマップ画像をクリップボードにコピー",
+	"command.fold-level-1": "第 1 階層まで折りたたむ",
+	"command.fold-level-2": "第 2 階層まで折りたたむ",
+	"command.fold-level-3": "第 3 階層まで折りたたむ",
+	"command.expand-all": "すべてのブランチを展開",
+	"command.toggle-split-sync": "Markdown 分割エディタのカーソル同期を切り替え",
+	"command.show-shortcuts": "マインドマップのショートカットを表示",
+	"command.extract-branch": "選択したブランチを新規ノートとして抽出",
+	"command.toggle-boundary-group": "選択トピックをグループ化 / 解除（境界枠）",
+	"command.toggle-branch-summary": "ブランチ概要を追加 / 削除",
+	"ribbon.open-current-note": "現在のノートのマインドマップを開く",
+	"settings.appearance.name": "外観",
+	"settings.appearance.description":
+		"Obsidian に追従するか、マインドマップビューでライト/ダーク配色を固定します。",
+	"settings.default-layout.name": "既定のレイアウト",
+	"settings.default-layout.description":
+		"新しく開くマインドマップで使用するレイアウトエンジンを選択します。",
+	"settings.layout-direction.name": "レイアウト方向",
+	"settings.layout-direction.description":
+		"ドキュメントのルートからブランチが展開される方向を選択します。",
+	"settings.spacing.level.name": "階層間隔",
+	"settings.spacing.level.description": "親トピックと子トピックの階層間の余白。",
+	"settings.spacing.sibling.name": "同階層間隔",
+	"settings.spacing.sibling.description": "同じ親の下にある隣接トピック間の余白。",
+	"settings.spacing.subtree.name": "サブツリー間隔",
+	"settings.spacing.subtree.description": "隣接するトピックブランチ間の追加余白。",
+	"settings.spacing.pixels": "{value} px",
+	"settings.default-style.name": "既定のスタイル",
+	"settings.default-style.description":
+		"トピックの形状、タイポグラフィ、線種、質感を選択します。",
+	"settings.default-palette.name": "既定の配色スキーム",
+	"settings.default-palette.description":
+		"スタイルとは独立して配色スキームを選択します。",
+	"settings.task-rollup.name": "タスク進捗バッジ",
+	"settings.task-rollup.description":
+		"タスク項目の直接の親トピックにのみ完了数と進捗リングを表示します。",
+	"notice.persistence-failed":
+		"マインドマップのプレゼンテーションデータを保存できませんでした。",
+	"notice.source-unavailable": "元のノートが利用できません。",
+	"notice.link-unavailable":
+		"MindBraid で開けるのはローカルの Markdown リンクと Wiki リンクのみです。",
+	"notice.source-open-failed":
+		"Markdown エディタで元のノートを開けませんでした。",
+	"notice.import-already-open":
+		"マインドマップのインポートダイアログはすでに開いています。",
+	"notice.import-file-too-large":
+		"マインドマップファイルを読み込めません：選択したファイルが {limit} バイトのインポート上限を超えています。",
+	"notice.import-file-read-failed":
+		"マインドマップファイルを読み込めませんでした。",
+	"notice.import-commit-in-progress":
+		"別のマインドマップインポート処理が書き込み中です。",
+	"notice.import-open-view-failed":
+		"{count} 件のトピックを {path} にインポートしましたが、新しいビューを開けませんでした。",
+	"notice.import-complete": "{count} 件のトピックを {path} にインポートしました。",
+	"notice.clipboard-required":
+		"貼り付ける前にトピックをコピーするか、クリップボードにテキストを用意してください。",
+	"notice.external-paste-empty":
+		"クリップボードに貼り付け可能なテキストまたは Markdown がありません。",
+	"notice.external-paste-too-large":
+		"クリップボードの内容が安全な貼り付け上限を超えています。",
+	"notice.undo-unavailable":
+		"元に戻せる MindBraid のソース編集履歴はありません。",
+	"notice.redo-unavailable":
+		"やり直せる MindBraid のソース編集履歴はありません。",
+	"notice.branch-extracted": "ブランチを新規ノート {path} に抽出しました。",
+	"notice.branch-extraction-kept-note":
+		"ブランチの抽出が中断されました。再試行する前に新規ノート {path} を確認してください。",
+	"history.toggle-branch": "ブランチの展開/折りたたみ",
+	"history.reveal-topic": "トピックを表示",
+	"history.expand-all": "すべてのブランチを展開",
+	"history.collapse-all": "すべてのブランチを折りたたむ",
+	"history.complete-task": "タスクを完了",
+	"history.reopen-task": "タスクを再開",
+	"history.edit-topic": "トピックを編集",
+	"history.edit-body-note": "関連ノートを編集",
+	"history.convert-topic": "トピック種別を変換",
+	"history.extract-branch": "ブランチをノートへ抽出",
+	"history.drop-external-topic": "ドロップしたリンクをトピックとして追加",
+	"history.add-child-topic": "子トピックを追加",
+	"history.add-sibling-topic": "兄弟トピックを追加",
+	"history.move-topic": "トピックを移動",
+	"history.cut-topic": "トピックを切り取り",
+	"history.delete-branch": "ブランチを削除",
+	"history.delete-topic": "トピックを削除",
+	"history.paste-topic": "トピックを貼り付け",
+	"history.insert-parent-topic": "親トピックを挿入",
+	"history.outdent-topic": "トピックを昇格",
+	"history.replace-presentation": "マインドマップのプレゼンテーション設定を置換",
+	"history.create-custom-style": "カスタムマインドマップスタイルを作成",
+	"history.create-custom-palette": "カスタムマインドマップ配色を作成",
+	"history.change-presentation": "マインドマップのプレゼンテーション設定を変更",
+	"history.change-viewport": "マインドマップの表示領域を変更",
+	"import.default-destination-name": "インポートしたマインドマップ.md",
+	"import.file-picker.aria-label":
+		"インポートするマインドマップファイルを選択",
+	"import.file-picker.title": "インポートするマインドマップファイルを選択",
+	"import-modal.title": "マインドマップをインポート",
+	"import-modal.no-sheets":
+		"シートのないインポートブックはプレビューできません。",
+	"import-modal.sheet.name": "シート",
+	"import-modal.sheet.description":
+		"1 つの Markdown ノートに変換するマップを選択してください。",
+	"import-modal.sheet.aria-label": "マインドマップシート",
+	"import-modal.note-name.name": "ノート名",
+	"import-modal.note-name.description":
+		"元のファイルは変更されず、新しいノートが作成されます。",
+	"import-modal.note-name.aria-label": "インポート後のノート名",
+	"import-modal.cancel.aria-label": "マインドマップのインポートをキャンセル",
+	"import-modal.cancel.title": "マインドマップのインポートをキャンセル",
+	"import-modal.confirm.aria-label": "マインドマップをインポート",
+	"import-modal.confirm.title": "マインドマップをインポート",
+	"import-modal.central-topic": "中心トピック: {topic}",
+	"import-modal.topics-found":
+		"{count} 件のトピックが見つかりました。中心トピックはノート名になり、残りの {attachedCount} 件のトピックはネストされた Markdown リストになります。",
+	"import-modal.large-map-warning":
+		"このインポートには {count} 件のトピックが含まれています。初回のマインドマップ表示では応答性維持のため表示階層を制限する場合がありますが、必要に応じて全ノードを表示できます。",
+	"import-modal.destination": "保存先: {path}",
+	"import-modal.no-losses":
+		"既知の欠落なくトピックのテキストと階層構造をインポートできます。",
+	"import-modal.not-preserved": "保持されない要素",
+	"import-modal.import": "インポート",
+	"import-modal.importing": "インポート中...",
+	"import-modal.import-failed": "マインドマップをインポートできませんでした。",
+	"import-modal.import-failed-with-reason":
+		"マインドマップをインポートできませんでした: {message}",
+	"import-error.unsupported-format":
+		"選択したファイルはサポートされているマインドマップ形式ではありません。",
+	"import-error.invalid-archive":
+		"選択したマインドマップアーカイブは無効です。",
+	"import-error.encrypted-archive":
+		"パスワードで保護されたマインドマップアーカイブには対応していません。",
+	"import-error.unsafe-archive-path":
+		"選択したアーカイブに安全でないエントリパスが含まれています。",
+	"import-error.duplicate-archive-entry":
+		"選択したアーカイブに重複するエントリが含まれています。",
+	"import-error.unsupported-compression":
+		"選択したアーカイブではサポートされていない圧縮方式が使われています。",
+	"import-error.missing-content":
+		"選択したマインドマップファイルに読み取り可能なマップ内容がありません。",
+	"import-error.invalid-json": "選択したマインドマップの JSON が無効です。",
+	"import-error.invalid-xml": "選択したマインドマップの XML が無効です。",
+	"import-error.unsafe-xml": "選択したマインドマップの XML が安全ではありません。",
+	"import-error.limit-exceeded":
+		"選択したマインドマップファイルがインポートの安全上限を超えています。",
+	"import-error.empty-workbook":
+		"選択したマインドマップファイルにインポート可能なマップがありません。",
+	"import-diagnostic.root-title-sanitized":
+		"安全な Markdown ファイル名にするため中心トピック名を調整しました。インポート前に保存先名を確認してください。",
+	"import-diagnostic.root-task-omitted":
+		"中心トピックは Markdown ファイル名になるため、そのタスク状態は保持されません。",
+	"import-diagnostic.mindmeister-presentation-omitted":
+		"MindMeister のノート、リンク、メディア、位置、および視覚スタイルはまだインポートされません。",
+	"import-diagnostic.mindmanager-presentation-omitted":
+		"MindManager のノート、リンク、メディア、関連線、コールアウト、および視覚スタイルはまだインポートされません。",
+	"import-diagnostic.xmind-styles-omitted":
+		"XMind のスタイル、テーマ、およびレイアウト選択はインポートされませんでした。",
+	"import-diagnostic.xmind-detached-topics-omitted":
+		"Markdown には対応するツリー関係がないため、XMind のフローティングトピックはインポートされませんでした。",
+	"import-diagnostic.xmind-summaries-omitted":
+		"サマリーは現在 MindBraid で描画対象外のため、XMind のサマリートピックはインポートされませんでした。",
+	"import-diagnostic.xmind-relationships-omitted":
+		"関連線描画が利用できないため、XMind の関連線はインポートされませんでした。",
+	"import-diagnostic.xmind-notes-omitted":
+		"MindBraid のツリーモデルでは Markdown 本文ノートを表現しないため、XMind トピックのノートはインポートされませんでした。",
+	"import-diagnostic.xmind-labels-omitted":
+		"XMind トピックのラベルはインポートされませんでした。",
+	"import-diagnostic.xmind-images-omitted":
+		"XMind トピックの画像と添付ファイルはインポートされませんでした。",
+	"import-diagnostic.xmind-boundaries-omitted":
+		"境界枠描画が利用できないため、XMind の境界枠はインポートされませんでした。",
+	"import-diagnostic.xmind-markers-omitted":
+		"明確な XMind の開始/完了タスクマーカーのみ保持され、その他のマーカーは除外されました。",
+	"import-diagnostic.xmind-manifest-unreadable":
+		"暗号化メタデータ確認用のオプション XMind マニフェストを読み取れませんでした。",
+	"import-diagnostic.unknown":
+		"元のマップの一部がこのインポーターで保持されない場合があります。",
+	"codeblock.badge": "MindBraid",
+	"codeblock.fit": "全体表示",
+	"codeblock.open-full": "完全なマップを開く",
+	"codeblock.source-missing": "参照先のノート「{source}」が見つかりません。",
+	"codeblock.heading-missing":
+		"参照先のノート内に見出し「{heading}」が見つかりません。",
+	"command.create-from-template": "シナリオテンプレートからマインドマップを作成",
+	"template-modal.title": "シナリオテンプレートからマインドマップを作成",
+	"template-modal.subtitle":
+		"シナリオプリセットを選択し、最適なレイアウトとスタイル付きの Markdown ノートを生成します。",
+	"template-modal.note-title": "ノートタイトル",
+	"template-modal.note-title-placeholder": "ノートタイトルを入力",
+	"template-modal.folder": "保存先フォルダ",
+	"template-modal.folder-placeholder": "Vault ルート（任意、例: Notes/Projects）",
+	"template-modal.destination": "作成先: {path}",
+	"template-modal.preview": "初期アウトラインプレビュー",
+	"template-modal.meta": "{layout} · {style} · {palette}",
+	"template-modal.create": "マインドマップを作成",
+	"template-modal.creating": "作成中...",
+	"template-modal.cancel": "キャンセル",
+	"notice.template-created": "テンプレートからマインドマップノートを作成しました: {path}",
+	"notice.template-create-failed":
+		"テンプレートからマインドマップノートを作成できませんでした。",
 } as const satisfies Record<keyof typeof OBMIND_OBSIDIAN_EN_MESSAGES, string>;

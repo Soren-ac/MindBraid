@@ -1,5 +1,7 @@
 import type {
 	MindMapDocument,
+	MindMapFrontmatterProperty,
+	MindMapFrontmatterSummary,
 	MindMapHeadingLevel,
 	MindMapInlineLink,
 	MindMapListMarker,
@@ -13,6 +15,7 @@ import { projectInlineMarkdown } from "./inline-markdown";
 
 const MAX_BODY_NOTES_PER_NODE = 32;
 const MAX_BODY_NOTE_CHARS = 4_096;
+const MAX_FRONTMATTER_PROPERTIES = 32;
 
 interface HeadingFrame {
 	level: number;
@@ -33,8 +36,14 @@ interface Fence {
 	lines: string[];
 }
 
+interface MathFence {
+	startLine: number;
+	owner: MutableMindMapNode;
+	lines: string[];
+}
+
 interface BodyBuffer {
-	kind: Exclude<MindMapNodeBodyBlockKind, "code">;
+	kind: Exclude<MindMapNodeBodyBlockKind, "code" | "math" | "table">;
 	owner: MutableMindMapNode;
 	startLine: number;
 	endLine: number;
@@ -88,6 +97,10 @@ const FRONTMATTER_CLOSE_PATTERN = /^(?:---|\.\.\.)[ \t]*$/;
 const FENCE_OPEN_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const FENCE_CLOSE_PATTERN = /^ {0,3}([`~]{3,})[ \t]*$/;
 const BLOCKQUOTE_PATTERN = /^[ \t]*>/;
+const TABLE_SEPARATOR_PATTERN =
+	/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$/;
+const SINGLE_LINE_DISPLAY_MATH_PATTERN = /^[ \t]*\$\$(.+?)\$\$[ \t]*$/;
+const DISPLAY_MATH_FENCE_PATTERN = /^[ \t]*\$\$[ \t]*$/;
 const THEMATIC_BREAK_PATTERN =
 	/^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
 
@@ -111,7 +124,9 @@ export function parseMarkdown(
 	let listStack: ListFrame[] = [];
 	let listAnchor: MutableMindMapNode = root;
 	let fence: Fence | undefined;
+	let mathFence: MathFence | undefined;
 	let bodyBuffer: BodyBuffer | null = null;
+	const frontmatterLines: string[] = [];
 	let inFrontmatter =
 		lines.length > 0 && FRONTMATTER_OPEN_PATTERN.test(lines[0] ?? "");
 
@@ -155,6 +170,26 @@ export function parseMarkdown(
 				FRONTMATTER_CLOSE_PATTERN.test(line)
 			) {
 				inFrontmatter = false;
+			} else if (lineNumber > 0 && frontmatterLines.length < 128) {
+				frontmatterLines.push(line);
+			}
+			continue;
+		}
+
+		if (mathFence !== undefined) {
+			if (DISPLAY_MATH_FENCE_PATTERN.test(line)) {
+				const mathText = clampBodyNoteText(mathFence.lines.join("\n"));
+				if (mathText.length > 0) {
+					appendBodyNote(mathFence.owner, {
+						kind: "math",
+						text: mathText,
+						startLine: mathFence.startLine,
+						endLine: lineNumber,
+					});
+				}
+				mathFence = undefined;
+			} else if (mathFence.lines.join("\n").length < MAX_BODY_NOTE_CHARS) {
+				mathFence.lines.push(line);
 			}
 			continue;
 		}
@@ -212,6 +247,39 @@ export function parseMarkdown(
 			flushBodyBuffer();
 			fence = fenceOpen;
 			resetListBlock();
+			continue;
+		}
+
+		const singleLineMath = SINGLE_LINE_DISPLAY_MATH_PATTERN.exec(line);
+		if (singleLineMath !== null) {
+			flushBodyBuffer();
+			const owner = resolveNonStructuralOwner(line);
+			if (owner === (latestHeading ?? root)) {
+				resetListBlock();
+			}
+			const mathText = clampBodyNoteText(singleLineMath[1] ?? "");
+			if (mathText.length > 0) {
+				appendBodyNote(owner, {
+					kind: "math",
+					text: mathText,
+					startLine: lineNumber,
+					endLine: lineNumber,
+				});
+			}
+			continue;
+		}
+
+		if (DISPLAY_MATH_FENCE_PATTERN.test(line)) {
+			flushBodyBuffer();
+			const owner = resolveNonStructuralOwner(line);
+			if (owner === (latestHeading ?? root)) {
+				resetListBlock();
+			}
+			mathFence = {
+				startLine: lineNumber,
+				owner,
+				lines: [],
+			};
 			continue;
 		}
 
@@ -316,6 +384,41 @@ export function parseMarkdown(
 			continue;
 		}
 
+		const nextLine = lines[lineNumber + 1] ?? "";
+		if (
+			line.includes("|") &&
+			TABLE_SEPARATOR_PATTERN.test(nextLine) &&
+			!HEADING_PATTERN.test(line)
+		) {
+			flushBodyBuffer();
+			const owner = resolveNonStructuralOwner(line);
+			if (owner === (latestHeading ?? root)) {
+				resetListBlock();
+			}
+			const tableLines = [line.trim(), nextLine.trim()];
+			let endLine = lineNumber + 1;
+			while (endLine + 1 < lines.length) {
+				const candidate = lines[endLine + 1] ?? "";
+				if (
+					candidate.trim().length === 0 ||
+					!candidate.includes("|") ||
+					HEADING_PATTERN.test(candidate)
+				) {
+					break;
+				}
+				endLine += 1;
+				tableLines.push(candidate.trim());
+			}
+			appendBodyNote(owner, {
+				kind: "table",
+				text: clampBodyNoteText(tableLines.join("\n")),
+				startLine: lineNumber,
+				endLine,
+			});
+			lineNumber = endLine;
+			continue;
+		}
+
 		const owner = resolveNonStructuralOwner(line);
 		const trimmedLine = line.trim();
 		if (
@@ -343,12 +446,14 @@ export function parseMarkdown(
 	}
 
 	flushBodyBuffer();
+	const frontmatter = parseFrontmatterSummary(frontmatterLines);
 
 	const document: MindMapDocument = {
 		root,
 		sourceRevision: createMarkdownSourceRevision(content),
 		rawIsEmpty: normalizedContent.trim().length === 0,
 		hasStructuralNodes: root.children.length > 0,
+		...(frontmatter !== undefined ? { frontmatter } : {}),
 	};
 	return document;
 }
@@ -607,4 +712,68 @@ function isFenceClose(line: string, fence: Fence): boolean {
 	return [...marker].every(
 		(character) => character === fence.character,
 	);
+}
+
+function parseFrontmatterSummary(
+	lines: readonly string[],
+): MindMapFrontmatterSummary | undefined {
+	if (lines.length === 0) {
+		return undefined;
+	}
+	const properties: MindMapFrontmatterProperty[] = [];
+	const tagSet = new Set<string>();
+	let currentListKey: string | null = null;
+	const pushTag = (raw: string): void => {
+		const cleaned = raw.trim().replace(/^['"]|['"]$/g, "").replace(/^#/, "");
+		if (cleaned.length > 0) {
+			tagSet.add(cleaned);
+		}
+	};
+
+	for (const rawLine of lines) {
+		const line = rawLine.trimEnd();
+		if (line.trim().length === 0 || line.trim().startsWith("#")) {
+			continue;
+		}
+		if (currentListKey === "tags" || currentListKey === "tag") {
+			const listItem = /^[ \t]*-[ \t]+(.+)$/.exec(line);
+			if (listItem !== null) {
+				pushTag(listItem[1] ?? "");
+				continue;
+			}
+		}
+		currentListKey = null;
+		const keyValue = /^([a-zA-Z0-9_.-]+)[ \t]*:[ \t]*(.*)$/.exec(line);
+		if (keyValue === null) {
+			continue;
+		}
+		const key = (keyValue[1] ?? "").trim();
+		const value = (keyValue[2] ?? "").trim();
+		if (key === "tags" || key === "tag") {
+			if (value.length === 0) {
+				currentListKey = key;
+				continue;
+			}
+			const bracketMatch = /^\[(.*)\]$/.exec(value);
+			const items = (bracketMatch?.[1] ?? value).split(/[\s,]+/);
+			for (const item of items) {
+				pushTag(item);
+			}
+			continue;
+		}
+		if (value.length > 0 && properties.length < MAX_FRONTMATTER_PROPERTIES) {
+			properties.push({
+				key,
+				value: value.replace(/^['"]|['"]$/g, ""),
+			});
+		}
+	}
+
+	if (properties.length === 0 && tagSet.size === 0) {
+		return undefined;
+	}
+	return {
+		properties,
+		tags: [...tagSet],
+	};
 }

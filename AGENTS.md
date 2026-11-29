@@ -5,16 +5,19 @@
 MindBraid is a desktop-only Obsidian plugin that visualizes the active Markdown
 note as a mind map. Creating a new Markdown note from an external mind-map
 file is allowed only after an explicit `import-mind-map-file` command, successful
-read-only preview, and final user confirmation. Existing source changes are
-allowed only after an explicit inline node-edit commit, node-creation gesture,
-completed structural node drop, or explicit topic command from the user.
-Authorized topic commands are cut, delete, paste, create-parent, outdent,
-toggle-task, undo, and redo; copy, selection, navigation, presentation, import
-inspection/preview, and refresh remain non-mutating. The plugin must
+read-only preview, and final user confirmation. A built-in template can create
+a new note after the user confirms the template and destination. An explicit
+Extract Branch to Note command can create a new note and replace the selected
+branch with its link. Existing source changes otherwise require an explicit
+inline node or attached-body edit commit, node-creation gesture, completed
+valid node drop, or authorized topic command. Authorized topic commands are
+cut, delete, paste, create-parent, outdent, toggle-task, heading/list
+conversion, undo, and redo. Copy, selection, navigation, presentation, import
+inspection and preview, and refresh remain non-mutating. The plugin must
 never make implicit note changes, scan the whole vault on load, access the
 network, or emit telemetry.
 
-Creating an SVG, PNG, JPEG, or PDF export artifact is allowed only after the
+Creating an SVG, PNG, JPEG, PDF, HTML, OPML, or XMind export artifact is allowed only after the
 user activates the explicit export control and confirms its options. Export is
 read-only with respect to Markdown, presentation annotations, and Vault notes;
 it must capture one immutable per-tab scene snapshot and must not change the
@@ -248,11 +251,15 @@ Node.js `fs`/`path`, or Electron APIs into model, parser, layout, or renderer.
   use a global `app`.
 - Read and edit note content only with Obsidian's public Vault, FileManager, or
   Editor APIs. Never use filesystem/Electron APIs.
-- A note write, note creation, or file rename must correspond to one explicit
-  user node-edit commit, node-creation gesture, completed valid node drop,
-  delete, cut, paste, create-parent, outdent, toggle-task, undo, redo, or
-  confirmed `import-mind-map-file` command. Preserve Markdown structure, reject
+- A note write, note creation, or file rename must correspond to an authorized
+  user action in the product contract. A valid external drop may create a child
+  only on the explicitly targeted topic. Preserve Markdown structure, reject
   stale source mappings, and never create hidden metadata or background edits.
+- Branch extraction must check the source again before replacing the branch.
+  If that write fails, move the newly created note to Obsidian's trash only
+  when it is still at the created path, unopened, unedited, and unlinked by
+  the source. When cleanup is unsafe or fails, retain the note and report its
+  path. Source undo and redo do not remove the extracted note.
 - Copy may update the plugin's in-memory structured clipboard and attempt a
   plain-Markdown system clipboard write, but it must never modify a note.
   Explicit paste prefers the validated internal payload. When the internal
@@ -295,7 +302,9 @@ Node.js `fs`/`path`, or Electron APIs into model, parser, layout, or renderer.
   must exclude transient selection, hover, editor, drag, menu, toolbar, and
   sidebar UI; any Blob URL, bitmap, canvas, timer, and abort task must be
   released on success, failure, cancellation, view close, and plugin unload.
-- Parse only the file currently displayed by the mind-map controller.
+- The mind-map controller parses only its current source file. A read-only
+  `mindbraid` embed may parse its inline Markdown or one explicitly referenced
+  Vault-local Markdown note through the public Obsidian API.
 - Keep Quick Presentation routes per tab and bound to one source path/revision.
   Playback must block source/presentation authoring, preserve pan/zoom, respect
   large-map protection, and restore the normal interaction/viewport baseline

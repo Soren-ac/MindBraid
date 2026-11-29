@@ -287,6 +287,7 @@ function createPlanKey(
 		options.background,
 		String(options.padding),
 		String(options.dpi ?? ""),
+		options.pdfLayout ?? "",
 	].join("|");
 }
 

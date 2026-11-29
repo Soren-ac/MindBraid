@@ -1,10 +1,20 @@
+import type { MindMapNode } from "../core/model";
 import type { MindMapNodeShape } from "../presentation/presentation";
 
-export type MindMapExportFormat = "svg" | "png" | "jpeg" | "pdf";
+export type MindMapExportFormat =
+	| "svg"
+	| "png"
+	| "jpeg"
+	| "pdf"
+	| "html"
+	| "xmind"
+	| "opml";
 
 export type MindMapExportScope = "visible-map" | "full-map";
 
 export type MindMapExportBackground = "theme" | "transparent";
+
+export type MindMapExportPdfLayout = "single-page" | "tiled-a4";
 
 /**
  * The stable order used by capability-driven export UIs. New encoders may be
@@ -16,6 +26,9 @@ export const MIND_MAP_EXPORT_FORMATS = Object.freeze([
 	"png",
 	"pdf",
 	"svg",
+	"html",
+	"xmind",
+	"opml",
 ] as const satisfies readonly MindMapExportFormat[]);
 
 export interface MindMapExportCaptureRequest {
@@ -51,6 +64,7 @@ export interface MindMapExportOptions extends MindMapExportCaptureRequest {
 	readonly padding: number;
 	readonly dpi?: number;
 	readonly jpegQuality?: number;
+	readonly pdfLayout?: MindMapExportPdfLayout;
 }
 
 /** Stable phase order for accessible progress UI and test assertions. */
@@ -324,11 +338,25 @@ export interface MindMapExportTextPrimitive
 	readonly textAnchor?: MindMapExportTextAnchor;
 }
 
+export interface MindMapExportImagePrimitive
+	extends MindMapExportPrimitiveBase {
+	readonly kind: "image";
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+	readonly href: string;
+	readonly radiusX?: number;
+	readonly radiusY?: number;
+	readonly preserveAspectRatio?: string;
+}
+
 export type MindMapExportPrimitive =
 	| MindMapExportRectPrimitive
 	| MindMapExportEllipsePrimitive
 	| MindMapExportPathPrimitive
 	| MindMapExportCirclePrimitive
+	| MindMapExportImagePrimitive
 	| MindMapExportTextPrimitive;
 
 export interface MindMapExportPaperGrainTexture {
@@ -382,6 +410,10 @@ export interface MindMapExportScene {
 	readonly canvasTexture: MindMapExportCanvasTexture | null;
 	readonly primitives: readonly MindMapExportPrimitive[];
 	readonly nodeShapes: readonly MindMapNodeShape[];
+	/** Optional immutable topic tree snapshot for structured exports (.xmind, .opml). */
+	readonly root?: MindMapNode;
+	/** Host color scheme snapshot used for standalone interactive HTML chrome. */
+	readonly colorScheme?: "light" | "dark";
 }
 
 export interface MindMapExportArtifact {

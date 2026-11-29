@@ -93,7 +93,7 @@ describe("renderer localization", () => {
 		expect(menu?.classList).toContain("obmind-floating-panel");
 		expect(menu?.textContent).toContain("编辑主题");
 		expect(menu?.textContent).toContain("删除分支");
-		expect(menu?.querySelectorAll('[role="separator"]')).toHaveLength(6);
+		expect(menu?.querySelectorAll('[role="separator"]')).toHaveLength(7);
 		expect(
 			menu
 				?.querySelector<HTMLElement>(

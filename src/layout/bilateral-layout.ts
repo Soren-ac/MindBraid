@@ -121,10 +121,46 @@ export const BILATERAL_TREE_LAYOUT_ENGINE: LayoutEngine = Object.freeze({
     return {
       nodes,
       edges,
-      bounds: calculateLayoutBounds(nodes, edges),
+      bounds: calculateLayoutBounds(nodes, edges, request.nodeInsets),
     };
   },
 });
+
+export function resolveBilateralBranchSides(
+  root: MindMapNode,
+  collapsedIds: ReadonlySet<string>,
+  options: Readonly<Record<string, unknown>> = {},
+): ReadonlyMap<string, "positive" | "negative"> {
+  const result = new Map<string, "positive" | "negative">();
+  if (collapsedIds.has(root.id)) {
+    return result;
+  }
+  const resolvedOptions = resolveMindMapBilateralTreeLayoutOptions(options);
+  const split = splitRootBranches(
+    root.children,
+    collapsedIds,
+    resolvedOptions.rootBranchDistribution,
+  );
+  const markBranch = (
+    node: MindMapNode,
+    side: "positive" | "negative",
+  ): void => {
+    result.set(node.id, side);
+    if (collapsedIds.has(node.id)) {
+      return;
+    }
+    for (const child of node.children) {
+      markBranch(child, side);
+    }
+  };
+  for (const branch of split.positive) {
+    markBranch(branch, "positive");
+  }
+  for (const branch of split.negative) {
+    markBranch(branch, "negative");
+  }
+  return result;
+}
 
 /**
  * Predicts the side used after moving a visible branch to the document root.
@@ -193,7 +229,7 @@ function layoutSingleRoot(
   return {
     ...result,
     nodes,
-    bounds: calculateLayoutBounds(nodes, result.edges),
+    bounds: calculateLayoutBounds(nodes, result.edges, request.nodeInsets),
   };
 }
 

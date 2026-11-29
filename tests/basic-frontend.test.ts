@@ -570,7 +570,9 @@ describe("BasicMindMapFrontend language control", () => {
 			Array.from(language.options, (option) => [option.value, option.textContent]),
 		).toEqual([
 			["zh-CN", "简体中文"],
+			["zh-TW", "繁體中文"],
 			["en", "English"],
+			["ja", "日本語"],
 		]);
 
 		language.value = "en";
@@ -1776,6 +1778,9 @@ describe("BasicMindMapFrontend export workflow", () => {
 			"PNG",
 			"PDF",
 			"SVG",
+			"HTML",
+			"XMind",
+			"OPML",
 		]);
 		expect(
 			document.body.querySelector<HTMLInputElement>('[aria-label="Export file name"]')

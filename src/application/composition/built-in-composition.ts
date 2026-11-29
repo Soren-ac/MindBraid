@@ -14,10 +14,20 @@ import {
 } from "../../presentation/formatting";
 import {
   BILATERAL_TREE_LAYOUT_ENGINE_ID,
+  BRACE_TREE_LAYOUT_ENGINE_ID,
+  FISHBONE_LAYOUT_ENGINE_ID,
+  MATRIX_LAYOUT_ENGINE_ID,
+  ORG_CHART_LAYOUT_ENGINE_ID,
+  RADIAL_LAYOUT_ENGINE_ID,
+  TIMELINE_LAYOUT_ENGINE_ID,
   TREE_LAYOUT_ENGINE_ID,
 } from "../../layout/layouts";
 import {
   BUILT_IN_BILATERAL_TREE_LAYOUT_OPTION_DEFINITIONS,
+  BUILT_IN_BRACE_TREE_LAYOUT_OPTION_DEFINITIONS,
+  BUILT_IN_FISHBONE_LAYOUT_OPTION_DEFINITIONS,
+  BUILT_IN_ORG_CHART_LAYOUT_OPTION_DEFINITIONS,
+  BUILT_IN_TIMELINE_LAYOUT_OPTION_DEFINITIONS,
   BUILT_IN_TREE_LAYOUT_OPTION_DEFINITIONS,
 } from "../../layout/layout-options";
 import {
@@ -116,6 +126,94 @@ const BUILT_IN_MIND_MAP_FRONTEND_CAPABILITIES: MindMapFrontendCapabilities = {
       },
       options: BUILT_IN_TREE_LAYOUT_OPTION_DEFINITIONS,
     },
+    {
+      engineId: ORG_CHART_LAYOUT_ENGINE_ID,
+      label: "Org chart",
+      orientations: ["top-to-bottom", "bottom-to-top"],
+      defaultOrientations: ["top-to-bottom", "bottom-to-top"],
+      supportsSpacing: true,
+      spacing: {
+        level: { label: "Level", minimum: 0, maximum: 400, step: 4 },
+        sibling: { label: "Sibling", minimum: 0, maximum: 400, step: 4 },
+        subtree: { label: "Subtree", minimum: 0, maximum: 400, step: 4 },
+      },
+      options: BUILT_IN_ORG_CHART_LAYOUT_OPTION_DEFINITIONS,
+    },
+    {
+      engineId: FISHBONE_LAYOUT_ENGINE_ID,
+      label: "Fishbone diagram",
+      orientations: ["left-to-right", "right-to-left"],
+      defaultOrientations: ["left-to-right", "right-to-left"],
+      supportsSpacing: true,
+      spacing: {
+        level: { label: "Level", minimum: 0, maximum: 400, step: 4 },
+        sibling: { label: "Sibling", minimum: 0, maximum: 400, step: 4 },
+        subtree: { label: "Subtree", minimum: 0, maximum: 400, step: 4 },
+      },
+      options: BUILT_IN_FISHBONE_LAYOUT_OPTION_DEFINITIONS,
+    },
+    {
+      engineId: TIMELINE_LAYOUT_ENGINE_ID,
+      label: "Timeline",
+      orientations: [
+        "left-to-right",
+        "right-to-left",
+        "top-to-bottom",
+        "bottom-to-top",
+      ],
+      defaultOrientations: [
+        "left-to-right",
+        "right-to-left",
+        "top-to-bottom",
+        "bottom-to-top",
+      ],
+      supportsSpacing: true,
+      spacing: {
+        level: { label: "Level", minimum: 0, maximum: 400, step: 4 },
+        sibling: { label: "Sibling", minimum: 0, maximum: 400, step: 4 },
+        subtree: { label: "Subtree", minimum: 0, maximum: 400, step: 4 },
+      },
+      options: BUILT_IN_TIMELINE_LAYOUT_OPTION_DEFINITIONS,
+    },
+    {
+      engineId: BRACE_TREE_LAYOUT_ENGINE_ID,
+      label: "Outline tree",
+      orientations: ["left-to-right", "right-to-left"],
+      defaultOrientations: ["left-to-right", "right-to-left"],
+      supportsSpacing: true,
+      spacing: {
+        level: { label: "Level", minimum: 0, maximum: 400, step: 4 },
+        sibling: { label: "Sibling", minimum: 0, maximum: 400, step: 4 },
+        subtree: { label: "Subtree", minimum: 0, maximum: 400, step: 4 },
+      },
+      options: BUILT_IN_BRACE_TREE_LAYOUT_OPTION_DEFINITIONS,
+    },
+    {
+      engineId: MATRIX_LAYOUT_ENGINE_ID,
+      label: "Matrix / Quadrant",
+      orientations: ["top-to-bottom", "left-to-right"],
+      defaultOrientations: ["top-to-bottom", "left-to-right"],
+      supportsSpacing: true,
+      spacing: {
+        level: { label: "Level", minimum: 0, maximum: 400, step: 4 },
+        sibling: { label: "Sibling", minimum: 0, maximum: 400, step: 4 },
+        subtree: { label: "Subtree", minimum: 0, maximum: 400, step: 4 },
+      },
+      options: [],
+    },
+    {
+      engineId: RADIAL_LAYOUT_ENGINE_ID,
+      label: "Radial map",
+      orientations: ["left-to-right"],
+      defaultOrientations: ["left-to-right"],
+      supportsSpacing: true,
+      spacing: {
+        level: { label: "Level", minimum: 0, maximum: 400, step: 4 },
+        sibling: { label: "Sibling", minimum: 0, maximum: 400, step: 4 },
+        subtree: { label: "Subtree", minimum: 0, maximum: 400, step: 4 },
+      },
+      options: [],
+    },
   ],
   styles: BUILT_IN_MIND_MAP_THEME_COMPOSITION.styles.list().map((style) => ({
     id: style.id,
@@ -162,7 +260,7 @@ const BUILT_IN_MIND_MAP_FRONTEND_CAPABILITIES: MindMapFrontendCapabilities = {
   supportsViewportState: true,
   export: {
     encoders: BUILT_IN_MIND_MAP_EXPORT_ENCODER_CAPABILITIES,
-    formats: ["svg", "png", "jpeg", "pdf"],
+    formats: ["svg", "png", "jpeg", "pdf", "html", "xmind", "opml"],
     scopes: ["visible-map", "full-map"],
     rasterDpiPresets: MIND_MAP_EXPORT_DPI_PRESETS,
     limits: DEFAULT_MIND_MAP_EXPORT_LIMITS,

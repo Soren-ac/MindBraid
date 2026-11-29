@@ -1,6 +1,7 @@
 import type { MindMapDocument, MindMapNode } from "../core/model";
 import { reconcileMindMapNode } from "../topic/node-identity";
 import type {
+	MindMapDecoration,
 	MindMapInteractionState,
 	MindMapPresentation,
 	MindMapViewportState,
@@ -377,12 +378,16 @@ export class MindMapViewSession {
 		return true;
 	}
 
-	public setSelectedDecoration(decorationId: string | null): boolean {
+	public setSelectedDecoration(
+		decorationId: string | null,
+		availableDecorations?: readonly MindMapDecoration[],
+	): boolean {
+		const decorations =
+			availableDecorations ?? this.getPresentationOverride()?.decorations;
 		const next =
 			decorationId !== null &&
-			this.getPresentationOverride()?.decorations.some(
-				(decoration) => decoration.id === decorationId,
-			)
+			(decorations?.some((decoration) => decoration.id === decorationId) ??
+				false)
 				? decorationId
 				: null;
 		if (next === this.selectedDecorationId) {
@@ -599,10 +604,15 @@ export class MindMapViewSession {
 		this.reconcileSelectedDecoration();
 	}
 
-	private reconcileSelectedDecoration(): void {
+	private reconcileSelectedDecoration(
+		availableDecorations?: readonly MindMapDecoration[],
+	): void {
+		const decorations =
+			availableDecorations ?? this.getPresentationOverride()?.decorations;
 		if (
 			this.selectedDecorationId !== null &&
-			!this.getPresentationOverride()?.decorations.some(
+			decorations !== undefined &&
+			!decorations.some(
 				(decoration) => decoration.id === this.selectedDecorationId,
 			)
 		) {

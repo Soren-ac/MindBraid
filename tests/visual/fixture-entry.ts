@@ -1,6 +1,9 @@
 import { BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION } from "../../src/application/composition/built-in-composition";
 import { parseMarkdown } from "../../src/core/parser";
-import type { MindMapNode } from "../../src/core/model";
+import type {
+	LayoutOrientation,
+	MindMapNode,
+} from "../../src/core/model";
 import {
 	createDefaultMindMapInteractionState,
 	createDefaultMindMapPresentation,
@@ -57,6 +60,9 @@ export interface MindBraidVisualFixtureOptions {
 	readonly paletteId?: MindBraidVisualPaletteId;
 	readonly styleId?: MindBraidVisualStyleId;
 	readonly useStyleDefaults?: boolean;
+	readonly layoutEngineId?: string;
+	readonly layoutOrientation?: LayoutOrientation;
+	readonly documentPreset?: "default" | "multi-branch";
 }
 
 type SidebarTabId = "appearance" | "topic" | "layout" | "deck";
@@ -78,6 +84,22 @@ const VISUAL_FIXTURE_DOCUMENT = parseMarkdown(
 - Export a shareable result`,
 	VISUAL_FIXTURE_PATH,
 	"Visual regression",
+);
+const VISUAL_MULTI_BRANCH_DOCUMENT = parseMarkdown(
+	`# Q1 Discovery
+- [x] Customer interviews
+- Architecture spike
+# Q2 Design
+- Layout engine contracts
+- Palette contrast check
+# Q3 Build
+- Fishbone & Timeline
+- Interactive drag preview
+# Q4 Launch
+- Vector SVG & PDF export
+- Release checklist`,
+	"Roadmap.md",
+	"Roadmap",
 );
 
 const VISUAL_TOPIC_IDS = Object.freeze({
@@ -172,6 +194,9 @@ class MindBraidVisualFixture {
 	private paletteId: MindBraidVisualPaletteId;
 	private styleId: MindBraidVisualStyleId;
 	private useStyleDefaults: boolean;
+	private layoutEngineId: string | null = null;
+	private layoutOrientation: LayoutOrientation | null = null;
+	private documentPreset: "default" | "multi-branch" = "default";
 	private interaction: MindMapInteractionState =
 		createDefaultMindMapInteractionState();
 	private presentation: MindMapPresentation;
@@ -193,6 +218,9 @@ class MindBraidVisualFixture {
 		this.styleId = options.styleId ?? "colorful";
 		this.paletteId = options.paletteId ?? "colorful";
 		this.useStyleDefaults = options.useStyleDefaults ?? false;
+		this.layoutEngineId = options.layoutEngineId ?? null;
+		this.layoutOrientation = options.layoutOrientation ?? null;
+		this.documentPreset = options.documentPreset ?? "default";
 		this.presentation = this.createPresentation();
 		this.applySchemeClass();
 		this.frontend = new BasicMindMapFrontend(
@@ -215,6 +243,9 @@ class MindBraidVisualFixture {
 		this.styleId = options.styleId ?? "colorful";
 		this.paletteId = options.paletteId ?? "colorful";
 		this.useStyleDefaults = options.useStyleDefaults ?? false;
+		this.layoutEngineId = options.layoutEngineId ?? null;
+		this.layoutOrientation = options.layoutOrientation ?? null;
+		this.documentPreset = options.documentPreset ?? "default";
 		this.interaction = createDefaultMindMapInteractionState();
 		this.largeMapGuard = null;
 		this.presentation = this.createPresentation();
@@ -381,8 +412,32 @@ class MindBraidVisualFixture {
 
 	private createPresentation(): MindMapPresentation {
 		const base = createDefaultMindMapPresentation("left-to-right");
+		const targetEngineId = this.layoutEngineId ?? base.layout.engineId;
+		const layoutCapability =
+			BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION.capabilities.layouts.find(
+				({ engineId }) => engineId === targetEngineId,
+			);
+		const supportedOrientations = layoutCapability?.orientations ?? [
+			base.layout.orientation,
+		];
+		const targetOrientation =
+			this.layoutOrientation !== null &&
+			supportedOrientations.includes(this.layoutOrientation)
+				? this.layoutOrientation
+				: supportedOrientations.includes(base.layout.orientation)
+					? base.layout.orientation
+					: supportedOrientations[0] ?? base.layout.orientation;
 		return {
 			...base,
+			layout: {
+				...base.layout,
+				engineId: targetEngineId,
+				orientation: targetOrientation,
+				options:
+					targetEngineId === base.layout.engineId
+						? base.layout.options
+						: {},
+			},
 			theme:
 				BUILT_IN_MIND_MAP_FRONTEND_COMPOSITION.themeComposition.compose(
 					this.styleId,
@@ -589,7 +644,10 @@ class MindBraidVisualFixture {
 					name: VISUAL_FIXTURE_PATH,
 					path: VISUAL_FIXTURE_PATH,
 				},
-				document: VISUAL_FIXTURE_DOCUMENT,
+				document:
+					this.documentPreset === "multi-branch"
+						? VISUAL_MULTI_BRANCH_DOCUMENT
+						: VISUAL_FIXTURE_DOCUMENT,
 			},
 			interaction,
 			interactionMode:
