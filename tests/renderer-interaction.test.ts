@@ -92,6 +92,7 @@ describe("DOM/SVG renderer slideshow transitions", () => {
 		document.body.append(container);
 		const renderer = new DomSvgMindMapRenderer({ interaction: () => undefined });
 		renderer.mount(container);
+		renderer.setViewActive(true);
 		renderer.render({
 			root: parent,
 			sourceRevision: mindMap.sourceRevision,
@@ -1209,6 +1210,7 @@ describe("DOM/SVG renderer node links", () => {
 			interaction: () => undefined,
 		});
 		renderer.mount(container);
+		renderer.setViewActive(true);
 		renderer.render({
 			root: mindMap.root,
 			sourceRevision: mindMap.sourceRevision,
@@ -1599,5 +1601,71 @@ describe("DOM/SVG renderer node links", () => {
 
 		renderer.destroy();
 		container.remove();
+	});
+
+	it("routes Ctrl+Z / Cmd+Z to undo when focus is on a select control while preserving native undo in text inputs", () => {
+		const doc = parseMarkdown("- Child A", "SelectUndo.md", "SelectUndo");
+		const interactions: MindMapInteractionEvent[] = [];
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		const select = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"select",
+		) as HTMLSelectElement;
+		const input = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"input",
+		) as HTMLInputElement;
+		document.body.append(container, select, input);
+
+		const renderer = new DomSvgMindMapRenderer({
+			interaction: (event) => interactions.push(event),
+		});
+		renderer.mount(container);
+		renderer.setViewActive(true);
+		renderer.render({
+			root: doc.root,
+			sourceRevision: doc.sourceRevision,
+			language: "en",
+			colorScheme: "light",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: true,
+				hasRedoEntry: false,
+			},
+		});
+
+		select.focus();
+		expect(
+			renderer.handleKeyboardGesture({
+				key: "z",
+				ctrlKey: true,
+			}),
+		).toBe(true);
+		expect(interactions).toContainEqual(
+			expect.objectContaining({
+				type: "topic-command-request",
+				command: "undo",
+			}),
+		);
+
+		interactions.length = 0;
+		input.focus();
+		expect(
+			renderer.handleKeyboardGesture({
+				key: "z",
+				ctrlKey: true,
+			}),
+		).toBe(false);
+		expect(interactions).toHaveLength(0);
+
+		renderer.destroy();
+		container.remove();
+		select.remove();
+		input.remove();
 	});
 });

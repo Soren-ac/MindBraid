@@ -1042,7 +1042,13 @@ export class MindMapView extends ItemView {
 			return;
 		}
 		const slideshowReadOnly = this.isSlideshowReadOnly();
-		if (!slideshowReadOnly && isExternalEditableControlTarget(target)) {
+		if (
+			!slideshowReadOnly &&
+			isExternalEditableControlTarget(
+				target,
+				isUndoRedoKeyboardEvent(event),
+			)
+		) {
 			return;
 		}
 		if (
@@ -4646,7 +4652,10 @@ function isMindMapDeckExportAborted(error: unknown): boolean {
  * the host/platform, and Tab on an interactive control keeps native focus
  * traversal.
  */
-function isExternalEditableControlTarget(target: EventTarget | null): boolean {
+function isExternalEditableControlTarget(
+	target: EventTarget | null,
+	allowSelect = false,
+): boolean {
 	if (
 		typeof target !== "object" ||
 		target === null ||
@@ -4656,9 +4665,19 @@ function isExternalEditableControlTarget(target: EventTarget | null): boolean {
 	}
 	const element = target as HTMLElement;
 	const editable = element.closest(
-		"input, textarea, select, [contenteditable='true']",
+		allowSelect
+			? "input, textarea, [contenteditable='true']"
+			: "input, textarea, select, [contenteditable='true']",
 	);
 	return editable !== null && !editable.classList.contains("obmind-node-editor");
+}
+
+function isUndoRedoKeyboardEvent(event: KeyboardEvent): boolean {
+	if (event.altKey || (!event.ctrlKey && !event.metaKey)) {
+		return false;
+	}
+	const key = event.key.toLowerCase();
+	return key === "z" || (key === "y" && !event.shiftKey);
 }
 
 function shouldConsumeSlideshowAuthoringShortcut(

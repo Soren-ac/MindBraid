@@ -157,6 +157,7 @@ import {
 } from "../topic/mutation/node-extract";
 import { planNodeTaskToggleInContent } from "../topic/mutation/node-task";
 import { parseMarkdown } from "../core/parser";
+import { MindMapUnifiedHistoryTimeline } from "../application/history/history-timeline";
 import {
   createDefaultMindMapPresentation,
   type MindMapLayoutSpec,
@@ -357,6 +358,7 @@ export default class ObMindPlugin
     new MindMapPresentationHistoryStore<DocumentPresentationHistorySnapshot>(
       cloneDocumentPresentationHistorySnapshot,
     );
+  private readonly historyTimeline = new MindMapUnifiedHistoryTimeline();
   /** Saved-deck history is per Markdown document and never touches source. */
   private readonly authoredDeckHistories = new Map<string, MindMapDeckHistory>();
   private nodeClipboard: MindMapClipboardPayload | null = null;
@@ -577,6 +579,7 @@ export default class ObMindPlugin
     this.presentationPersistenceQueue.close();
     this.mutationHistories.clear();
     this.presentationHistories.clear();
+    this.historyTimeline.clear();
     this.authoredDeckHistories.clear();
     this.nodeClipboard = null;
     if (this.editorSyncDebounceTimer !== null) {
@@ -877,23 +880,34 @@ export default class ObMindPlugin
       source === null
         ? undefined
         : this.mutationHistories.get(source.path);
+    const presentationAvailability =
+      source === null
+        ? null
+        : (this.presentationHistories.get(source.path)?.getAvailability() ??
+            null);
     const hasInternalClipboard = this.nodeClipboard !== null;
+    const hasSourceUndo =
+      source !== null &&
+      (history?.hasApplicableEntry(
+        "undo",
+        source.path,
+        source.sourceRevision,
+      ) ??
+        false);
+    const hasSourceRedo =
+      source !== null &&
+      (history?.hasApplicableEntry(
+        "redo",
+        source.path,
+        source.sourceRevision,
+      ) ??
+        false);
     const hasUndoEntry =
-        source !== null &&
-        (history?.hasApplicableEntry(
-          "undo",
-          source.path,
-          source.sourceRevision,
-        ) ??
-          false);
+      source !== null &&
+      (hasSourceUndo || presentationAvailability?.hasUndoEntry === true);
     const hasRedoEntry =
-        source !== null &&
-        (history?.hasApplicableEntry(
-          "redo",
-          source.path,
-          source.sourceRevision,
-        ) ??
-          false);
+      source !== null &&
+      (hasSourceRedo || presentationAvailability?.hasRedoEntry === true);
     return {
       hasInternalClipboard,
       supportsExternalClipboard: true,
@@ -1411,6 +1425,7 @@ export default class ObMindPlugin
           after: snapshots.after,
           action,
         });
+        this.historyTimeline.record(path, "presentation");
       }
       for (const view of this.liveViews) {
         view.refreshPersistedState(path);
@@ -1490,6 +1505,7 @@ export default class ObMindPlugin
         );
       });
       history.consume(direction);
+      this.historyTimeline.consume(path, "presentation", direction);
       if (!this.unloading) {
         for (const view of this.liveViews) {
           view.refreshPersistedState(path);
@@ -1710,6 +1726,7 @@ export default class ObMindPlugin
       // History snapshots retain appearance IDs. Once a definition is removed,
       // no undo entry may resurrect that deleted reference into annotations.
       this.presentationHistories.clear();
+      this.historyTimeline.clearDomain("presentation");
     }
     const snapshot = this.requirePluginDataStore().getSnapshot();
     this.installFrontendComposition(
@@ -3379,9 +3396,21 @@ export default class ObMindPlugin
         );
       }
       case "undo":
-        return this.applyHistoryOperation(file, "undo");
+        return this.applyUnifiedHistoryOperation(
+          file,
+          document,
+          "undo",
+          selectedNodeIds,
+          primaryNodeId,
+        );
       case "redo":
-        return this.applyHistoryOperation(file, "redo");
+        return this.applyUnifiedHistoryOperation(
+          file,
+          document,
+          "redo",
+          selectedNodeIds,
+          primaryNodeId,
+        );
     }
   }
 
@@ -3469,6 +3498,62 @@ export default class ObMindPlugin
     };
   }
 
+  private async applyUnifiedHistoryOperation(
+    file: TFile,
+    document: MindMapDocument,
+    direction: MindMapMutationHistoryDirection,
+    selectedNodeIds: readonly string[],
+    primaryNodeId: string | null,
+  ): Promise<MindMapTopicCommandResult> {
+    const currentContent = await this.readCurrentContent(file);
+    const currentDocument = parseMarkdown(
+      currentContent,
+      file.path,
+      file.basename,
+    );
+    const hasSource =
+      this.mutationHistories
+        .get(file.path)
+        ?.peek(direction, {
+          path: file.path,
+          content: currentContent,
+          revision: currentDocument.sourceRevision,
+        }) != null;
+    const presentationAvailability =
+      this.presentationHistories.get(file.path)?.getAvailability() ?? null;
+    const hasPresentation =
+      direction === "undo"
+        ? presentationAvailability?.hasUndoEntry === true
+        : presentationAvailability?.hasRedoEntry === true;
+    const domain = this.historyTimeline.resolve(file.path, direction, {
+      hasSource,
+      hasPresentation,
+    });
+    if (domain === "presentation") {
+      const restored = await this.restoreMindMapDocumentPresentation(
+        document,
+        direction,
+      );
+      if (restored) {
+        return createTopicCommandResult(
+          document,
+          selectedNodeIds,
+          primaryNodeId,
+          false,
+        );
+      }
+      if (hasSource) {
+        return this.applyHistoryOperation(file, direction);
+      }
+      throw new ObMindLocalizedError(
+        direction === "undo"
+          ? "notice.undo-unavailable"
+          : "notice.redo-unavailable",
+      );
+    }
+    return this.applyHistoryOperation(file, direction);
+  }
+
   private async applyHistoryOperation(
     file: TFile,
     direction: MindMapMutationHistoryDirection,
@@ -3508,6 +3593,7 @@ export default class ObMindPlugin
       content: appliedContent,
       revision: document.sourceRevision,
     });
+    this.historyTimeline.consume(file.path, "source", direction);
     this.refreshMindMapViews();
     const selected =
       operation.selection === null
@@ -3634,6 +3720,7 @@ export default class ObMindPlugin
       ),
       label: request.label,
     });
+    this.historyTimeline.record(request.path, "source");
     this.refreshMindMapViews();
   }
 
@@ -4092,6 +4179,8 @@ export default class ObMindPlugin
         this.mutationHistories.delete(file.path);
         this.authoredDeckHistories.delete(oldPath);
         this.authoredDeckHistories.delete(file.path);
+        this.historyTimeline.delete(oldPath);
+        this.historyTimeline.delete(file.path);
         if (file instanceof TFile) {
           // History snapshots contain path-bound locators. Clear them
           // conservatively rather than allowing undo to recreate old-path
@@ -4119,6 +4208,7 @@ export default class ObMindPlugin
       this.app.vault.on("delete", (file) => {
         this.mutationHistories.delete(file.path);
         this.presentationHistories.delete(file.path);
+        this.historyTimeline.delete(file.path);
         this.authoredDeckHistories.delete(file.path);
         void this.removePersistedDocumentState(file.path);
         if (this.controller.getCurrentSourcePath() !== file.path) {

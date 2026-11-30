@@ -2581,19 +2581,20 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.nodesLayer?.ownerDocument.activeElement ??
 			this.surface?.ownerDocument.activeElement ??
 			null;
-		if (
-			isElement(activeElement) &&
-			activeElement.closest(
-				"input, textarea, select, [contenteditable='true'], .obmind-node-note-popover",
-			) !== null
-		) {
-			return false;
-		}
-
 		const command = resolveMindMapTopicCommandShortcut(
 			gesture,
 			(this.renderInput?.interaction.selectedNodeIds.size ?? 0) > 0,
 		);
+		if (
+			isElement(activeElement) &&
+			activeElement.closest(
+				command === "undo" || command === "redo"
+					? "input, textarea, [contenteditable='true'], .obmind-node-note-popover"
+					: "input, textarea, select, [contenteditable='true'], .obmind-node-note-popover",
+			) !== null
+		) {
+			return false;
+		}
 		const selectedDecorationId =
 			this.renderInput?.interaction.selectedDecorationId ?? null;
 		const decorationTargetFocused =
