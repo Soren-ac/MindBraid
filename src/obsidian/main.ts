@@ -29,7 +29,7 @@ import {
   sanitizeTemplateNoteTitle,
   type ResolvedMindMapScenarioTemplate,
 } from "../application/templates";
-import { MindBraidDemoModal } from "./demo-modal";
+import { createExampleMarkdown, MindBraidDemoModal } from "./demo-modal";
 import { ObMindTemplateModal } from "./template-modal";
 import {
   applyCollapsedNodeIdDelta,
@@ -366,6 +366,7 @@ export default class ObMindPlugin
   private importFilePicker: MindMapImportFilePicker | null = null;
   private importModal: MindMapImportModal | null = null;
   private importCommitInFlight = false;
+  private savedExampleFile: TFile | null = null;
   private demoModal: MindBraidDemoModal | null = null;
   private demoCommand: Command | null = null;
   private templateModal: ObMindTemplateModal | null = null;
@@ -3849,7 +3850,25 @@ export default class ObMindPlugin
 
   private openExampleMarkdown(): void {
     if (!this.unloading) {
-      this.demoModal ??= new MindBraidDemoModal(this.app, this.manifest.name);
+      this.demoModal ??= new MindBraidDemoModal(this.app, {
+        title: this.manifest.name,
+        saveLabel: () => this.t("demo.save"),
+        saveFailedMessage: () => this.t("demo.save-failed"),
+        saveAndOpen: async () => {
+          const file = await this.runSourceMutation(async () => {
+            const saved = this.savedExampleFile;
+            if (saved !== null && this.app.vault.getFileByPath(saved.path) === saved) {
+              return saved;
+            }
+            const created = await createExampleMarkdown(this.app);
+            this.savedExampleFile = created;
+            return created;
+          });
+          if (!this.unloading) {
+            await this.app.workspace.getLeaf("tab").openFile(file);
+          }
+        },
+      });
       this.demoModal.open();
     }
   }

@@ -4,6 +4,11 @@ All notable user-facing changes are documented here. MindBraid follows
 strict `x.y.z` release tags so each GitHub Release matches the plugin metadata
 consumed by Obsidian.
 
+## [0.1.10] - 2026-11-30
+
+- Save the bundled Markdown example and its three illustrations to the current
+  vault, then open the editable note in a new tab.
+
 ## [0.1.9] - 2026-11-30
 
 - Open a bundled English Markdown example on first enable. Reopen the
