@@ -1145,6 +1145,7 @@ export type MindMapFrontendCommand =
 	| {
 			readonly type: "begin-node-edit";
 			readonly nodeId: string;
+			readonly centerViewport?: boolean;
 	  }
 	| {
 			/**

@@ -311,6 +311,10 @@ export interface MindMapRendererViewportTransitionOptions {
  * A future SVG-only or Canvas renderer can replace this implementation without
  * changing parsing, layout, controller, or navigation code.
  */
+export interface MindMapBeginNodeEditOptions {
+	readonly centerViewport?: boolean;
+}
+
 export interface MindMapRenderer {
 	mount(container: HTMLElement): void;
 	render(input: MindMapRenderInput): void;
@@ -359,7 +363,11 @@ export interface MindMapRenderer {
 		nodeIds: readonly string[],
 		options?: MindMapRendererViewportTransitionOptions,
 	): boolean;
-	beginNodeEdit(nodeId: string, initialText?: string): boolean;
+	beginNodeEdit(
+		nodeId: string,
+		initialText?: string,
+		options?: MindMapBeginNodeEditOptions,
+	): boolean;
 	handleKeyboardGesture(gesture: MindMapKeyGesture): boolean;
 	destroy(): void;
 }
@@ -652,6 +660,8 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private measurementFrame: number | null = null;
 	private viewportTransitionFrame: number | null = null;
 	private viewportTransitionState: MindMapSlideshowCameraState | null = null;
+	private viewportTransitionNotifyReason: "pan" | null = null;
+	private pendingEditCenterNodeId: string | null = null;
 	private layoutTransitionFrame: number | null = null;
 	private readonly layoutTransitionElements = new Set<HTMLElement>();
 	private readonly renderedEdgeIds = new Set<string>();
@@ -2347,7 +2357,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		return this.transitionViewport(target, options);
 	}
 
-	beginNodeEdit(nodeId: string, initialText?: string): boolean {
+	beginNodeEdit(
+		nodeId: string,
+		initialText?: string,
+		options?: MindMapBeginNodeEditOptions,
+	): boolean {
 		if (
 			this.destroyed ||
 			this.isSlideshowReadOnly() ||
@@ -2356,6 +2370,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			return false;
 		}
 
+		const shouldCenter = options?.centerViewport === true;
 		const node = this.visibleNodes.get(nodeId);
 		const nodeElement = this.nodeElements.get(nodeId);
 		if (this.activeNodeEdit?.nodeId === nodeId) {
@@ -2365,6 +2380,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			}
 			this.activeNodeEdit.input.focus({ preventScroll: true });
 			this.activeNodeEdit.input.select();
+			if (shouldCenter) {
+				this.scheduleEditCentering(nodeId);
+			}
 			return true;
 		}
 		const contentButton =
@@ -2455,8 +2473,83 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		});
 		input.focus({ preventScroll: true });
 		input.select();
+		if (shouldCenter) {
+			this.scheduleEditCentering(nodeId);
+		}
 		this.scheduleMeasurement();
 		return true;
+	}
+
+	private scheduleEditCentering(nodeId: string): void {
+		if (this.animationWindow !== null) {
+			this.pendingEditCenterNodeId = nodeId;
+		} else {
+			this.smoothCenterOnNode(nodeId, 280, true);
+		}
+	}
+
+	private smoothCenterOnNode(
+		nodeId: string,
+		durationMs = 280,
+		notifyOnComplete = true,
+	): boolean {
+		const surface = this.surface;
+		const positioned = this.layoutResult?.nodes.find(
+			(candidate) => candidate.node.id === nodeId,
+		);
+		if (
+			surface === null ||
+			positioned === undefined ||
+			surface.clientWidth <= 0 ||
+			surface.clientHeight <= 0
+		) {
+			return false;
+		}
+		const centerX = positioned.x + positioned.width / 2;
+		const centerY = positioned.y + positioned.height / 2;
+		const currentCenterX =
+			(surface.clientWidth / 2 - this.transform.x) / this.transform.scale;
+		const currentCenterY =
+			(surface.clientHeight / 2 - this.transform.y) / this.transform.scale;
+		if (
+			Math.hypot(centerX - currentCenterX, centerY - currentCenterY) *
+				this.transform.scale <=
+			1
+		) {
+			return false;
+		}
+
+		const prefersReducedMotion =
+			this.animationWindow?.matchMedia?.(
+				"(prefers-reduced-motion: reduce)",
+			).matches ?? false;
+		const motion = resolveMindMapSlideshowMotionPolicy({
+			prefersReducedMotion,
+			cameraTransitionDurationMs: durationMs,
+		});
+		const target: MindMapRendererViewport = {
+			centerX,
+			centerY,
+			scale: this.transform.scale,
+		};
+		if (
+			this.animationWindow === null ||
+			motion.cameraTransitionDurationMs === 0
+		) {
+			this.cancelViewportTransition();
+			const applied = this.setViewport(target);
+			if (applied && notifyOnComplete) {
+				this.notifyViewportChanged("pan");
+			}
+			return applied;
+		}
+		const started = this.transitionViewport(target, { motion });
+		if (started) {
+			this.viewportTransitionNotifyReason = notifyOnComplete
+				? "pan"
+				: null;
+		}
+		return started;
 	}
 
 	handleKeyboardGesture(gesture: MindMapKeyGesture): boolean {
@@ -2484,14 +2577,25 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			return false;
 		}
 
+		const activeElement =
+			this.nodesLayer?.ownerDocument.activeElement ??
+			this.surface?.ownerDocument.activeElement ??
+			null;
+		if (
+			isElement(activeElement) &&
+			activeElement.closest(
+				"input, textarea, select, [contenteditable='true'], .obmind-node-note-popover",
+			) !== null
+		) {
+			return false;
+		}
+
 		const command = resolveMindMapTopicCommandShortcut(
 			gesture,
 			(this.renderInput?.interaction.selectedNodeIds.size ?? 0) > 0,
 		);
 		const selectedDecorationId =
 			this.renderInput?.interaction.selectedDecorationId ?? null;
-		const activeElement =
-			this.nodesLayer?.ownerDocument.activeElement ?? null;
 		const decorationTargetFocused =
 			selectedDecorationId !== null &&
 			(this.decorationHasKeyboardFocus ||
@@ -2561,6 +2665,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		this.closeDecorationContextMenu();
 		this.closeDecorationToolbar();
 		this.closeNodeNotePopover();
+		this.pendingEditCenterNodeId = null;
 		this.cancelViewportTransition();
 		this.cancelNodeLayoutTransition();
 
@@ -4059,7 +4164,8 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 							routing,
 						)
 					: presentation.layout.engineId ===
-						  BILATERAL_TREE_LAYOUT_ENGINE_ID
+								BILATERAL_TREE_LAYOUT_ENGINE_ID &&
+						  edge.preservePathGeometry !== true
 						? applyRoutingToEnginePath(edge.path, routing)
 						: edge.path;
 			const connectorProfile = resolveMindMapConnectorStrokeProfile(
@@ -5219,6 +5325,13 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.fitRequested = false;
 			this.fitRequestIsTransient = false;
 		}
+		if (this.pendingEditCenterNodeId !== null) {
+			const targetNodeId = this.pendingEditCenterNodeId;
+			this.pendingEditCenterNodeId = null;
+			if (this.activeNodeEdit?.nodeId === targetNodeId) {
+				this.smoothCenterOnNode(targetNodeId, 280, true);
+			}
+		}
 	}
 
 	private requestFitView(
@@ -5313,7 +5426,12 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				this.viewportTransitionState = sampled;
 				this.setViewport(sampled.viewport);
 				if (sampled.transition === null) {
+					const notifyReason = this.viewportTransitionNotifyReason;
 					this.viewportTransitionState = null;
+					this.viewportTransitionNotifyReason = null;
+					if (notifyReason !== null) {
+						this.notifyViewportChanged(notifyReason);
+					}
 					return;
 				}
 				this.scheduleViewportTransitionFrame();
@@ -5327,6 +5445,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.viewportTransitionFrame = null;
 		}
 		this.viewportTransitionState = null;
+		this.viewportTransitionNotifyReason = null;
 	}
 
 	private scheduleNodeLayoutTransition(
@@ -6523,9 +6642,14 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 
 		const header = createHtmlElement(doc, "div");
 		header.className = "obmind-node-note-popover-header";
+		const titleWrap = createHtmlElement(doc, "div");
+		titleWrap.className = "obmind-node-note-popover-title-wrap";
+		const noteIcon = createMindMapNodeNoteIcon(doc);
+		noteIcon.classList.add("obmind-node-note-popover-icon");
 		const title = createHtmlElement(doc, "div");
 		title.className = "obmind-node-note-popover-title";
 		title.textContent = node.text;
+		titleWrap.append(noteIcon, title);
 		const actions = createHtmlElement(doc, "div");
 		actions.className = "obmind-node-note-popover-actions";
 		const jumpButton = createHtmlElement(doc, "button");
@@ -6554,11 +6678,53 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.closeNodeNotePopover();
 		});
 		actions.append(jumpButton, editButton, closeButton);
-		header.append(title, actions);
+		header.append(titleWrap, actions);
+
+		const positionPopover = (): void => {
+			if (!popover.isConnected) {
+				return;
+			}
+			const padding = 12;
+			const gap = 10;
+			const surfaceRect = surface.getBoundingClientRect();
+			const targetElement = anchorElement ?? this.nodeElements.get(nodeId);
+			const targetRect = targetElement?.getBoundingClientRect();
+			const rawLeft =
+				targetRect !== undefined
+					? targetRect.left - surfaceRect.left
+					: surface.clientWidth / 2 - popover.offsetWidth / 2;
+			let rawTop = 48;
+			if (targetRect !== undefined) {
+				const belowTop = targetRect.bottom - surfaceRect.top + gap;
+				const aboveTop =
+					targetRect.top - surfaceRect.top - popover.offsetHeight - gap;
+				const spaceBelow =
+					surface.clientHeight - padding - (targetRect.bottom - surfaceRect.top + gap);
+				const spaceAbove =
+					targetRect.top - surfaceRect.top - gap - padding;
+				rawTop =
+					popover.offsetHeight > spaceBelow && spaceAbove > spaceBelow
+						? aboveTop
+						: belowTop;
+			}
+			const maxLeft = Math.max(
+				padding,
+				surface.clientWidth - popover.offsetWidth - padding,
+			);
+			const maxTop = Math.max(
+				padding,
+				surface.clientHeight - popover.offsetHeight - padding,
+			);
+			const left = Math.max(padding, Math.min(rawLeft, maxLeft));
+			const top = Math.max(padding, Math.min(rawTop, maxTop));
+			popover.style.left = `${left}px`;
+			popover.style.top = `${top}px`;
+		};
 
 		const body = createHtmlElement(doc, "div");
 		body.className = "obmind-node-note-popover-body";
 		const renderReadMode = (): void => {
+			popover.classList.remove("obmind-node-note-popover-editing");
 			editButton.hidden = false;
 			const children: HTMLElement[] = [];
 			if (hasFrontmatter && frontmatter !== undefined) {
@@ -6583,25 +6749,33 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				children.push(empty);
 			}
 			body.replaceChildren(...children);
+			positionPopover();
 		};
 		const renderEditMode = (): void => {
 			const sourceRevision = this.renderInput?.sourceRevision;
 			if (sourceRevision === undefined) {
 				return;
 			}
+			popover.classList.add("obmind-node-note-popover-editing");
 			editButton.hidden = true;
 			const form = createHtmlElement(doc, "form");
 			form.className = "obmind-node-note-editor-form";
 			const textarea = createHtmlElement(doc, "textarea");
 			textarea.className = "obmind-node-note-editor";
-			textarea.rows = 6;
+			textarea.rows = 7;
 			textarea.placeholder = translator.t("renderer.note.editor-placeholder");
 			textarea.value = formatEditableBodyNotesMarkdown(notes);
 			const footer = createHtmlElement(doc, "div");
 			footer.className = "obmind-node-note-editor-actions";
+			const hint = createHtmlElement(doc, "span");
+			hint.className = "obmind-node-note-editor-hint";
+			hint.textContent = translator.t("renderer.note.editor-hint");
+			const buttons = createHtmlElement(doc, "div");
+			buttons.className = "obmind-node-note-editor-buttons";
 			const cancelButton = createHtmlElement(doc, "button");
 			cancelButton.type = "button";
-			cancelButton.className = "obmind-node-note-popover-action";
+			cancelButton.className =
+				"obmind-node-note-popover-action obmind-node-note-popover-cancel";
 			cancelButton.textContent = translator.t("renderer.note.cancel");
 			const saveButton = createHtmlElement(doc, "button");
 			saveButton.type = "submit";
@@ -6654,10 +6828,14 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 					}
 				}
 			});
-			footer.append(cancelButton, saveButton);
+			buttons.append(cancelButton, saveButton);
+			footer.append(hint, buttons);
 			form.append(textarea, footer);
 			body.replaceChildren(form);
-			textarea.focus();
+			positionPopover();
+			textarea.focus({ preventScroll: true });
+			const caret = textarea.value.length;
+			textarea.setSelectionRange(caret, caret);
 		};
 		editButton.addEventListener("click", (event) => {
 			event.stopPropagation();
@@ -6672,28 +6850,13 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		popover.append(header, body);
 		popover.addEventListener("pointerdown", this.handleNotePopoverPointerDown);
 		surface.append(popover);
-
-		const surfaceRect = surface.getBoundingClientRect();
-		const targetElement = anchorElement ?? this.nodeElements.get(nodeId);
-		const targetRect = targetElement?.getBoundingClientRect();
-		const rawLeft =
-			targetRect !== undefined
-				? targetRect.left - surfaceRect.left
-				: surface.clientWidth / 2 - popover.offsetWidth / 2;
-		const rawTop =
-			targetRect !== undefined
-				? targetRect.bottom - surfaceRect.top + 8
-				: 48;
-		const left = Math.max(
-			8,
-			Math.min(rawLeft, surface.clientWidth - popover.offsetWidth - 8),
-		);
-		const top = Math.max(
-			8,
-			Math.min(rawTop, surface.clientHeight - popover.offsetHeight - 8),
-		);
-		popover.style.left = `${left}px`;
-		popover.style.top = `${top}px`;
+		positionPopover();
+		if (initialEditMode) {
+			const editor = popover.querySelector<HTMLTextAreaElement>(
+				".obmind-node-note-editor",
+			);
+			editor?.focus({ preventScroll: true });
+		}
 		this.activeNodeNotePopover = { element: popover, nodeId };
 	}
 
@@ -6897,7 +7060,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		} else if (intent === "select") {
 			this.selectAndFocusNode(nodeId);
 		} else if (intent === "edit") {
-			this.beginNodeEdit(nodeId);
+			this.beginNodeEdit(nodeId, undefined, { centerViewport: true });
 		} else if (intent === "open-source") {
 			this.activateNode(nodeId);
 		} else if (intent === "clear-selection") {
@@ -7167,6 +7330,20 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			this.closeDecorationContextMenu();
+			this.surface?.focus({ preventScroll: true });
+			return;
+		}
+		if (
+			this.activeNodeNotePopover !== null &&
+			event.key === "Escape" &&
+			!(
+				isElement(event.target) &&
+				event.target.closest(".obmind-node-note-editor") !== null
+			)
+		) {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			this.closeNodeNotePopover();
 			this.surface?.focus({ preventScroll: true });
 			return;
 		}
@@ -7751,6 +7928,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		this.closeDecorationContextMenu();
 		this.closeDecorationToolbar();
 		this.claimCanvasKeyboardContext();
+		this.pendingEditCenterNodeId = null;
 		this.cancelViewportTransition();
 		this.callbacks.interaction({
 			type: "canvas-clear-selection",
@@ -8685,6 +8863,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		}
 
 		event.preventDefault();
+		this.pendingEditCenterNodeId = null;
 		this.cancelViewportTransition();
 
 		// Browsers report a trackpad pinch-to-zoom gesture as a wheel event

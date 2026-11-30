@@ -334,10 +334,23 @@ describe("Phase 3: syntax completion, body-note editor & node conversion", () =>
 		)!;
 		editBtn.click();
 
+		expect(popover.classList.contains("obmind-node-note-popover-editing")).toBe(
+			true,
+		);
+		expect(popover.querySelector(".obmind-node-note-editor-hint")).not.toBeNull();
 		const textarea = popover.querySelector<HTMLTextAreaElement>(
 			".obmind-node-note-editor",
 		)!;
 		expect(textarea).not.toBeNull();
+		textarea.focus();
+		expect(
+			renderer.handleKeyboardGesture({
+				key: "Backspace",
+			}),
+		).toBe(false);
+		expect(
+			events.some((event) => event.type === "topic-command-request"),
+		).toBe(false);
 		textarea.value = "Committed note text";
 		const saveBtn = popover.querySelector<HTMLButtonElement>(
 			".obmind-node-note-popover-save",

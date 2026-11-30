@@ -645,7 +645,8 @@ export async function appendExportEdgePrimitives(
 						routing,
 					)
 				: input.presentation.layout.engineId ===
-					  BILATERAL_TREE_LAYOUT_ENGINE_ID
+							BILATERAL_TREE_LAYOUT_ENGINE_ID &&
+					  edge.preservePathGeometry !== true
 					? adapters.applyRoutingToEnginePath(edge.path, routing)
 					: edge.path;
 		const color = resolveColor(

@@ -54,6 +54,7 @@ export interface LayoutTreeOptions {
    */
   readonly spacingScale?: number;
   readonly nodeInsets?: ReadonlyMap<string, LayoutNodeInset>;
+  readonly nonAligningNodeIds?: ReadonlySet<string>;
 }
 
 /**
@@ -139,6 +140,13 @@ export interface LayoutEdge {
    * whose edges cannot share one global orientation, such as a bilateral map.
    */
   readonly path?: LayoutPath;
+  /**
+   * When true, `path` carries engine-specific structural geometry (fishbone
+   * ribs, org-chart buses, matrix channels, radial spokes, or hybrid splice
+   * connectors) that renderers must preserve verbatim rather than re-routing
+   * with the document's tree edge routing style.
+   */
+  readonly preservePathGeometry?: boolean;
 }
 
 export interface LayoutPoint {
@@ -317,7 +325,9 @@ export function layoutTree(
   const topToBottom = direction === "top-to-bottom";
   const spacing = resolveLayoutSpacing(options.spacing, options.spacingScale);
   const alignSameLevel = options.alignSameLevel !== false;
+  const nonAligningNodeIds = options.nonAligningNodeIds;
   const maximumPrimaryByDepth: number[] = [];
+  let maxDepth = 0;
 
   const measure = (node: MindMapNode): NodeSize => {
     const measured = measuredNodes.get(node.id);
@@ -329,6 +339,7 @@ export function layoutTree(
   };
 
   const calculateSpan = (node: MindMapNode, depth: number): VisibleNode => {
+    maxDepth = Math.max(maxDepth, depth);
     const size = measure(node);
     const inset = resolveLayoutNodeInset(options.nodeInsets, node.id);
     const envelopeSize: NodeSize = {
@@ -339,10 +350,12 @@ export function layoutTree(
       ? { primary: envelopeSize.height, secondary: envelopeSize.width }
       : { primary: envelopeSize.width, secondary: envelopeSize.height };
 
-    maximumPrimaryByDepth[depth] = Math.max(
-      maximumPrimaryByDepth[depth] ?? 0,
-      axisSize.primary,
-    );
+    if (!nonAligningNodeIds?.has(node.id)) {
+      maximumPrimaryByDepth[depth] = Math.max(
+        maximumPrimaryByDepth[depth] ?? 0,
+        axisSize.primary,
+      );
+    }
 
     const children = collapsedIds.has(node.id)
       ? []
@@ -368,7 +381,10 @@ export function layoutTree(
       .map((child, index) => {
         const nextChild = children[index + 1];
         return child.children.length > 0 ||
-          (nextChild?.children.length ?? 0) > 0
+          (nextChild?.children.length ?? 0) > 0 ||
+          (nonAligningNodeIds?.has(child.node.id) ?? false) ||
+          (nextChild !== undefined &&
+            (nonAligningNodeIds?.has(nextChild.node.id) ?? false))
           ? spacing.subtreeGap
           : spacing.siblingGap;
       });
@@ -415,7 +431,7 @@ export function layoutTree(
   const visibleRoot = calculateSpan(root, 0);
   const primaryPositions: number[] = [0];
 
-  for (let depth = 1; depth < maximumPrimaryByDepth.length; depth += 1) {
+  for (let depth = 1; depth <= maxDepth; depth += 1) {
     primaryPositions[depth] =
       (primaryPositions[depth - 1] ?? 0) +
       (maximumPrimaryByDepth[depth - 1] ?? 0) +
@@ -522,29 +538,37 @@ export function createLayoutEngineResolver(
   };
 }
 
+export function layoutTreeWithInternalOptions(
+  request: LayoutRequest,
+  internalOptions?: { readonly nonAligningNodeIds?: ReadonlySet<string> },
+): LayoutResult {
+  const options = resolveMindMapTreeLayoutOptions(request.options);
+  const direction = baseDirectionForOrientation(request.orientation);
+  const canonicalInsets = orientLayoutNodeInsets(
+    request.nodeInsets,
+    request.orientation,
+  );
+  const result = layoutTree(
+    request.root,
+    request.sizes,
+    direction,
+    request.collapsedIds,
+    {
+      spacing: request.spacing,
+      spacingScale: options.spacingScale,
+      alignSameLevel: options.alignSameLevel,
+      nodeInsets: canonicalInsets,
+      nonAligningNodeIds: internalOptions?.nonAligningNodeIds,
+    },
+  );
+  return orientLayoutResult(result, request.orientation, request.nodeInsets);
+}
+
 export const BUILT_IN_TREE_LAYOUT_ENGINE: LayoutEngine = Object.freeze({
   id: TREE_LAYOUT_ENGINE_ID,
   resolveNodeDropPlacement: resolveAxisAlignedNodeDropPlacement,
   layout(request: LayoutRequest): LayoutResult {
-    const options = resolveMindMapTreeLayoutOptions(request.options);
-    const direction = baseDirectionForOrientation(request.orientation);
-    const canonicalInsets = orientLayoutNodeInsets(
-      request.nodeInsets,
-      request.orientation,
-    );
-    const result = layoutTree(
-      request.root,
-      request.sizes,
-      direction,
-      request.collapsedIds,
-      {
-        spacing: request.spacing,
-        spacingScale: options.spacingScale,
-        alignSameLevel: options.alignSameLevel,
-        nodeInsets: canonicalInsets,
-      },
-    );
-    return orientLayoutResult(result, request.orientation, request.nodeInsets);
+    return layoutTreeWithInternalOptions(request);
   },
 });
 

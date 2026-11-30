@@ -3006,7 +3006,13 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			case "reveal-node":
 				return this.renderer.focusNode(command.nodeId);
 			case "begin-node-edit":
-				return this.renderer.beginNodeEdit(command.nodeId);
+				return this.renderer.beginNodeEdit(
+					command.nodeId,
+					undefined,
+					command.centerViewport === true
+						? { centerViewport: true }
+						: undefined,
+				);
 			case "keyboard-gesture":
 				if (this.handleSlideshowKeyboardGesture(command.gesture)) {
 					return true;

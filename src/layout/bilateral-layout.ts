@@ -1,6 +1,7 @@
 import {
   BUILT_IN_TREE_LAYOUT_ENGINE,
   calculateLayoutBounds,
+  layoutTreeWithInternalOptions,
   resolveAxisAlignedNodeDropPlacement,
   transformLayoutPath,
   type LayoutEdge,
@@ -31,6 +32,11 @@ interface DetachedBranch {
   readonly branch: MindMapNode | null;
 }
 
+export interface BilateralTreeOverrideOptions {
+  readonly branchSides?: ReadonlyMap<string, BilateralSide>;
+  readonly nonAligningNodeIds?: ReadonlySet<string>;
+}
+
 /**
  * Places the document root in the center and balances first-level subtrees
  * across both sides. Theme and branch colors are intentionally not involved.
@@ -39,92 +45,109 @@ export const BILATERAL_TREE_LAYOUT_ENGINE: LayoutEngine = Object.freeze({
   id: BILATERAL_TREE_LAYOUT_ENGINE_ID,
   resolveNodeDropPlacement: resolveAxisAlignedNodeDropPlacement,
   layout(request: LayoutRequest): LayoutResult {
-    const options = resolveMindMapBilateralTreeLayoutOptions(request.options);
-    if (request.collapsedIds.has(request.root.id)) {
-      return layoutSingleRoot(request, options);
-    }
-
-    const split = splitRootBranches(
-      request.root.children,
-      request.collapsedIds,
-      options.rootBranchDistribution,
-    );
-    const [positiveOrientation, negativeOrientation] =
-      sideOrientations(request.orientation);
-    const positive = layoutSide(
-      request,
-      split.positive,
-      positiveOrientation,
-      "positive",
-      options,
-    );
-    const negative = layoutSide(
-      request,
-      split.negative,
-      negativeOrientation,
-      "negative",
-      options,
-    );
-    const positiveRoot = findPositionedRoot(positive, request.root.id);
-    const negativeRoot = findPositionedRoot(negative, request.root.id);
-    const alignedPositive = translateLayout(
-      positive,
-      -positiveRoot.x,
-      -positiveRoot.y,
-    );
-    const alignedNegative = translateLayout(
-      negative,
-      -negativeRoot.x,
-      -negativeRoot.y,
-    );
-
-    const nodes = restoreCanonicalRootNode(
-      [
-        ...alignedPositive.nodes,
-        ...alignedNegative.nodes.filter(
-          ({ node }) => node.id !== request.root.id,
-        ),
-      ],
-      request.root,
-    );
-    const nodeById = new Map(nodes.map((node) => [node.node.id, node]));
-    const sideByNodeId = new Map<string, BilateralSide>();
-    for (const { node } of alignedPositive.nodes) {
-      if (node.id !== request.root.id) {
-        sideByNodeId.set(node.id, "positive");
-      }
-    }
-    for (const { node } of alignedNegative.nodes) {
-      if (node.id !== request.root.id) {
-        sideByNodeId.set(node.id, "negative");
-      }
-    }
-
-    const edges = [
-      ...alignedPositive.edges,
-      ...alignedNegative.edges,
-    ].map((edge): LayoutEdge => {
-      const from = nodeById.get(edge.fromId);
-      const to = nodeById.get(edge.toId);
-      if (from === undefined || to === undefined) {
-        return edge;
-      }
-      const side = sideByNodeId.get(edge.toId) ?? "positive";
-      const orientation =
-        side === "positive" ? positiveOrientation : negativeOrientation;
-      return {
-        ...edge,
-        path: createBilateralEdgePath(from, to, orientation),
-      };
-    });
-
-    return {
-      nodes,
-      edges,
-      bounds: calculateLayoutBounds(nodes, edges, request.nodeInsets),
-    };
+    return layoutBilateralTreeWithOverrides(request);
   },
 });
+
+export function layoutBilateralTreeWithOverrides(
+  request: LayoutRequest,
+  overrides?: BilateralTreeOverrideOptions,
+): LayoutResult {
+  const options = resolveMindMapBilateralTreeLayoutOptions(request.options);
+  if (request.collapsedIds.has(request.root.id)) {
+    return layoutSingleRoot(request, options);
+  }
+
+  const split =
+    overrides?.branchSides !== undefined
+      ? partitionRootBranchesWithOverrides(
+          request.root.children,
+          request.collapsedIds,
+          options.rootBranchDistribution,
+          overrides.branchSides,
+        )
+      : splitRootBranches(
+          request.root.children,
+          request.collapsedIds,
+          options.rootBranchDistribution,
+        );
+  const [positiveOrientation, negativeOrientation] =
+    sideOrientations(request.orientation);
+  const positive = layoutSide(
+    request,
+    split.positive,
+    positiveOrientation,
+    "positive",
+    options,
+    overrides?.nonAligningNodeIds,
+  );
+  const negative = layoutSide(
+    request,
+    split.negative,
+    negativeOrientation,
+    "negative",
+    options,
+    overrides?.nonAligningNodeIds,
+  );
+  const positiveRoot = findPositionedRoot(positive, request.root.id);
+  const negativeRoot = findPositionedRoot(negative, request.root.id);
+  const alignedPositive = translateLayout(
+    positive,
+    -positiveRoot.x,
+    -positiveRoot.y,
+  );
+  const alignedNegative = translateLayout(
+    negative,
+    -negativeRoot.x,
+    -negativeRoot.y,
+  );
+
+  const nodes = restoreCanonicalRootNode(
+    [
+      ...alignedPositive.nodes,
+      ...alignedNegative.nodes.filter(
+        ({ node }) => node.id !== request.root.id,
+      ),
+    ],
+    request.root,
+  );
+  const nodeById = new Map(nodes.map((node) => [node.node.id, node]));
+  const sideByNodeId = new Map<string, BilateralSide>();
+  for (const { node } of alignedPositive.nodes) {
+    if (node.id !== request.root.id) {
+      sideByNodeId.set(node.id, "positive");
+    }
+  }
+  for (const { node } of alignedNegative.nodes) {
+    if (node.id !== request.root.id) {
+      sideByNodeId.set(node.id, "negative");
+    }
+  }
+
+  const edges = [
+    ...alignedPositive.edges,
+    ...alignedNegative.edges,
+  ].map((edge): LayoutEdge => {
+    const from = nodeById.get(edge.fromId);
+    const to = nodeById.get(edge.toId);
+    if (from === undefined || to === undefined) {
+      return edge;
+    }
+    const side = sideByNodeId.get(edge.toId) ?? "positive";
+    const orientation =
+      side === "positive" ? positiveOrientation : negativeOrientation;
+    return {
+      ...edge,
+      path: createBilateralEdgePath(from, to, orientation),
+    };
+  });
+
+  return {
+    nodes,
+    edges,
+    bounds: calculateLayoutBounds(nodes, edges, request.nodeInsets),
+  };
+}
 
 export function resolveBilateralBranchSides(
   root: MindMapNode,
@@ -255,18 +278,69 @@ function layoutSide(
   orientation: LayoutOrientation,
   side: BilateralSide,
   options: ReturnType<typeof resolveMindMapBilateralTreeLayoutOptions>,
+  nonAligningNodeIds?: ReadonlySet<string>,
 ): LayoutResult {
-  return BUILT_IN_TREE_LAYOUT_ENGINE.layout({
-    ...request,
-    layoutId: `${request.layoutId}:${side}`,
-    engineId: "tree",
-    root: {
-      ...request.root,
-      children,
+  return layoutTreeWithInternalOptions(
+    {
+      ...request,
+      layoutId: `${request.layoutId}:${side}`,
+      engineId: "tree",
+      root: {
+        ...request.root,
+        children,
+      },
+      orientation,
+      options: toTreeLayoutOptions(options),
     },
-    orientation,
-    options: toTreeLayoutOptions(options),
-  });
+    nonAligningNodeIds === undefined ? undefined : { nonAligningNodeIds },
+  );
+}
+
+function partitionRootBranchesWithOverrides(
+  children: readonly MindMapNode[],
+  collapsedIds: ReadonlySet<string>,
+  distribution: MindMapBilateralRootBranchDistribution,
+  branchSides: ReadonlyMap<string, BilateralSide>,
+): SplitBranches {
+  const positive: MindMapNode[] = [];
+  const negative: MindMapNode[] = [];
+  let positiveWeight = 0;
+  let negativeWeight = 0;
+  const unassigned: Array<{ readonly index: number; readonly child: MindMapNode }> = [];
+
+  for (const [index, child] of children.entries()) {
+    const side = branchSides.get(child.id);
+    if (side === "positive") {
+      positive.push(child);
+      positiveWeight += visibleSubtreeWeight(child, collapsedIds);
+    } else if (side === "negative") {
+      negative.push(child);
+      negativeWeight += visibleSubtreeWeight(child, collapsedIds);
+    } else {
+      unassigned.push({ index, child });
+    }
+  }
+
+  for (const { index, child } of unassigned) {
+    if (distribution === "primary-side") {
+      positive.push(child);
+      continue;
+    }
+    if (distribution === "alternating") {
+      (index % 2 === 0 ? positive : negative).push(child);
+      continue;
+    }
+    const weight = visibleSubtreeWeight(child, collapsedIds);
+    if (positiveWeight <= negativeWeight) {
+      positive.push(child);
+      positiveWeight += weight;
+    } else {
+      negative.push(child);
+      negativeWeight += weight;
+    }
+  }
+
+  return { positive, negative };
 }
 
 function toTreeLayoutOptions(
@@ -359,6 +433,12 @@ function detachBranch(
     root: childrenChanged ? { ...node, children } : node,
     branch: detachedBranch,
   };
+}
+
+export function getBilateralSideOrientations(
+  orientation: LayoutOrientation,
+): readonly [LayoutOrientation, LayoutOrientation] {
+  return sideOrientations(orientation);
 }
 
 function sideOrientations(

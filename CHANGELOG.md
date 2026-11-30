@@ -4,6 +4,14 @@ All notable user-facing changes are documented here. MindBraid follows
 strict `x.y.z` release tags so each GitHub Release matches the plugin metadata
 consumed by Obsidian.
 
+## [0.1.7] - 2026-11-30
+
+- Improve radial, matrix, and hybrid layout spacing and connector routing.
+  Preserve custom connector geometry when rendering or exporting the map.
+- Center newly created topics and topics opened for editing on the canvas.
+- Refine the attached-note editor with a clearer editing state and explicit
+  Save and Cancel controls. Keep canvas shortcuts out of text fields.
+
 ## [0.1.5] - 2026-10-16
 
 ### Added

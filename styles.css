@@ -6036,37 +6036,77 @@
   stroke-linejoin: round;
 }
 
-.obmind-view .obmind-node-note-popover {
+.obmind-view .obmind-floating-panel.obmind-node-note-popover {
   position: absolute;
   z-index: 25;
   display: flex;
   flex-direction: column;
-  width: min(360px, calc(100% - 16px));
-  max-height: min(340px, calc(100% - 16px));
-  padding: 10px 12px;
-  border: 1px solid var(--obmind-ui-border-strong);
-  border-radius: 10px;
+  width: min(400px, calc(100% - 24px));
+  max-height: min(380px, calc(100% - 24px));
+  padding: 0;
+  border: 1px solid var(--obmind-ui-border-subtle);
+  border-radius: 14px;
   color: var(--obmind-ui-text-normal);
-  background: var(--obmind-ui-bg-primary);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 20%);
-  gap: 8px;
+  background: color-mix(in srgb, var(--obmind-ui-background-primary) 94%, transparent);
+  box-shadow:
+    0 18px 44px rgb(0 0 0 / 18%),
+    0 2px 8px rgb(0 0 0 / 8%),
+    inset 0 1px 0 var(--obmind-specular-highlight);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  backdrop-filter: blur(20px) saturate(1.25);
+  overflow: hidden;
+  gap: 0;
+}
+
+.obmind-view.obmind-appearance-dark .obmind-floating-panel.obmind-node-note-popover {
+  box-shadow:
+    0 20px 52px rgb(0 0 0 / 48%),
+    0 2px 10px rgb(0 0 0 / 28%),
+    inset 0 1px 0 var(--obmind-specular-highlight);
+}
+
+.obmind-view .obmind-floating-panel.obmind-node-note-popover.obmind-node-note-popover-editing {
+  width: min(460px, calc(100% - 24px));
+  max-height: min(460px, calc(100% - 24px));
 }
 
 .obmind-view .obmind-node-note-popover-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 6px;
+  gap: 10px;
+  padding: 11px 12px 10px 15px;
   border-bottom: 1px solid var(--obmind-ui-border-subtle);
+  background: color-mix(in srgb, var(--obmind-ui-background-secondary) 55%, transparent);
+}
+
+.obmind-view .obmind-node-note-popover-title-wrap {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 7px;
+}
+
+.obmind-view .obmind-node-note-popover-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--obmind-ui-text-muted);
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .obmind-view .obmind-node-note-popover-title {
   overflow: hidden;
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--font-ui-small);
+  font-size: 13.5px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -6075,27 +6115,43 @@
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  gap: 6px;
+  gap: 4px;
 }
 
 .obmind-view .obmind-node-note-popover-action,
 .obmind-view .obmind-node-note-popover-close {
   height: auto;
-  min-height: 24px;
+  min-height: 26px;
   margin: 0;
-  padding: 3px 8px;
-  border: 1px solid var(--obmind-ui-border-subtle);
-  border-radius: 6px;
-  color: var(--obmind-ui-text-normal);
-  background: var(--obmind-ui-bg-secondary);
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--obmind-ui-text-muted);
+  background: transparent;
   box-shadow: none;
   font-size: var(--font-ui-smaller);
+  font-weight: 500;
   line-height: 1.2;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.obmind-view .obmind-node-note-popover-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
 }
 
 .obmind-view .obmind-node-note-popover-action:hover,
 .obmind-view .obmind-node-note-popover-close:hover {
+  color: var(--obmind-ui-text-normal);
   background: var(--obmind-ui-bg-hover);
 }
 
@@ -6103,9 +6159,10 @@
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  padding: 14px 16px;
+  gap: 10px;
   font-size: var(--font-ui-small);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .obmind-view .obmind-node-note-block {
@@ -6231,37 +6288,47 @@
 .obmind-view .obmind-node-note-editor-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
 }
 
 .obmind-view .obmind-node-note-editor {
   width: 100%;
-  min-height: 112px;
-  padding: 8px;
+  min-height: 156px;
+  max-height: 280px;
+  padding: 11px 13px;
   border: 1px solid var(--obmind-ui-border-subtle);
-  border-radius: 6px;
+  border-radius: 10px;
   background: var(--obmind-ui-background-modifier-form-field);
   color: var(--obmind-ui-text-normal);
-  box-shadow: none;
-  font-family: var(--font-monospace);
-  font-size: var(--font-ui-small);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 4%);
+  font-family: var(--font-text, var(--font-interface));
+  font-size: 13.5px;
+  line-height: 1.65;
   resize: vertical;
   transition:
-    border-color 100ms ease,
-    box-shadow 100ms ease,
-    background-color 100ms ease;
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
 }
 
-.obmind-view .obmind-node-note-editor:hover,
+.obmind-view .obmind-node-note-editor::placeholder {
+  color: var(--obmind-ui-text-faint);
+}
+
+.obmind-view .obmind-node-note-editor:hover {
+  border-color: var(--obmind-ui-border-strong);
+  background: var(--obmind-ui-background-modifier-form-field-hover);
+}
+
 .obmind-view .obmind-node-note-editor:focus,
 .obmind-view .obmind-node-note-editor:focus-visible {
-  border-color: var(--obmind-ui-background-modifier-border-focus);
-  background: var(--obmind-ui-background-modifier-form-field-hover);
+  border-color: var(--obmind-ui-interactive-accent);
+  background: var(--obmind-ui-background-modifier-form-field);
   color: var(--obmind-ui-text-normal);
   box-shadow: 0 0 0 3px
     color-mix(
       in srgb,
-      var(--obmind-ui-background-modifier-border-focus) 14%,
+      var(--obmind-ui-interactive-accent) 16%,
       transparent
     );
   outline: none;
@@ -6269,14 +6336,51 @@
 
 .obmind-view .obmind-node-note-editor-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.obmind-view .obmind-node-note-editor-hint {
+  color: var(--obmind-ui-text-muted);
+  font-size: 11px;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+}
+
+.obmind-view .obmind-node-note-editor-buttons {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.obmind-view .obmind-node-note-popover-cancel,
+.obmind-view .obmind-node-note-popover-save {
+  min-height: 30px;
+  padding: 5px 13px;
+  border-radius: 8px;
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+}
+
+.obmind-view .obmind-node-note-popover-cancel {
+  border-color: var(--obmind-ui-border-subtle);
+  color: var(--obmind-ui-text-normal);
+  background: transparent;
+}
+
+.obmind-view .obmind-node-note-popover-cancel:hover {
+  border-color: var(--obmind-ui-border-strong);
+  background: var(--obmind-ui-bg-hover);
 }
 
 .obmind-view .obmind-node-note-popover-save {
   border-color: transparent;
   background: var(--obmind-ui-interactive-accent);
   color: var(--obmind-ui-text-on-accent, #ffffff);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
 }
 
 .obmind-view .obmind-node-note-popover-save:hover {

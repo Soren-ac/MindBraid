@@ -1042,6 +1042,9 @@ export class MindMapView extends ItemView {
 			return;
 		}
 		const slideshowReadOnly = this.isSlideshowReadOnly();
+		if (!slideshowReadOnly && isExternalEditableControlTarget(target)) {
+			return;
+		}
 		if (
 			slideshowReadOnly &&
 			target instanceof HTMLElement &&
@@ -4153,6 +4156,7 @@ export class MindMapView extends ItemView {
 			this.frontend?.execute({
 				type: "begin-node-edit",
 				nodeId: result.beginEditNodeId,
+				centerViewport: true,
 			});
 		} else if (primaryNodeId !== null) {
 			this.frontend?.execute({
@@ -4214,6 +4218,7 @@ export class MindMapView extends ItemView {
 		this.frontend?.execute({
 			type: "begin-node-edit",
 			nodeId: created.nodeId,
+			centerViewport: true,
 		});
 	}
 
@@ -4641,6 +4646,21 @@ function isMindMapDeckExportAborted(error: unknown): boolean {
  * the host/platform, and Tab on an interactive control keeps native focus
  * traversal.
  */
+function isExternalEditableControlTarget(target: EventTarget | null): boolean {
+	if (
+		typeof target !== "object" ||
+		target === null ||
+		typeof (target as Partial<HTMLElement>).closest !== "function"
+	) {
+		return false;
+	}
+	const element = target as HTMLElement;
+	const editable = element.closest(
+		"input, textarea, select, [contenteditable='true']",
+	);
+	return editable !== null && !editable.classList.contains("obmind-node-editor");
+}
+
 function shouldConsumeSlideshowAuthoringShortcut(
 	event: KeyboardEvent,
 ): boolean {

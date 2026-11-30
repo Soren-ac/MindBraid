@@ -1493,4 +1493,111 @@ describe("DOM/SVG renderer node links", () => {
 		expect(selectEvent?.nodeIds).toContain(first.id);
 		renderer.destroy();
 	});
+
+	it("smoothly centers the editing node when beginNodeEdit requests centerViewport", async () => {
+		const doc = parseMarkdown(
+			`## Alpha
+- Leaf One
+- Leaf Two
+## Beta
+- Leaf Three`,
+			"CenterEdit.md",
+			"CenterEdit",
+		);
+		const target = doc.root.children[1]!.children[0]!;
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+		const interactions: MindMapInteractionEvent[] = [];
+		const renderer = new DomSvgMindMapRenderer({
+			interaction: (event) => interactions.push(event),
+		});
+		renderer.mount(container);
+		renderer.setViewActive(true);
+
+		const surface = container.querySelector<HTMLElement>(
+			".obmind-renderer-surface",
+		)!;
+		Object.defineProperty(surface, "clientWidth", { value: 960, configurable: true });
+		Object.defineProperty(surface, "clientHeight", { value: 640, configurable: true });
+
+		renderer.render({
+			root: doc.root,
+			sourceRevision: doc.sourceRevision,
+			language: "en",
+			colorScheme: "light",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: {
+				...createDefaultMindMapInteractionState(),
+				selectedNodeIds: new Set([target.id]),
+				primarySelectedNodeId: target.id,
+				focusedNodeId: target.id,
+			},
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		});
+
+		expect(renderer.focusNode(target.id)).toBe(true);
+		const expectedViewport = renderer.getViewport()!;
+		expect(expectedViewport.centerX).not.toBe(-200);
+
+		renderer.setViewport({ centerX: -200, centerY: -150, scale: 1 });
+		const beforeCenter = renderer.getViewport()!;
+
+		// Without centerViewport, beginNodeEdit must leave the viewport intact
+		expect(renderer.beginNodeEdit(target.id)).toBe(true);
+		await new Promise<void>((resolve) =>
+			window.requestAnimationFrame(() => resolve()),
+		);
+		expect(renderer.getViewport()).toEqual(beforeCenter);
+		surface
+			.querySelector<HTMLTextAreaElement>(".obmind-node-editor")
+			?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					bubbles: true,
+					cancelable: true,
+					key: "Escape",
+				}),
+			);
+
+		const beforeInteractionCount = interactions.length;
+		// With centerViewport, beginNodeEdit smoothly glides to center the target node
+		expect(
+			renderer.beginNodeEdit(target.id, undefined, { centerViewport: true }),
+		).toBe(true);
+
+		const deadline = Date.now() + 1_200;
+		while (Date.now() < deadline) {
+			await new Promise<void>((resolve) => window.setTimeout(resolve, 25));
+			const current = renderer.getViewport()!;
+			const settled = interactions
+				.slice(beforeInteractionCount)
+				.some((event) => event.type === "viewport-change");
+			if (
+				settled &&
+				Math.abs(current.centerX - expectedViewport.centerX) < 0.5 &&
+				Math.abs(current.centerY - expectedViewport.centerY) < 0.5
+			) {
+				break;
+			}
+		}
+
+		const finalViewport = renderer.getViewport()!;
+		expect(finalViewport.centerX).toBeCloseTo(expectedViewport.centerX, 0);
+		expect(finalViewport.centerY).toBeCloseTo(expectedViewport.centerY, 0);
+		expect(finalViewport.scale).toBe(1);
+		expect(
+			interactions
+				.slice(beforeInteractionCount)
+				.some((event) => event.type === "viewport-change"),
+		).toBe(true);
+
+		renderer.destroy();
+		container.remove();
+	});
 });

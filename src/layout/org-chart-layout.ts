@@ -88,10 +88,11 @@ export const ORG_CHART_LAYOUT_ENGINE: LayoutEngine = Object.freeze({
       const to = nodeById.get(edge.toId);
       const busY = busYByParent.get(edge.fromId);
       if (from === undefined || to === undefined || busY === undefined) {
-        return edge;
+        return { ...edge, preservePathGeometry: true };
       }
       return {
         ...edge,
+        preservePathGeometry: true,
         path: createOrgChartEdgePath(from, to, busY, orientation),
       };
     });

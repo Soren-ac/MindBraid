@@ -127,7 +127,7 @@ function layoutCanonicalFishbone(request: LayoutRequest): LayoutResult {
     return {
       nodes: [rootPositioned],
       edges: [],
-      bounds: calculateLayoutBounds([rootPositioned], []),
+      bounds: calculateLayoutBounds([rootPositioned], [], request.nodeInsets),
     };
   }
 
@@ -138,10 +138,12 @@ function layoutCanonicalFishbone(request: LayoutRequest): LayoutResult {
 
   const nodes: PositionedNode[] = [rootPositioned];
   const edges: LayoutEdge[] = [];
+  const rootInset = resolveLayoutNodeInset(request.nodeInsets, request.root.id);
+  const rootRightEdge = rootSize.width + rootInset.right;
 
-  let topRightEdgeX = rootSize.width + spineStartGap * 0.4;
-  let bottomRightEdgeX = rootSize.width + spineStartGap * 0.4;
-  let lastJunctionX = rootSize.width + spineStartGap * 0.35;
+  let topRightEdgeX = rootRightEdge + spineStartGap * 0.4;
+  let bottomRightEdgeX = rootRightEdge + spineStartGap * 0.4;
+  let lastJunctionX = rootRightEdge + spineStartGap * 0.35;
 
   for (const [index, branchNode] of request.root.children.entries()) {
     const side: "top" | "bottom" =
@@ -274,7 +276,7 @@ function layoutCanonicalFishbone(request: LayoutRequest): LayoutResult {
 
     const sideCursorX = side === "top" ? topRightEdgeX : bottomRightEdgeX;
     const junctionX = Math.max(
-      rootSize.width + spineStartGap,
+      rootRightEdge + spineStartGap,
       lastJunctionX + branchStaggerX,
       sideCursorX + spacing.subtreeGap - minLocalX,
     );
@@ -293,6 +295,7 @@ function layoutCanonicalFishbone(request: LayoutRequest): LayoutResult {
       id: createLayoutEdgeId(request.root.id, branchNode.id),
       fromId: request.root.id,
       toId: branchNode.id,
+      preservePathGeometry: true,
       path: {
         start: { x: rootSize.width, y: 0 },
         segments: [
@@ -311,6 +314,7 @@ function layoutCanonicalFishbone(request: LayoutRequest): LayoutResult {
         id: createLayoutEdgeId(branchNode.id, worldChild.node.id),
         fromId: branchNode.id,
         toId: worldChild.node.id,
+        preservePathGeometry: true,
         path: {
           start: worldBoneAnchor,
           segments: [
@@ -330,9 +334,10 @@ function layoutCanonicalFishbone(request: LayoutRequest): LayoutResult {
     for (const deepEdge of localDeepEdges) {
       edges.push(
         deepEdge.path === undefined
-          ? deepEdge
+          ? { ...deepEdge, preservePathGeometry: true }
           : {
               ...deepEdge,
+              preservePathGeometry: true,
               path: transformLayoutPath(deepEdge.path, (pt) => ({
                 x: pt.x + junctionX,
                 y: pt.y,
