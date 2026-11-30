@@ -6995,6 +6995,10 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		const active = speaker !== undefined && isMindMapSlideshowSpeakerActive(speaker);
 		const stale = speaker?.status === "stale";
 		this.updatePresenterStage(presenter);
+		elements.root.classList.toggle(
+			"obmind-presenter-laser-active",
+			visible && speaker?.laserPointer.enabled === true,
+		);
 		elements.presenterControls.hidden = !visible;
 		elements.presenterOverlay.hidden = !visible;
 		if (!visible || speaker === undefined || presenter === null) {

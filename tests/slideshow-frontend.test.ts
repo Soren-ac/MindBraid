@@ -1465,4 +1465,56 @@ describe("BasicMindMapFrontend authored deck surface", () => {
 		).toBe(false);
 		frontend.destroy();
 	});
+
+	it("toggles obmind-presenter-laser-active only while presenter laser pointer is enabled", () => {
+		const frontend = new BasicMindMapFrontend(() => undefined, rendererFactory);
+		frontend.mount(document.body);
+		frontend.execute({ type: "set-view-active", active: true });
+		const root = document.querySelector<HTMLElement>(".obmind-frontend")!;
+
+		const quickSession = new MindMapSlideshowSession();
+		const quick = quickSession.start(createMindMapSlideshowPlan(documentModel), {
+			interaction: createDefaultMindMapInteractionState(),
+		});
+		const speakerSession = new MindMapSlideshowSpeakerSession();
+		speakerSession.start(createMindMapSlideshowPlan(documentModel), 0);
+		speakerSession.setLaserPointer({
+			enabled: true,
+			position: { x: 0.5, y: 0.5 },
+		});
+
+		frontend.update(
+			createFrame(quick, {
+				presenter: createPresenterFrame({
+					speaker: speakerSession.getState(),
+				}),
+			}),
+		);
+		expect(root.classList.contains("obmind-presenter-laser-active")).toBe(
+			true,
+		);
+
+		speakerSession.setLaserPointer({ enabled: false, position: null });
+		frontend.update(
+			createFrame(quick, {
+				presenter: createPresenterFrame({
+					speaker: speakerSession.getState(),
+				}),
+			}),
+		);
+		expect(root.classList.contains("obmind-presenter-laser-active")).toBe(
+			false,
+		);
+
+		speakerSession.setLaserPointer({
+			enabled: true,
+			position: { x: 0.25, y: 0.25 },
+		});
+		frontend.update(createFrame());
+		expect(root.classList.contains("obmind-presenter-laser-active")).toBe(
+			false,
+		);
+
+		frontend.destroy();
+	});
 });

@@ -4,6 +4,13 @@ All notable user-facing changes are documented here. MindBraid follows
 strict `x.y.z` release tags so each GitHub Release matches the plugin metadata
 consumed by Obsidian.
 
+## [0.1.8] - 2026-11-30
+
+- Use the latest applicable action to undo or redo Markdown and map appearance
+  edits from the canvas, including while a dropdown is focused.
+- Show a grab cursor when panning in presentation mode and hide the system
+  cursor while the laser pointer is active.
+
 ## [0.1.7] - 2026-11-30
 
 - Improve radial, matrix, and hybrid layout spacing and connector routing.
