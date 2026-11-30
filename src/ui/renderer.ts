@@ -3759,6 +3759,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 					)
 				: EMPTY_STRING_SET;
 
+		const suppressHoverTooltips = this.isSlideshowReadOnly();
 		const displayText = nodePresentation.content?.plainText ?? node.text;
 		if (label !== null) {
 			updateNodeLabel(
@@ -3780,6 +3781,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				rollup,
 				translator,
 				activeEdit !== null,
+				suppressHoverTooltips,
 			);
 		}
 		if (links !== null) {
@@ -3792,9 +3794,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				button.className = "obmind-node-link";
 				button.dataset.obmindNodeLinkIndex = String(index);
 				button.append(createMindMapNodeLinkIcon(links.ownerDocument));
-				button.title = translator.t("renderer.link.open-title", {
-					label: link.label,
-				});
+				button.title = suppressHoverTooltips
+					? ""
+					: translator.t("renderer.link.open-title", {
+							label: link.label,
+						});
 				button.setAttribute(
 					"aria-label",
 					translator.t("renderer.link.open-aria", {
@@ -3817,9 +3821,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				noteButton.hidden = !hasNotes;
 				if (hasNotes) {
 					const formattedCount = translator.formatNumber(noteCount);
-					noteButton.title = translator.t("renderer.note.open-title", {
-						count: formattedCount,
-					});
+					noteButton.title = suppressHoverTooltips
+						? ""
+						: translator.t("renderer.note.open-title", {
+								count: formattedCount,
+							});
 					noteButton.setAttribute(
 						"aria-label",
 						translator.t("renderer.note.open-aria", {
@@ -3869,7 +3875,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				taskState === "checked"
 					? translator.t("renderer.task.mark-incomplete")
 					: translator.t("renderer.task.mark-complete");
-			taskCheckbox.title = taskAction;
+			taskCheckbox.title = suppressHoverTooltips ? "" : taskAction;
 			taskCheckbox.setAttribute(
 				"aria-label",
 				translator.t("renderer.task.aria", {
@@ -3914,7 +3920,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			);
 			applyNodeContentLayoutStyles(contentButton, contentLayout);
 			element.setAttribute("dir", contentLayout.text.textDirection);
-			contentButton.title = translator.t("renderer.topic.title");
+			contentButton.title = suppressHoverTooltips
+				? ""
+				: translator.t("renderer.topic.title");
 			contentButton.setAttribute(
 				"aria-label",
 				translator.t("renderer.topic.aria", { node: displayText }),
@@ -3954,8 +3962,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 							disclosure.hiddenDescendantCount,
 						)
 					: "";
-			toggleButton.title =
-				disclosure?.state === "collapsed"
+			toggleButton.title = suppressHoverTooltips
+				? ""
+				: disclosure?.state === "collapsed"
 					? translator.t("renderer.disclosure.expand-title", {
 							node: disclosure.nodeText,
 							count: translator.formatNumber(
@@ -7571,6 +7580,10 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private readonly handleNodePointerOver = (
 		event: PointerEvent,
 	): void => {
+		if (this.isSlideshowReadOnly()) {
+			this.hoveredLinkKey = null;
+			return;
+		}
 		const target = event.target;
 		if (!isElement(target)) {
 			return;
@@ -7623,6 +7636,10 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private readonly handleNodePointerOut = (
 		event: PointerEvent,
 	): void => {
+		if (this.isSlideshowReadOnly()) {
+			this.hoveredLinkKey = null;
+			return;
+		}
 		const target = event.target;
 		if (!isElement(target)) {
 			return;
@@ -10659,6 +10676,7 @@ function updateMindMapTaskRollupElement(
 	rollup: MindMapTaskRollup | undefined,
 	translator: ObMindTranslator,
 	editing: boolean,
+	suppressHoverTooltips = false,
 ): void {
 	if (editing || rollup === undefined || rollup.total <= 0) {
 		element.hidden = true;
@@ -10691,7 +10709,7 @@ function updateMindMapTaskRollupElement(
 		completed: rollup.completed,
 		total: rollup.total,
 	});
-	element.title = label;
+	element.title = suppressHoverTooltips ? "" : label;
 	element.setAttribute("aria-label", label);
 }
 

@@ -92,6 +92,11 @@ import {
 	type MindMapSlideshowStep,
 } from "../slideshow/slideshow";
 import {
+	DEFAULT_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS,
+	MAX_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS,
+	MIN_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS,
+	MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS_STEP,
+	clampMindMapSlideshowSpotlightRadius,
 	isMindMapSlideshowSpeakerActive,
 	type MindMapSlideshowSpeakerState,
 } from "../slideshow/speaker-session";
@@ -325,6 +330,9 @@ interface BasicFrontendElements {
 	readonly presenterFullscreenButton: HTMLButtonElement;
 	readonly presenterBlackoutButton: HTMLButtonElement;
 	readonly presenterSpotlightButton: HTMLButtonElement;
+	readonly presenterSpotlightSizeControl: HTMLDivElement;
+	readonly presenterSpotlightSlider: HTMLInputElement;
+	readonly presenterSpotlightValue: HTMLSpanElement;
 	readonly presenterLaserPointerButton: HTMLButtonElement;
 	readonly presenterSpeakerButton: HTMLButtonElement;
 	readonly presenterOutlineButton: HTMLButtonElement;
@@ -1071,6 +1079,51 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			this.renderIcon,
 			this.translator,
 		);
+		const presenterSpotlightSizeControl = createElement(
+			ownerDocument,
+			"div",
+			"obmind-presenter-spotlight-size",
+		);
+		presenterSpotlightSizeControl.hidden = true;
+		const presenterSpotlightSlider = createElement(
+			ownerDocument,
+			"input",
+			"obmind-presenter-spotlight-slider",
+		);
+		presenterSpotlightSlider.type = "range";
+		presenterSpotlightSlider.min = String(
+			MIN_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS,
+		);
+		presenterSpotlightSlider.max = String(
+			MAX_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS,
+		);
+		presenterSpotlightSlider.step = "2";
+		presenterSpotlightSlider.value = String(
+			DEFAULT_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS,
+		);
+		setLocalizedAttribute(
+			presenterSpotlightSlider,
+			"aria-label",
+			"frontend.presenter.spotlightRadius",
+			this.translator,
+		);
+		setLocalizedAttribute(
+			presenterSpotlightSlider,
+			"title",
+			"frontend.presenter.spotlightRadius",
+			this.translator,
+		);
+		const presenterSpotlightValue = createElement(
+			ownerDocument,
+			"span",
+			"obmind-presenter-spotlight-value",
+		);
+		presenterSpotlightValue.textContent = `${String(DEFAULT_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS)}px`;
+		presenterSpotlightSizeControl.append(
+			presenterSpotlightSlider,
+			presenterSpotlightValue,
+		);
+		presenterControls.append(presenterSpotlightSizeControl);
 		const presenterLaserPointerButton = createPresenterControlButton(
 			presenterControls,
 			"toggle-laser-pointer",
@@ -1318,6 +1371,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			["F", "frontend.presenter.help.fullscreen"],
 			["B", "frontend.presenter.help.blackout"],
 			["R", "frontend.presenter.help.spotlight"],
+			["Alt + Wheel / [ ]", "frontend.presenter.help.spotlightSize"],
 			["L", "frontend.presenter.help.laser"],
 			["O", "frontend.presenter.help.outline"],
 			["S", "frontend.presenter.help.speaker"],
@@ -2407,6 +2461,9 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			presenterFullscreenButton,
 			presenterBlackoutButton,
 			presenterSpotlightButton,
+			presenterSpotlightSizeControl,
+			presenterSpotlightSlider,
+			presenterSpotlightValue,
 			presenterLaserPointerButton,
 			presenterSpeakerButton,
 			presenterOutlineButton,
@@ -2478,6 +2535,10 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			"click",
 			this.handlePresenterControlClick,
 		);
+		presenterSpotlightSlider.addEventListener(
+			"input",
+			this.handlePresenterSpotlightSliderInput,
+		);
 		presenterOutlineList.addEventListener(
 			"click",
 			this.handlePresenterOutlineClick,
@@ -2489,6 +2550,11 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		rendererContainer.addEventListener(
 			"pointerleave",
 			this.handlePresenterPointerLeave,
+		);
+		rendererContainer.addEventListener(
+			"wheel",
+			this.handlePresenterSpotlightWheel,
+			{ passive: false, capture: true },
 		);
 		root.addEventListener("keydown", this.handleSlideshowKeyDown);
 		root.addEventListener("keydown", this.handleFrontendKeyDown);
@@ -3271,6 +3337,10 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 				"click",
 				this.handlePresenterControlClick,
 			);
+			elements.presenterSpotlightSlider.removeEventListener(
+				"input",
+				this.handlePresenterSpotlightSliderInput,
+			);
 			elements.presenterOutlineList.removeEventListener(
 				"click",
 				this.handlePresenterOutlineClick,
@@ -3282,6 +3352,11 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			elements.rendererContainer.removeEventListener(
 				"pointerleave",
 				this.handlePresenterPointerLeave,
+			);
+			elements.rendererContainer.removeEventListener(
+				"wheel",
+				this.handlePresenterSpotlightWheel,
+				{ capture: true },
 			);
 			elements.root.removeEventListener(
 				"keydown",
@@ -7007,6 +7082,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			elements.presenterHelpPanel.hidden = true;
 			elements.presenterBlackout.hidden = true;
 			elements.presenterSpotlight.hidden = true;
+			elements.presenterSpotlightSizeControl.hidden = true;
 			elements.presenterLaserPointer.hidden = true;
 			elements.presenterOutlineList.replaceChildren();
 			return;
@@ -7077,6 +7153,14 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			!canControl,
 			spotlightEnabled,
 		);
+		const showSpotlightSize = canControl && spotlightEnabled;
+		const spotlightRadius = clampMindMapSlideshowSpotlightRadius(
+			presenter.visuals.spotlightRadiusPx,
+		);
+		elements.presenterSpotlightSizeControl.hidden = !showSpotlightSize;
+		elements.presenterSpotlightSlider.disabled = !showSpotlightSize;
+		elements.presenterSpotlightSlider.value = String(spotlightRadius);
+		elements.presenterSpotlightValue.textContent = `${String(spotlightRadius)}px`;
 		setPresenterButtonState(
 			elements.presenterLaserPointerButton,
 			"pointer",
@@ -7529,6 +7613,74 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		this.dispatch({ type: "slideshow-presenter-go-to-page", pageIndex });
 	};
 
+	private readonly handlePresenterSpotlightSliderInput = (): void => {
+		const slider = this.elements?.presenterSpotlightSlider;
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		if (
+			slider === undefined ||
+			presenter === null ||
+			!isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+			presenter.speaker.status === "stale" ||
+			!presenter.speaker.spotlight.enabled
+		) {
+			return;
+		}
+		const radius = clampMindMapSlideshowSpotlightRadius(
+			Number(slider.value),
+		);
+		this.dispatch({
+			type: "slideshow-presenter-spotlight-radius",
+			radius,
+		});
+	};
+
+	private readonly handlePresenterSpotlightWheel = (
+		event: WheelEvent,
+	): void => {
+		const presenter = getVisibleMindMapSlideshowPresenter(
+			this.currentFrame?.presenter,
+		);
+		if (
+			presenter === null ||
+			!isMindMapSlideshowSpeakerActive(presenter.speaker) ||
+			presenter.speaker.status === "stale" ||
+			!presenter.speaker.spotlight.enabled ||
+			!event.altKey ||
+			event.ctrlKey ||
+			event.metaKey
+		) {
+			return;
+		}
+		const deltaScale =
+			event.deltaMode === 1 ? 24 : event.deltaMode === 2 ? 120 : 1;
+		const rawDelta =
+			(event.deltaY !== 0 ? event.deltaY : event.deltaX) * deltaScale;
+		if (!Number.isFinite(rawDelta) || rawDelta === 0) {
+			return;
+		}
+		const magnitude = Math.max(
+			2,
+			Math.min(28, Math.round(Math.abs(rawDelta) * 0.25)),
+		);
+		const deltaRadius = rawDelta < 0 ? magnitude : -magnitude;
+		const currentRadius = clampMindMapSlideshowSpotlightRadius(
+			presenter.visuals.spotlightRadiusPx,
+		);
+		const nextRadius = clampMindMapSlideshowSpotlightRadius(
+			currentRadius + deltaRadius,
+		);
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		if (nextRadius !== currentRadius) {
+			this.dispatch({
+				type: "slideshow-presenter-spotlight-radius",
+				radius: nextRadius,
+			});
+		}
+	};
+
 	private readonly handlePresenterPointerMove = (event: PointerEvent): void => {
 		const elements = this.elements;
 		const presenter = getVisibleMindMapSlideshowPresenter(
@@ -7721,6 +7873,23 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			presenter.speaker.status === "stale"
 		) {
 			return false;
+		}
+		if (
+			presenter.speaker.spotlight.enabled &&
+			(key === "[" || key === "【" || key === "]" || key === "】")
+		) {
+			const delta =
+				key === "[" || key === "【"
+					? -MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS_STEP
+					: MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS_STEP;
+			const nextRadius = clampMindMapSlideshowSpotlightRadius(
+				presenter.visuals.spotlightRadiusPx + delta,
+			);
+			this.dispatch({
+				type: "slideshow-presenter-spotlight-radius",
+				radius: nextRadius,
+			});
+			return true;
 		}
 		const normalized = key.length === 1 ? key.toLowerCase() : key;
 		const actionByKey: Readonly<Record<string, MindMapSlideshowPresenterControlAction>> = {

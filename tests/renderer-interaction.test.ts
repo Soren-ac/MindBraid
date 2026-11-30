@@ -1668,4 +1668,107 @@ describe("DOM/SVG renderer node links", () => {
 		select.remove();
 		input.remove();
 	});
+
+	it("suppresses hover tooltips, link-hover previews, and node-hover events during slideshow mode", () => {
+		const mindMap = parseMarkdown(
+			"# Topic [Plan](Plan.md)\n\nAttached note\n\n## Child\n- [ ] Task",
+			"Map.md",
+			"Map",
+		);
+		const topic = mindMap.root.children[0]!;
+		const child = topic.children[0]!;
+		const interactions: MindMapInteractionEvent[] = [];
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+
+		const renderer = new DomSvgMindMapRenderer({
+			interaction: (event) => interactions.push(event),
+		});
+		renderer.mount(container);
+		renderer.setViewActive(true);
+
+		const baseInput: MindMapRenderInput = {
+			root: mindMap.root,
+			sourceRevision: mindMap.sourceRevision,
+			language: "en",
+			interactionMode: "slideshow",
+			colorScheme: "light",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			showTaskProgressRollup: true,
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		};
+		renderer.render(baseInput);
+
+		const topicContent = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-content`,
+		)!;
+		const linkBtn = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-link`,
+		)!;
+		const noteBtn = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-note-trigger`,
+		)!;
+		const toggleBtn = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-toggle`,
+		)!;
+		const taskCheckbox = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${child.children[0]!.id}"] .obmind-node-task-checkbox`,
+		)!;
+		const rollupChip = container.querySelector<HTMLElement>(
+			`[data-obmind-node-id="${child.id}"] .obmind-node-task-rollup`,
+		)!;
+
+		expect(topicContent.title).toBe("");
+		expect(topicContent.getAttribute("aria-label")).toBeTruthy();
+		expect(linkBtn.title).toBe("");
+		expect(linkBtn.getAttribute("aria-label")).toBeTruthy();
+		expect(noteBtn.title).toBe("");
+		expect(toggleBtn.title).toBe("");
+		expect(taskCheckbox.title).toBe("");
+		expect(rollupChip.title).toBe("");
+
+		linkBtn.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+		topicContent.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+		expect(
+			interactions.some(
+				(e) => e.type === "node-link-hover" || e.type === "node-hover",
+			),
+		).toBe(false);
+
+		// Exiting slideshow restores tooltips and hover interactions normally.
+		renderer.render({
+			...baseInput,
+			interactionMode: "edit",
+		});
+		const restoredLinkBtn = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-link`,
+		)!;
+		expect(topicContent.title.length).toBeGreaterThan(0);
+		expect(restoredLinkBtn.title.length).toBeGreaterThan(0);
+		expect(noteBtn.title.length).toBeGreaterThan(0);
+		expect(toggleBtn.title.length).toBeGreaterThan(0);
+		expect(taskCheckbox.title.length).toBeGreaterThan(0);
+		expect(rollupChip.title.length).toBeGreaterThan(0);
+
+		restoredLinkBtn.dispatchEvent(
+			new PointerEvent("pointerover", { bubbles: true }),
+		);
+		expect(
+			interactions.some((e) => e.type === "node-link-hover"),
+		).toBe(true);
+		expect(
+			interactions.some((e) => e.type === "node-hover"),
+		).toBe(true);
+
+		renderer.destroy();
+		container.remove();
+	});
 });

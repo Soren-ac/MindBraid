@@ -118,6 +118,21 @@ export interface MindMapSlideshowSpeakerPages {
 
 export const DEFAULT_MIND_MAP_SLIDESHOW_AUTO_PLAY_INTERVAL_MS = 30_000;
 export const DEFAULT_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS = 120;
+export const MIN_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS = 60;
+export const MAX_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS = 360;
+export const MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS_STEP = 20;
+
+export function clampMindMapSlideshowSpotlightRadius(radius: number): number {
+	if (!Number.isFinite(radius)) {
+		return DEFAULT_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS;
+	}
+	return Math.round(
+		Math.min(
+			MAX_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS,
+			Math.max(MIN_MIND_MAP_SLIDESHOW_SPOTLIGHT_RADIUS, radius),
+		),
+	);
+}
 
 export function createInactiveMindMapSlideshowSpeakerState(): MindMapSlideshowSpeakerState {
 	return {

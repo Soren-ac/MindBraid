@@ -134,6 +134,7 @@ import {
 import { limitMindMapSlideshowVisibleNodeIds } from "../slideshow/large-map-guard";
 import {
 	MindMapSlideshowSpeakerSession,
+	clampMindMapSlideshowSpotlightRadius,
 	isMindMapSlideshowSpeakerActive,
 	type MindMapSlideshowLaserPointerState,
 	type MindMapSlideshowScenePoint,
@@ -483,7 +484,9 @@ export class MindMapView extends ItemView {
 			"z",
 			"y",
 			"g",
+			"[",
 			"]",
+			"【",
 			"】",
 		]) {
 			this.scope.register(
@@ -1110,6 +1113,9 @@ export class MindMapView extends ItemView {
 			case "slideshow-presenter-pointer":
 				this.updatePresenterPointer(event.tool, event.position);
 				return;
+			case "slideshow-presenter-spotlight-radius":
+				this.setPresenterSpotlightRadius(event.radius);
+				return;
 				case "select-authored-deck":
 					if (!this.isSlideshowReadOnly()) {
 						this.selectedAuthoredDeckId = event.deckId;
@@ -1331,6 +1337,9 @@ export class MindMapView extends ItemView {
 				);
 				return;
 			case "hover-node-link":
+				if (this.isSlideshowReadOnly()) {
+					return;
+				}
 				if (
 					isLocalMindMapLinkTarget(event.link.target) &&
 					event.targetElement instanceof HTMLElement
@@ -2795,6 +2804,30 @@ export class MindMapView extends ItemView {
 			};
 			this.speaker.setLaserPointer(laserPointer);
 		}
+		this.renderCurrentFrame();
+	}
+
+	private setPresenterSpotlightRadius(radius: number): void {
+		const state = this.speaker.getState();
+		if (
+			!isMindMapSlideshowSpeakerActive(state) ||
+			state.status === "stale" ||
+			!state.spotlight.enabled
+		) {
+			return;
+		}
+		if (!this.ensurePresenterSourceCurrent()) {
+			this.renderCurrentFrame();
+			return;
+		}
+		const nextRadius = clampMindMapSlideshowSpotlightRadius(radius);
+		if (state.spotlight.radius === nextRadius) {
+			return;
+		}
+		this.speaker.setSpotlight({
+			...state.spotlight,
+			radius: nextRadius,
+		});
 		this.renderCurrentFrame();
 	}
 

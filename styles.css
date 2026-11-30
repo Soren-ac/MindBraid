@@ -5423,6 +5423,36 @@
   opacity: 0.42;
 }
 
+.obmind-view .obmind-presenter-spotlight-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--obmind-ui-background-modifier-border);
+  border-radius: 999px;
+  background: var(--obmind-ui-background-secondary);
+}
+
+.obmind-view .obmind-presenter-spotlight-size[hidden] {
+  display: none;
+}
+
+.obmind-view .obmind-presenter-spotlight-slider {
+  width: 72px;
+  margin: 0;
+  accent-color: var(--obmind-ui-interactive-accent);
+  cursor: pointer;
+}
+
+.obmind-view .obmind-presenter-spotlight-value {
+  min-width: 34px;
+  color: var(--obmind-ui-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .obmind-view .obmind-presenter-overlay {
   z-index: 11;
   position: absolute;
@@ -5492,15 +5522,6 @@
 
 .obmind-view .obmind-frontend.obmind-slideshow-active .obmind-renderer-panning {
   cursor: grabbing;
-}
-
-.obmind-view .obmind-frontend.obmind-presenter-laser-active .obmind-canvas,
-.obmind-view .obmind-frontend.obmind-presenter-laser-active .obmind-renderer,
-.obmind-view .obmind-frontend.obmind-presenter-laser-active .obmind-renderer-surface,
-.obmind-view .obmind-frontend.obmind-presenter-laser-active .obmind-node,
-.obmind-view .obmind-frontend.obmind-presenter-laser-active .obmind-node-content,
-.obmind-view .obmind-frontend.obmind-presenter-laser-active .obmind-decoration {
-  cursor: none;
 }
 
 .obmind-view .obmind-presenter-panel {
@@ -7059,4 +7080,17 @@
       transparent
     );
   outline: none;
+}
+
+.obmind-view .obmind-frontend.obmind-presenter-laser-active .obmind-canvas,
+.obmind-view .obmind-frontend.obmind-presenter-laser-active .obmind-canvas * {
+  cursor: none;
+}
+
+.obmind-view
+  .obmind-frontend.obmind-slideshow-active
+  .obmind-node:not(.obmind-node-collapsed):hover
+  .obmind-node-toggle {
+  opacity: 0;
+  pointer-events: none;
 }

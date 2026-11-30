@@ -843,6 +843,11 @@ export type MindMapFrontendEvent =
 		readonly position: MindMapSlideshowPresenterCanvasPoint | null;
 	  }
 	| {
+		/** Adjusts the transient presenter spotlight radius in CSS pixels. */
+		readonly type: "slideshow-presenter-spotlight-radius";
+		readonly radius: number;
+	  }
+	| {
 			readonly type: "navigate-to-source";
 			readonly source: SourceLocation;
 	  }

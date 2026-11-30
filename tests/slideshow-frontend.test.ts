@@ -1517,4 +1517,142 @@ describe("BasicMindMapFrontend authored deck surface", () => {
 
 		frontend.destroy();
 	});
+
+	it("adjusts spotlight radius via Alt+wheel, bracket shortcuts, and compact toolbar slider", async () => {
+		const events: MindMapFrontendEvent[] = [];
+		const frontend = new BasicMindMapFrontend(
+			(event) => {
+				events.push(event);
+			},
+			rendererFactory,
+		);
+		frontend.mount(document.body);
+		frontend.execute({ type: "set-view-active", active: true });
+		const root = document.querySelector<HTMLElement>(".obmind-frontend")!;
+		const canvas = document.querySelector<HTMLElement>(".obmind-canvas")!;
+		const sizeControl = document.querySelector<HTMLElement>(
+			".obmind-presenter-spotlight-size",
+		)!;
+		const slider = document.querySelector<HTMLInputElement>(
+			".obmind-presenter-spotlight-slider",
+		)!;
+		const valueEl = document.querySelector<HTMLElement>(
+			".obmind-presenter-spotlight-value",
+		)!;
+
+		const quickSession = new MindMapSlideshowSession();
+		const quick = quickSession.start(createMindMapSlideshowPlan(documentModel), {
+			interaction: createDefaultMindMapInteractionState(),
+		});
+		const speakerSession = new MindMapSlideshowSpeakerSession();
+		speakerSession.start(createMindMapSlideshowPlan(documentModel), 0);
+
+		const createSpotlightWheelEvent = (options: {
+			readonly deltaY: number;
+			readonly altKey?: boolean;
+		}): WheelEvent => {
+			const wheelEvent = new WheelEvent("wheel", {
+				bubbles: true,
+				cancelable: true,
+				deltaY: options.deltaY,
+				deltaMode: 0,
+			});
+			Object.defineProperties(wheelEvent, {
+				altKey: { configurable: true, value: options.altKey ?? false },
+				ctrlKey: { configurable: true, value: false },
+				metaKey: { configurable: true, value: false },
+			});
+			return wheelEvent;
+		};
+
+		// Spotlight disabled: slider hidden and Alt+wheel ignored.
+		frontend.update(
+			createFrame(quick, {
+				presenter: createPresenterFrame({
+					speaker: speakerSession.getState(),
+				}),
+			}),
+		);
+		expect(sizeControl.hidden).toBe(true);
+		const disabledWheel = createSpotlightWheelEvent({
+			altKey: true,
+			deltaY: -100,
+		});
+		canvas.dispatchEvent(disabledWheel);
+		expect(disabledWheel.defaultPrevented).toBe(false);
+		expect(events).toHaveLength(0);
+
+		// Enable spotlight: slider appears at 128px and responds to Alt+wheel, [ / ], and input.
+		speakerSession.setSpotlight({
+			enabled: true,
+			center: { x: 0.5, y: 0.5 },
+			radius: 128,
+		});
+		frontend.update(
+			createFrame(quick, {
+				presenter: createPresenterFrame({
+					speaker: speakerSession.getState(),
+				}),
+			}),
+		);
+		expect(sizeControl.hidden).toBe(false);
+		expect(slider.value).toBe("128");
+		expect(valueEl.textContent).toBe("128px");
+
+		// Alt + wheel up enlarges spotlight radius and prevents canvas scrolling/panning.
+		const enlargeWheel = createSpotlightWheelEvent({
+			altKey: true,
+			deltaY: -100,
+		});
+		canvas.dispatchEvent(enlargeWheel);
+		expect(enlargeWheel.defaultPrevented).toBe(true);
+		await vi.waitFor(() => {
+			expect(events.at(-1)).toEqual({
+				type: "slideshow-presenter-spotlight-radius",
+				radius: 153,
+			});
+		});
+
+		// Plain wheel without Alt leaves canvas pan untouched.
+		events.length = 0;
+		const plainWheel = createSpotlightWheelEvent({
+			deltaY: -100,
+		});
+		canvas.dispatchEvent(plainWheel);
+		expect(plainWheel.defaultPrevented).toBe(false);
+		await Promise.resolve();
+		expect(events).toHaveLength(0);
+
+		// Bracket keys (including Chinese fullwidth 【 / 】) adjust radius by ±20px.
+		root.dispatchEvent(
+			new KeyboardEvent("keydown", { bubbles: true, key: "]" }),
+		);
+		await vi.waitFor(() => {
+			expect(events.at(-1)).toEqual({
+				type: "slideshow-presenter-spotlight-radius",
+				radius: 148,
+			});
+		});
+		root.dispatchEvent(
+			new KeyboardEvent("keydown", { bubbles: true, key: "【" }),
+		);
+		await vi.waitFor(() => {
+			expect(events.at(-1)).toEqual({
+				type: "slideshow-presenter-spotlight-radius",
+				radius: 108,
+			});
+		});
+
+		// Slider input dispatches clamped radius.
+		slider.value = "280";
+		slider.dispatchEvent(new Event("input", { bubbles: true }));
+		await vi.waitFor(() => {
+			expect(events.at(-1)).toEqual({
+				type: "slideshow-presenter-spotlight-radius",
+				radius: 280,
+			});
+		});
+
+		frontend.destroy();
+	});
 });
