@@ -4,7 +4,6 @@ import { defineConfig, globalIgnores } from "eslint/config";
 
 export default defineConfig(
   globalIgnores([
-    "assets/promo",
     "node_modules",
     "coverage",
     "main.js",
