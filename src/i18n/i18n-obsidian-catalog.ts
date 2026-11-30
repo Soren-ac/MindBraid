@@ -187,6 +187,7 @@ export const OBMIND_OBSIDIAN_EN_MESSAGES = {
 	"codeblock.open-full": "Open mind map",
 	"codeblock.source-missing": "Could not find referenced note \"{source}\".",
 	"codeblock.heading-missing": "Could not find heading \"{heading}\" in the referenced note.",
+	"command.open-example-markdown": "Open example Markdown",
 	"command.create-from-template": "Create mind map from template",
 	"template-modal.title": "Create mind map from template",
 	"template-modal.subtitle":
@@ -361,6 +362,7 @@ export const OBMIND_OBSIDIAN_ZH_CN_MESSAGES = {
 	"codeblock.open-full": "打开完整导图",
 	"codeblock.source-missing": "未找到引用的笔记“{source}”。",
 	"codeblock.heading-missing": "未在引用笔记中找到标题“{heading}”。",
+	"command.open-example-markdown": "打开 Markdown 示例",
 	"command.create-from-template": "从场景模板新建思维导图",
 	"template-modal.title": "从场景模板新建思维导图",
 	"template-modal.subtitle":
@@ -534,6 +536,7 @@ export const OBMIND_OBSIDIAN_ZH_TW_MESSAGES = {
 	"codeblock.open-full": "開啟完整導圖",
 	"codeblock.source-missing": "找不到引用的筆記「{source}」。",
 	"codeblock.heading-missing": "在引用筆記中找不到標題「{heading}」。",
+	"command.open-example-markdown": "開啟 Markdown 範例",
 	"command.create-from-template": "從場景範本新建思維導圖",
 	"template-modal.title": "從場景範本新建思維導圖",
 	"template-modal.subtitle":
@@ -739,6 +742,7 @@ export const OBMIND_OBSIDIAN_JA_MESSAGES = {
 	"codeblock.source-missing": "参照先のノート「{source}」が見つかりません。",
 	"codeblock.heading-missing":
 		"参照先のノート内に見出し「{heading}」が見つかりません。",
+	"command.open-example-markdown": "Markdown のサンプルを開く",
 	"command.create-from-template": "シナリオテンプレートからマインドマップを作成",
 	"template-modal.title": "シナリオテンプレートからマインドマップを作成",
 	"template-modal.subtitle":

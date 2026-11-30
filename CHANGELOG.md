@@ -4,6 +4,13 @@ All notable user-facing changes are documented here. MindBraid follows
 strict `x.y.z` release tags so each GitHub Release matches the plugin metadata
 consumed by Obsidian.
 
+## [0.1.9] - 2026-11-30
+
+- Open a bundled English Markdown example on first enable. Reopen the
+  read-only preview with the Open example Markdown command.
+- Adjust the spotlight size during presentations and suppress hover tooltips
+  on the presentation canvas.
+
 ## [0.1.8] - 2026-11-30
 
 - Use the latest applicable action to undo or redo Markdown and map appearance

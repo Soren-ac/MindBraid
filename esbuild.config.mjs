@@ -58,6 +58,7 @@ const buildOptions = {
   external,
   format: "cjs",
   logLevel: "info",
+  loader: { ".md": "text", ".svg": "text" },
   minify: production,
   outfile: "main.js",
   platform: "browser",

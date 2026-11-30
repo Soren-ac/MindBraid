@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="220" height="100" viewBox="0 0 220 100" fill="none">
+  <rect width="220" height="100" rx="12" fill="#FAFAF9"/>
+  <rect x="0.75" y="0.75" width="218.5" height="98.5" rx="11.25" stroke="#D6D3D1" stroke-width="1.2"/>
+  <rect x="12" y="12" width="93" height="28" rx="7" fill="#FFFFFF" stroke="#E7E5E4"/>
+  <circle cx="24" cy="26" r="4.5" fill="#1C1917"/>
+  <circle cx="35" cy="26" r="4.5" fill="#4E7261"/>
+  <text x="46" y="29" font-family="Georgia, serif" font-size="9.5" font-weight="600" fill="#1C1917">Editorial</text>
+  <rect x="115" y="12" width="93" height="28" rx="7" fill="#FFFFFF" stroke="#E7E5E4"/>
+  <circle cx="127" cy="26" r="4.5" fill="#4A6B43"/>
+  <circle cx="138" cy="26" r="4.5" fill="#B5563B"/>
+  <text x="149" y="29" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600" fill="#292524">Organic</text>
+  <rect x="12" y="48" width="93" height="28" rx="7" fill="#FFFBEB" stroke="#FDE68A"/>
+  <circle cx="24" cy="62" r="4.5" fill="#F59E0B"/>
+  <circle cx="35" cy="62" r="4.5" fill="#EC4899"/>
+  <text x="46" y="65" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600" fill="#78350F">Sticky</text>
+  <rect x="115" y="48" width="93" height="28" rx="7" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <circle cx="127" cy="62" r="4.5" fill="#3B82F6"/>
+  <circle cx="138" cy="62" r="4.5" fill="#8B5CF6"/>
+  <text x="149" y="65" font-family="Inter, system-ui, sans-serif" font-size="9.5" font-weight="600" fill="#1E293B">Wire</text>
+  <circle cx="62" cy="87" r="3" fill="#4F46E5"/>
+  <circle cx="76" cy="87" r="3" fill="#0EA5E9"/>
+  <circle cx="90" cy="87" r="3" fill="#10B981"/>
+  <circle cx="104" cy="87" r="3" fill="#F59E0B"/>
+  <circle cx="118" cy="87" r="3" fill="#F43F5E"/>
+  <circle cx="132" cy="87" r="3" fill="#8B5CF6"/>
+  <circle cx="146" cy="87" r="3" fill="#64748B"/>
+  <circle cx="160" cy="87" r="3" fill="#14B8A6"/>
+</svg>

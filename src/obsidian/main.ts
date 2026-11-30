@@ -29,6 +29,7 @@ import {
   sanitizeTemplateNoteTitle,
   type ResolvedMindMapScenarioTemplate,
 } from "../application/templates";
+import { MindBraidDemoModal } from "./demo-modal";
 import { ObMindTemplateModal } from "./template-modal";
 import {
   applyCollapsedNodeIdDelta,
@@ -365,6 +366,8 @@ export default class ObMindPlugin
   private importFilePicker: MindMapImportFilePicker | null = null;
   private importModal: MindMapImportModal | null = null;
   private importCommitInFlight = false;
+  private demoModal: MindBraidDemoModal | null = null;
+  private demoCommand: Command | null = null;
   private templateModal: ObMindTemplateModal | null = null;
   private templateCommitInFlight = false;
   private ribbonButton: HTMLElement | null = null;
@@ -405,7 +408,7 @@ export default class ObMindPlugin
 
   public async onload(): Promise<void> {
     this.unloading = false;
-    await this.loadPluginData();
+    const firstRun = await this.loadPluginData();
     if (this.unloading) {
       return;
     }
@@ -520,6 +523,12 @@ export default class ObMindPlugin
       },
     });
 
+    this.demoCommand = this.addCommand({
+      id: "open-example-markdown",
+      name: this.t("command.open-example-markdown"),
+      callback: () => this.openExampleMarkdown(),
+    });
+
     this.refreshLocalizedPluginChrome();
 
     this.settingTab = new ObMindSettingTab(this.app, this);
@@ -570,6 +579,10 @@ export default class ObMindPlugin
       } else {
         this.activateFile(activeFile);
       }
+      if (firstRun) {
+        this.openExampleMarkdown();
+        void this.persistPluginDataMutation((data) => ({ ...data }));
+      }
     });
   }
 
@@ -590,6 +603,8 @@ export default class ObMindPlugin
     this.importFilePicker = null;
     this.importModal?.forceClose();
     this.importModal = null;
+    this.demoModal?.close();
+    this.demoModal = null;
     this.templateModal?.forceClose();
     this.templateModal = null;
     this.defaultPresentationMutations?.close();
@@ -2225,6 +2240,9 @@ export default class ObMindPlugin
 
   /** Updates only public command and ribbon objects after a language switch. */
   private refreshLocalizedPluginChrome(): void {
+    if (this.demoCommand !== null) {
+      this.demoCommand.name = this.t("command.open-example-markdown");
+    }
     const ribbonLabel = this.t("ribbon.open-current-note");
     if (this.ribbonButton !== null) {
       this.ribbonButton.setAttribute("aria-label", ribbonLabel);
@@ -3829,7 +3847,14 @@ export default class ObMindPlugin
     return createNodeEditResult(content, file, node);
   }
 
-  private async loadPluginData(): Promise<void> {
+  private openExampleMarkdown(): void {
+    if (!this.unloading) {
+      this.demoModal ??= new MindBraidDemoModal(this.app, this.manifest.name);
+      this.demoModal.open();
+    }
+  }
+
+  private async loadPluginData(): Promise<boolean> {
     const storedData: unknown = await this.loadData();
     const loaded = normalizeObMindPluginData(storedData, {
       presentationLibraryValidators:
@@ -3844,6 +3869,7 @@ export default class ObMindPlugin
       (data) => this.saveData(data),
     );
     this.settings = loaded.data.settings;
+    return storedData == null;
   }
 
   private async openFileInMindMapView(file: TFile): Promise<void> {
