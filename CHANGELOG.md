@@ -4,6 +4,12 @@ All notable user-facing changes are documented here. MindBraid follows
 strict `x.y.z` release tags so each GitHub Release matches the plugin metadata
 consumed by Obsidian.
 
+## [0.1.12] - 2026-12-02
+
+- Navigate presentations with the arrow keys, Page Up and Page Down,
+  or Space and Backspace. Navigation also works when a presentation
+  toolbar button has focus.
+
 ## [0.1.11] - 2026-12-02
 
 - Create a mind map from the command palette or an empty mind map tab.

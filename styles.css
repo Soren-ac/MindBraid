@@ -209,6 +209,10 @@
   overflow: hidden;
 }
 
+.obmind-view .obmind-frontend:focus {
+  outline: none;
+}
+
 .obmind-view .obmind-topbar {
   position: absolute;
   z-index: 20;

@@ -610,6 +610,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		this.container = container;
 		const ownerDocument = container.ownerDocument;
 		const root = createElement(ownerDocument, "div", "obmind-frontend");
+		root.tabIndex = -1;
 
 		// ── Top bar ────────────────────────────────────────────────────────
 		const topbar = createElement(ownerDocument, "div", "obmind-topbar");
@@ -1364,7 +1365,7 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			"obmind-presenter-help-list",
 		);
 		for (const [shortcutKey, descriptionKey] of [
-			["← / →", "frontend.presenter.help.navigate"],
+			["← ↑ PgUp / → ↓ PgDn Space", "frontend.presenter.help.navigate"],
 			["C / 0", "frontend.presenter.help.recenter"],
 			["P", "frontend.presenter.help.pause"],
 			["A", "frontend.presenter.help.autoPlay"],
@@ -2728,6 +2729,15 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		}
 
 		const previousFrame = this.currentFrame;
+		const wasInSlideshow =
+			previousFrame !== null &&
+			(previousFrame.interactionMode === "slideshow" ||
+				(previousFrame.slideshow !== undefined &&
+					isMindMapSlideshowActive(previousFrame.slideshow)));
+		const isInSlideshow =
+			frame.interactionMode === "slideshow" ||
+			(frame.slideshow !== undefined &&
+				isMindMapSlideshowActive(frame.slideshow));
 		this.currentFrame = frame;
 		if (frame.capabilities !== this.lastCapabilitiesRef) {
 			this.lastCapabilitiesRef = frame.capabilities;
@@ -2797,6 +2807,19 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			this.updateAuthoredDeckExport(frame);
 			this.updateSlideshowControls(frame);
 			this.updateSearchIndex(frame);
+		}
+		if (!wasInSlideshow && isInSlideshow && this.viewActive) {
+			const doc = elements.root.ownerDocument;
+			const activeEl = doc.activeElement;
+			if (
+				activeEl === null ||
+				activeEl === doc.body ||
+				activeEl === doc.documentElement ||
+				elements.topbar.contains(activeEl) ||
+				elements.sidebar.contains(activeEl)
+			) {
+				elements.root.focus({ preventScroll: true });
+			}
 		}
 		const state = frame.document;
 
@@ -3215,37 +3238,41 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		if (this.handlePresenterKeyboardShortcut(gesture.key)) {
 			return true;
 		}
-		let action:
-			| "previous"
-			| "next"
-			| "first"
-			| "last"
-			| "exit"
-			| null = null;
-		switch (gesture.key) {
-			case "ArrowRight":
-			case "PageDown":
-			case " ":
-				action = "next";
-				break;
-			case "ArrowLeft":
-			case "PageUp":
-				action = "previous";
-				break;
-			case "Home":
-				action = "first";
-				break;
-			case "End":
-				action = "last";
-				break;
-			case "Escape":
-				action = "exit";
-				break;
-			default:
-				return false;
+		const action = this.resolveSlideshowNavigationAction(gesture.key);
+		if (action === null) {
+			return false;
 		}
 		this.handleSlideshowControl(action);
 		return true;
+	}
+
+	private resolveSlideshowNavigationAction(
+		key: string,
+	): "previous" | "next" | "first" | "last" | "recenter" | "exit" | null {
+		switch (key) {
+			case "ArrowRight":
+			case "ArrowDown":
+			case "PageDown":
+			case " ":
+				return "next";
+			case "ArrowLeft":
+			case "ArrowUp":
+			case "PageUp":
+			case "Backspace":
+				return "previous";
+			case "Home":
+				return "first";
+			case "End":
+				return "last";
+			case "c":
+			case "C":
+			case "0":
+				return "recenter";
+			case "Escape":
+				return "exit";
+			default:
+				return null;
+		}
 	}
 
 	public canStartSlideshow(): boolean {
@@ -7826,9 +7853,19 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		if (
 			target instanceof HTMLInputElement ||
 			target instanceof HTMLTextAreaElement ||
+			target instanceof HTMLSelectElement ||
 			(target instanceof HTMLElement &&
 				(target.isContentEditable ||
-					target.closest("button, select, textarea, input") !== null))
+					target.closest("input, textarea, select, [contenteditable='true']") !==
+						null))
+		) {
+			return;
+		}
+		if (
+			target instanceof HTMLElement &&
+			target.closest("button") !== null &&
+			(event.key === " " || event.key === "Enter") &&
+			target.closest(".obmind-node-content") === null
 		) {
 			return;
 		}
@@ -7837,40 +7874,9 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			event.stopPropagation();
 			return;
 		}
-		let action:
-			| "previous"
-			| "next"
-			| "first"
-			| "last"
-			| "recenter"
-			| "exit"
-			| null = null;
-		switch (event.key) {
-			case "ArrowRight":
-			case "PageDown":
-			case " ":
-				action = "next";
-				break;
-			case "ArrowLeft":
-			case "PageUp":
-				action = "previous";
-				break;
-			case "Home":
-				action = "first";
-				break;
-			case "End":
-				action = "last";
-				break;
-			case "c":
-			case "C":
-			case "0":
-				action = "recenter";
-				break;
-			case "Escape":
-				action = "exit";
-				break;
-			default:
-				return;
+		const action = this.resolveSlideshowNavigationAction(event.key);
+		if (action === null) {
+			return;
 		}
 		event.preventDefault();
 		event.stopPropagation();

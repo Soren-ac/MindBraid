@@ -1734,4 +1734,134 @@ describe("BasicMindMapFrontend authored deck surface", () => {
 
 		frontend.destroy();
 	});
+
+	it("navigates previous/next slides across arrow, page, Space, and Backspace keys even from HUD buttons", async () => {
+		const host = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(host);
+		const events: MindMapFrontendEvent[] = [];
+		const frontend = new BasicMindMapFrontend(
+			(event) => {
+				events.push(event);
+			},
+			rendererFactory,
+		);
+		frontend.mount(host);
+		frontend.execute({ type: "set-view-active", active: true });
+
+		// Render edit mode and focus the topbar slideshow button before entering slideshow.
+		frontend.update(createFrame(undefined));
+		const startBtn = host.querySelector<HTMLButtonElement>(
+			".obmind-slideshow-start-button",
+		);
+		startBtn?.focus();
+
+		const plan = createMindMapSlideshowPlan(documentModel);
+		if (plan === null) {
+			throw new Error("Expected slideshow plan.");
+		}
+		const session = new MindMapSlideshowSession();
+		const active = session.start(plan, {
+			interaction: createDefaultMindMapInteractionState(),
+		});
+		frontend.update(
+			createFrame(active, {
+				presenter: createPresenterFrame(),
+			}),
+		);
+
+		const root = host.querySelector<HTMLElement>(".obmind-frontend")!;
+		expect(document.activeElement).toBe(root);
+
+		const expectedMappings: ReadonlyArray<
+			readonly [string, "next" | "previous" | "first" | "last"]
+		> = [
+			["ArrowRight", "next"],
+			["ArrowDown", "next"],
+			["PageDown", "next"],
+			[" ", "next"],
+			["ArrowLeft", "previous"],
+			["ArrowUp", "previous"],
+			["PageUp", "previous"],
+			["Backspace", "previous"],
+			["Home", "first"],
+			["End", "last"],
+		];
+
+		for (const [key, expectedAction] of expectedMappings) {
+			events.length = 0;
+			root.dispatchEvent(
+				new KeyboardEvent("keydown", { bubbles: true, key }),
+			);
+			await vi.waitFor(() => {
+				expect(events.at(-1)).toEqual({
+					type: "slideshow-presenter-control",
+					action: expectedAction,
+				});
+			});
+
+			events.length = 0;
+			expect(
+				frontend.execute({
+					type: "keyboard-gesture",
+					gesture: { key },
+				}),
+			).toBe(true);
+			await vi.waitFor(() => {
+				expect(events.at(-1)).toEqual({
+					type: "slideshow-presenter-control",
+					action: expectedAction,
+				});
+			});
+		}
+
+		// Arrow / Page / Backspace still navigate when focus sits on a presenter HUD button.
+		const hudBtn = host.querySelector<HTMLButtonElement>(
+			'[data-obmind-presenter-control="toggle-auto-play"]',
+		)!;
+		expect(hudBtn).not.toBeNull();
+		for (const [key, expectedAction] of [
+			["ArrowLeft", "previous"],
+			["ArrowUp", "previous"],
+			["PageUp", "previous"],
+			["Backspace", "previous"],
+			["ArrowRight", "next"],
+			["ArrowDown", "next"],
+			["PageDown", "next"],
+		] as const) {
+			events.length = 0;
+			hudBtn.dispatchEvent(
+				new KeyboardEvent("keydown", { bubbles: true, key }),
+			);
+			await vi.waitFor(() => {
+				expect(events.at(-1)).toEqual({
+					type: "slideshow-presenter-control",
+					action: expectedAction,
+				});
+			});
+		}
+
+		// Space on a focused HUD button is left to native button activation (not hijacked as slide nav).
+		events.length = 0;
+		hudBtn.dispatchEvent(
+			new KeyboardEvent("keydown", { bubbles: true, key: " " }),
+		);
+		await Promise.resolve();
+		expect(events).toHaveLength(0);
+
+		// Arrows inside range/input controls remain owned by the input.
+		const slider = host.querySelector<HTMLInputElement>(
+			".obmind-presenter-spotlight-slider",
+		)!;
+		events.length = 0;
+		slider.dispatchEvent(
+			new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }),
+		);
+		await Promise.resolve();
+		expect(events).toHaveLength(0);
+
+		frontend.destroy();
+	});
 });

@@ -475,15 +475,24 @@ export class MindMapView extends ItemView {
 			"End",
 			"PageUp",
 			"PageDown",
-			"Escape",
 			"Delete",
 			"Backspace",
+			"0",
 			"c",
 			"x",
 			"v",
 			"z",
 			"y",
 			"g",
+			"p",
+			"a",
+			"f",
+			"b",
+			"r",
+			"l",
+			"o",
+			"s",
+			"h",
 			"[",
 			"]",
 			"【",
@@ -1037,14 +1046,27 @@ export class MindMapView extends ItemView {
 		event: KeyboardEvent,
 	): false | void => {
 		const target = event.target;
+		const doc = this.contentEl.ownerDocument;
+		const slideshowReadOnly = this.isSlideshowReadOnly();
+		const targetInView =
+			target !== null && this.contentEl.contains(target as Node);
+		const targetIsNeutralBody =
+			slideshowReadOnly &&
+			(target === doc.body || target === doc.documentElement) &&
+			doc.querySelector(".modal-container") === null;
 		if (
 			this.frontend === null ||
-			target === null ||
-			!this.contentEl.contains(target as Node)
+			(!targetInView && !targetIsNeutralBody)
 		) {
 			return;
 		}
-		const slideshowReadOnly = this.isSlideshowReadOnly();
+		if (
+			target instanceof HTMLElement &&
+			target.closest(".obmind-image-lightbox") !== null &&
+			event.key !== "Escape"
+		) {
+			return;
+		}
 		if (
 			!slideshowReadOnly &&
 			isExternalEditableControlTarget(
@@ -1057,13 +1079,23 @@ export class MindMapView extends ItemView {
 		if (
 			slideshowReadOnly &&
 			target instanceof HTMLElement &&
-			target.closest("button, input, select, textarea, [contenteditable='true']") !==
-				null &&
-			event.key !== "Escape" &&
-			(event.key === "Tab" ||
-				target.closest(".obmind-node-content") === null)
+			event.key !== "Escape"
 		) {
-			return;
+			if (
+				target.closest(
+					"input, select, textarea, [contenteditable='true']",
+				) !== null
+			) {
+				return;
+			}
+			if (
+				target.closest("button") !== null &&
+				(event.key === "Tab" ||
+					((event.key === " " || event.key === "Enter") &&
+						target.closest(".obmind-node-content") === null))
+			) {
+				return;
+			}
 		}
 
 		const handled = this.frontend.execute({
