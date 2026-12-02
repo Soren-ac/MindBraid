@@ -368,6 +368,8 @@ export interface MindMapRenderer {
 		initialText?: string,
 		options?: MindMapBeginNodeEditOptions,
 	): boolean;
+	/** Closes any transient overlay (lightbox / note popover), returning true if one was open. */
+	dismissTransientOverlay?(): boolean;
 	handleKeyboardGesture(gesture: MindMapKeyGesture): boolean;
 	destroy(): void;
 }
@@ -526,6 +528,13 @@ type NodeContextMenuGroup =
 interface ActiveNodeNotePopover {
 	readonly element: HTMLDivElement;
 	readonly nodeId: string;
+	editing: boolean;
+	readonly cleanups: Array<() => void>;
+}
+
+interface ActiveImageLightbox {
+	readonly element: HTMLDivElement;
+	readonly cleanup: () => void;
 }
 
 interface NodeContextMenuItemDescriptor {
@@ -701,6 +710,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 	private activeNodeEdit: ActiveNodeEdit | null = null;
 	private activeNodeContextMenu: ActiveNodeContextMenu | null = null;
 	private activeNodeNotePopover: ActiveNodeNotePopover | null = null;
+	private activeImageLightbox: ActiveImageLightbox | null = null;
 	private decorationHasKeyboardFocus = false;
 	private activeDecorationToolbar: {
 		readonly element: HTMLElement;
@@ -970,6 +980,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		// requires a language. Persisted views always provide this field.
 		const language = normalizeObMindLanguage(input.language);
 		const previousInput = this.renderInput;
+		const previousInteractionMode = previousInput?.interactionMode ?? "edit";
 		const nextInteractionMode = input.interactionMode ?? "edit";
 		// A view may enter presentation while an inline editor or structural
 		// drag is still active. Cancel those transient authoring gestures before
@@ -988,8 +999,19 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.closeNodeContextMenu();
 			this.closeDecorationContextMenu();
 			this.closeDecorationToolbar();
-			this.closeNodeNotePopover();
+			if (
+				previousInteractionMode !== "slideshow" ||
+				this.activeNodeNotePopover?.editing === true ||
+				!haveSameSlideshowFocusedNodes(
+					previousInput?.slideshowFocus,
+					input.slideshowFocus,
+				)
+			) {
+				this.closeNodeNotePopover();
+			}
 			this.cancelMinimapPointer();
+		} else if (previousInteractionMode === "slideshow") {
+			this.closeNodeNotePopover();
 		}
 		if (
 			this.activeNodeContextMenu !== null &&
@@ -1008,6 +1030,13 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 				previousInput.language !== language)
 		) {
 			this.closeNodeNotePopover();
+		}
+		if (
+			this.activeImageLightbox !== null &&
+			previousInput !== null &&
+			previousInput.root.source.path !== input.root.source.path
+		) {
+			this.closeImageLightbox();
 		}
 		if (
 			this.activeNodeDrag !== null &&
@@ -1141,6 +1170,15 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		);
 
 		if (
+			this.activeNodeNotePopover !== null &&
+			nextInput.slideshowFocus?.visibleNodeIds != null &&
+			!nextInput.slideshowFocus.visibleNodeIds.has(
+				this.activeNodeNotePopover.nodeId,
+			)
+		) {
+			this.closeNodeNotePopover();
+		}
+		if (
 			!measurementRevisionChanged &&
 			previousInput !== null &&
 			this.layoutResult !== null &&
@@ -1183,6 +1221,12 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 
 		if (this.nodesLayer !== null) {
 			this.renderLayout();
+		}
+		if (
+			this.activeNodeNotePopover !== null &&
+			!this.visibleNodes.has(this.activeNodeNotePopover.nodeId)
+		) {
+			this.closeNodeNotePopover();
 		}
 	}
 
@@ -2552,9 +2596,39 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		return started;
 	}
 
+	dismissTransientOverlay(): boolean {
+		if (this.closeImageLightbox()) {
+			return true;
+		}
+		if (this.activeNodeNotePopover !== null) {
+			this.closeNodeNotePopover();
+			return true;
+		}
+		return false;
+	}
+
 	handleKeyboardGesture(gesture: MindMapKeyGesture): boolean {
 		if (this.destroyed || !this.viewActive) {
 			return false;
+		}
+		if (
+			gesture.key === "Escape" &&
+			gesture.isComposing !== true &&
+			!gesture.altKey &&
+			!gesture.ctrlKey &&
+			!gesture.metaKey &&
+			!gesture.shiftKey
+		) {
+			if (this.closeImageLightbox()) {
+				return true;
+			}
+			if (
+				this.activeNodeNotePopover !== null &&
+				!this.activeNodeNotePopover.editing
+			) {
+				this.closeNodeNotePopover();
+				return true;
+			}
 		}
 		// Presentation navigation is owned by the slideshow controller. Do not
 		// let normal topic shortcuts (Tab/Enter/Delete/Undo/etc.) reach the
@@ -2666,6 +2740,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		this.closeDecorationContextMenu();
 		this.closeDecorationToolbar();
 		this.closeNodeNotePopover();
+		this.closeImageLightbox();
 		this.pendingEditCenterNodeId = null;
 		this.cancelViewportTransition();
 		this.cancelNodeLayoutTransition();
@@ -5733,7 +5808,30 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		if (!isElement(target)) {
 			return;
 		}
+		const imageEl = target.closest<HTMLImageElement>("img.obmind-node-image");
+		if (imageEl !== null && this.nodesLayer?.contains(imageEl) === true) {
+			const src = imageEl.currentSrc || imageEl.src;
+			if (src.length > 0) {
+				event.preventDefault();
+				event.stopPropagation();
+				this.openImageLightbox(src, imageEl.alt);
+				return;
+			}
+		}
 		if (this.isSlideshowReadOnly()) {
+			const noteButton = target.closest<HTMLButtonElement>(
+				'button.obmind-node-note-trigger[data-obmind-action="open-notes"]',
+			);
+			if (noteButton !== null && this.nodesLayer?.contains(noteButton)) {
+				const nodeId = noteButton.closest<HTMLElement>(".obmind-node")
+					?.dataset.obmindNodeId;
+				if (nodeId !== undefined && this.visibleNodes.has(nodeId)) {
+					event.preventDefault();
+					event.stopPropagation();
+					this.toggleNodeNotePopover(nodeId, noteButton);
+				}
+				return;
+			}
 			// A presentation frame is intentionally inert with respect to the
 			// document. Keep the click from activating local links, tasks,
 			// disclosure controls, or the browser's native button behavior. A
@@ -5899,6 +5997,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			return;
 		}
 		if (target.closest("[data-obmind-node-link-index]") !== null) {
+			return;
+		}
+		if (target.closest("img.obmind-node-image") !== null) {
 			return;
 		}
 
@@ -6555,10 +6656,12 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			this.closeNodeContextMenu();
 		}
 		const popover = this.activeNodeNotePopover?.element;
+		const lightbox = this.activeImageLightbox?.element;
 		if (
 			popover !== undefined &&
 			(!isElement(event.target) ||
 				(!popover.contains(event.target) &&
+					lightbox?.contains(event.target) !== true &&
 					event.target.closest(".obmind-node-note-trigger") === null))
 		) {
 			this.closeNodeNotePopover();
@@ -6629,11 +6732,12 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		const hasFrontmatter =
 			frontmatter !== undefined &&
 			(frontmatter.properties.length > 0 || frontmatter.tags.length > 0);
+		const readOnlySlideshow = this.isSlideshowReadOnly();
 		if (
 			surface === null ||
 			node === undefined ||
 			(!initialEditMode && notes.length === 0 && !hasFrontmatter) ||
-			this.isSlideshowReadOnly()
+			(readOnlySlideshow && initialEditMode)
 		) {
 			return;
 		}
@@ -6643,12 +6747,28 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		);
 		const doc = surface.ownerDocument;
 		const popover = createHtmlElement(doc, "div");
-		popover.className = "obmind-node-note-popover obmind-floating-panel";
+		popover.className = readOnlySlideshow
+			? "obmind-node-note-popover obmind-floating-panel obmind-node-note-popover-readonly"
+			: "obmind-node-note-popover obmind-floating-panel";
 		popover.setAttribute("role", "dialog");
 		popover.setAttribute(
 			"aria-label",
 			translator.t("renderer.note.popover-aria", { node: node.text }),
 		);
+
+		const cleanups: Array<() => void> = [];
+		const runPopoverCleanups = (): void => {
+			while (cleanups.length > 0) {
+				const cleanup = cleanups.pop();
+				cleanup?.();
+			}
+		};
+		const popoverState: ActiveNodeNotePopover = {
+			element: popover,
+			nodeId,
+			editing: initialEditMode,
+			cleanups,
+		};
 
 		const header = createHtmlElement(doc, "div");
 		header.className = "obmind-node-note-popover-header";
@@ -6666,8 +6786,12 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		jumpButton.type = "button";
 		jumpButton.className = "obmind-node-note-popover-action";
 		jumpButton.textContent = translator.t("renderer.note.open-source");
+		jumpButton.hidden = readOnlySlideshow;
 		jumpButton.addEventListener("click", (event) => {
 			event.stopPropagation();
+			if (this.isSlideshowReadOnly()) {
+				return;
+			}
 			this.closeNodeNotePopover();
 			this.activateNode(nodeId);
 		});
@@ -6676,6 +6800,7 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		editButton.className =
 			"obmind-node-note-popover-action obmind-node-note-popover-edit";
 		editButton.textContent = translator.t("renderer.note.edit");
+		editButton.hidden = readOnlySlideshow;
 		const closeButton = createHtmlElement(doc, "button");
 		closeButton.type = "button";
 		closeButton.className = "obmind-node-note-popover-close";
@@ -6687,7 +6812,11 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			event.stopPropagation();
 			this.closeNodeNotePopover();
 		});
-		actions.append(jumpButton, editButton, closeButton);
+		if (readOnlySlideshow) {
+			actions.append(closeButton);
+		} else {
+			actions.append(jumpButton, editButton, closeButton);
+		}
 		header.append(titleWrap, actions);
 
 		const positionPopover = (): void => {
@@ -6733,9 +6862,29 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 
 		const body = createHtmlElement(doc, "div");
 		body.className = "obmind-node-note-popover-body";
+		body.addEventListener("click", (event) => {
+			const target = event.target;
+			if (!isElement(target)) {
+				return;
+			}
+			const imageEl = target.closest<HTMLImageElement>("img");
+			if (imageEl === null) {
+				return;
+			}
+			const src = imageEl.currentSrc || imageEl.src;
+			if (src.length === 0) {
+				return;
+			}
+			event.preventDefault();
+			event.stopPropagation();
+			this.openImageLightbox(src, imageEl.alt);
+		});
+		const sourcePath = this.renderInput?.root.source.path ?? "";
 		const renderReadMode = (): void => {
+			runPopoverCleanups();
+			popoverState.editing = false;
 			popover.classList.remove("obmind-node-note-popover-editing");
-			editButton.hidden = false;
+			editButton.hidden = readOnlySlideshow;
 			const children: HTMLElement[] = [];
 			if (hasFrontmatter && frontmatter !== undefined) {
 				children.push(
@@ -6749,6 +6898,10 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 						block,
 						this.richContentAdapter,
 						appendMindMapInlineDisplayTokens,
+						sourcePath,
+						(cleanup) => {
+							cleanups.push(cleanup);
+						},
 					),
 				);
 			}
@@ -6762,10 +6915,15 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			positionPopover();
 		};
 		const renderEditMode = (): void => {
+			if (this.isSlideshowReadOnly()) {
+				return;
+			}
 			const sourceRevision = this.renderInput?.sourceRevision;
 			if (sourceRevision === undefined) {
 				return;
 			}
+			runPopoverCleanups();
+			popoverState.editing = true;
 			popover.classList.add("obmind-node-note-popover-editing");
 			editButton.hidden = true;
 			const form = createHtmlElement(doc, "form");
@@ -6859,6 +7017,9 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 
 		popover.append(header, body);
 		popover.addEventListener("pointerdown", this.handleNotePopoverPointerDown);
+		popover.addEventListener("wheel", this.handleNotePopoverWheel, {
+			passive: true,
+		});
 		surface.append(popover);
 		positionPopover();
 		if (initialEditMode) {
@@ -6867,12 +7028,16 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			);
 			editor?.focus({ preventScroll: true });
 		}
-		this.activeNodeNotePopover = { element: popover, nodeId };
+		this.activeNodeNotePopover = popoverState;
 	}
 
 	private readonly handleNotePopoverPointerDown = (
 		event: PointerEvent,
 	): void => {
+		event.stopPropagation();
+	};
+
+	private readonly handleNotePopoverWheel = (event: WheelEvent): void => {
 		event.stopPropagation();
 	};
 
@@ -6882,11 +7047,304 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 		if (active === null) {
 			return;
 		}
+		while (active.cleanups.length > 0) {
+			const cleanup = active.cleanups.pop();
+			cleanup?.();
+		}
 		active.element.removeEventListener(
 			"pointerdown",
 			this.handleNotePopoverPointerDown,
 		);
+		active.element.removeEventListener(
+			"wheel",
+			this.handleNotePopoverWheel,
+		);
 		active.element.remove();
+	}
+
+	private openImageLightbox(src: string, alt: string): void {
+		const surface = this.surface;
+		if (surface === null || src.length === 0) {
+			return;
+		}
+		this.closeImageLightbox();
+		const translator = createObMindTranslator(
+			this.renderInput?.language ?? DEFAULT_OBMIND_LANGUAGE,
+		);
+		const doc = surface.ownerDocument;
+		const previousFocus =
+			doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+
+		const overlay = createHtmlElement(doc, "div");
+		overlay.className = "obmind-image-lightbox";
+		overlay.setAttribute("role", "dialog");
+		overlay.setAttribute("aria-modal", "true");
+		overlay.setAttribute("aria-label", translator.t("renderer.lightbox.aria"));
+		overlay.tabIndex = -1;
+
+		const toolbar = createHtmlElement(doc, "div");
+		toolbar.className = "obmind-image-lightbox-toolbar";
+
+		const zoomOutBtn = createHtmlElement(doc, "button");
+		zoomOutBtn.type = "button";
+		zoomOutBtn.className = "obmind-image-lightbox-btn";
+		zoomOutBtn.dataset.obmindLightboxAction = "zoom-out";
+		zoomOutBtn.textContent = "−";
+		const zoomOutLabel = translator.t("renderer.lightbox.zoom-out");
+		zoomOutBtn.title = zoomOutLabel;
+		zoomOutBtn.setAttribute("aria-label", zoomOutLabel);
+
+		const resetBtn = createHtmlElement(doc, "button");
+		resetBtn.type = "button";
+		resetBtn.className =
+			"obmind-image-lightbox-btn obmind-image-lightbox-reset";
+		resetBtn.dataset.obmindLightboxAction = "reset";
+		const resetLabel = translator.t("renderer.lightbox.reset");
+		resetBtn.title = resetLabel;
+		resetBtn.setAttribute("aria-label", resetLabel);
+
+		const zoomInBtn = createHtmlElement(doc, "button");
+		zoomInBtn.type = "button";
+		zoomInBtn.className = "obmind-image-lightbox-btn";
+		zoomInBtn.dataset.obmindLightboxAction = "zoom-in";
+		zoomInBtn.textContent = "+";
+		const zoomInLabel = translator.t("renderer.lightbox.zoom-in");
+		zoomInBtn.title = zoomInLabel;
+		zoomInBtn.setAttribute("aria-label", zoomInLabel);
+
+		const closeBtn = createHtmlElement(doc, "button");
+		closeBtn.type = "button";
+		closeBtn.className =
+			"obmind-image-lightbox-btn obmind-image-lightbox-close";
+		closeBtn.dataset.obmindLightboxAction = "close";
+		closeBtn.textContent = "×";
+		const closeLabel = translator.t("renderer.lightbox.close");
+		closeBtn.title = closeLabel;
+		closeBtn.setAttribute("aria-label", closeLabel);
+
+		toolbar.append(zoomOutBtn, resetBtn, zoomInBtn, closeBtn);
+
+		const stage = createHtmlElement(doc, "div");
+		stage.className = "obmind-image-lightbox-stage";
+		const image = createHtmlElement(doc, "img");
+		image.className = "obmind-image-lightbox-img";
+		image.draggable = false;
+		image.src = src;
+		image.alt = alt;
+		stage.append(image);
+		overlay.append(toolbar, stage);
+
+		const trimmedAlt = alt.trim();
+		if (trimmedAlt.length > 0) {
+			const caption = createHtmlElement(doc, "div");
+			caption.className = "obmind-image-lightbox-caption";
+			caption.textContent = trimmedAlt;
+			overlay.append(caption);
+		}
+
+		const MIN_LIGHTBOX_SCALE = 0.5;
+		const MAX_LIGHTBOX_SCALE = 4;
+		let scale = 1;
+		let panX = 0;
+		let panY = 0;
+		let dragging = false;
+		let movedDuringDrag = false;
+		let suppressBackdropClose = false;
+		let dragStartX = 0;
+		let dragStartY = 0;
+		let dragOriginPanX = 0;
+		let dragOriginPanY = 0;
+
+		const applyTransform = (): void => {
+			if (scale <= 1) {
+				panX = 0;
+				panY = 0;
+			}
+			image.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+			resetBtn.textContent = `${Math.round(scale * 100)}%`;
+			overlay.classList.toggle("obmind-image-lightbox-zoomed", scale > 1);
+			zoomOutBtn.disabled = scale <= MIN_LIGHTBOX_SCALE + 0.001;
+			zoomInBtn.disabled = scale >= MAX_LIGHTBOX_SCALE - 0.001;
+		};
+
+		const setScale = (nextScale: number): void => {
+			scale = Math.max(
+				MIN_LIGHTBOX_SCALE,
+				Math.min(MAX_LIGHTBOX_SCALE, Math.round(nextScale * 100) / 100),
+			);
+			applyTransform();
+		};
+
+		const onZoomOut = (event: MouseEvent): void => {
+			event.stopPropagation();
+			setScale(scale - 0.25);
+		};
+		const onZoomIn = (event: MouseEvent): void => {
+			event.stopPropagation();
+			setScale(scale + 0.25);
+		};
+		const onReset = (event: MouseEvent): void => {
+			event.stopPropagation();
+			panX = 0;
+			panY = 0;
+			setScale(1);
+		};
+		const onCloseClick = (event: MouseEvent): void => {
+			event.stopPropagation();
+			this.closeImageLightbox();
+		};
+		const onWheel = (event: WheelEvent): void => {
+			event.preventDefault();
+			event.stopPropagation();
+			const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
+			setScale(scale * factor);
+		};
+		const onImagePointerDown = (event: PointerEvent): void => {
+			event.stopPropagation();
+			if (event.button !== 0 || scale <= 1) {
+				return;
+			}
+			dragging = true;
+			movedDuringDrag = false;
+			dragStartX = event.clientX;
+			dragStartY = event.clientY;
+			dragOriginPanX = panX;
+			dragOriginPanY = panY;
+			overlay.classList.add("obmind-image-lightbox-dragging");
+		};
+		const onOverlayPointerMove = (event: PointerEvent): void => {
+			if (!dragging) {
+				return;
+			}
+			const dx = event.clientX - dragStartX;
+			const dy = event.clientY - dragStartY;
+			if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+				movedDuringDrag = true;
+			}
+			panX = dragOriginPanX + dx;
+			panY = dragOriginPanY + dy;
+			applyTransform();
+		};
+		const onOverlayPointerUp = (): void => {
+			if (!dragging) {
+				return;
+			}
+			if (movedDuringDrag) {
+				suppressBackdropClose = true;
+			}
+			dragging = false;
+			overlay.classList.remove("obmind-image-lightbox-dragging");
+		};
+		const onImageDoubleClick = (event: MouseEvent): void => {
+			event.stopPropagation();
+			if (Math.abs(scale - 1) > 0.05) {
+				panX = 0;
+				panY = 0;
+				setScale(1);
+			} else {
+				setScale(2);
+			}
+		};
+		const onOverlayClick = (event: MouseEvent): void => {
+			event.stopPropagation();
+			if (suppressBackdropClose) {
+				suppressBackdropClose = false;
+				return;
+			}
+			if (event.target === overlay || event.target === stage) {
+				this.closeImageLightbox();
+			}
+		};
+		const onOverlayPointerDown = (event: PointerEvent): void => {
+			event.stopPropagation();
+		};
+		const onOverlayKeyDown = (event: KeyboardEvent): void => {
+			if (event.isComposing) {
+				return;
+			}
+			if (event.key === "Escape") {
+				event.preventDefault();
+				event.stopPropagation();
+				this.closeImageLightbox();
+				return;
+			}
+			if (event.key === "+" || event.key === "=") {
+				event.preventDefault();
+				event.stopPropagation();
+				setScale(scale + 0.25);
+				return;
+			}
+			if (event.key === "-") {
+				event.preventDefault();
+				event.stopPropagation();
+				setScale(scale - 0.25);
+				return;
+			}
+			if (event.key === "0") {
+				event.preventDefault();
+				event.stopPropagation();
+				panX = 0;
+				panY = 0;
+				setScale(1);
+			}
+		};
+
+		zoomOutBtn.addEventListener("click", onZoomOut);
+		zoomInBtn.addEventListener("click", onZoomIn);
+		resetBtn.addEventListener("click", onReset);
+		closeBtn.addEventListener("click", onCloseClick);
+		overlay.addEventListener("wheel", onWheel, { passive: false });
+		overlay.addEventListener("pointerdown", onOverlayPointerDown);
+		overlay.addEventListener("pointermove", onOverlayPointerMove);
+		overlay.addEventListener("pointerup", onOverlayPointerUp);
+		overlay.addEventListener("pointercancel", onOverlayPointerUp);
+		overlay.addEventListener("click", onOverlayClick);
+		overlay.addEventListener("keydown", onOverlayKeyDown);
+		image.addEventListener("pointerdown", onImagePointerDown);
+		image.addEventListener("dblclick", onImageDoubleClick);
+
+		applyTransform();
+		surface.append(overlay);
+		overlay.focus({ preventScroll: true });
+
+		this.activeImageLightbox = {
+			element: overlay,
+			cleanup: () => {
+				zoomOutBtn.removeEventListener("click", onZoomOut);
+				zoomInBtn.removeEventListener("click", onZoomIn);
+				resetBtn.removeEventListener("click", onReset);
+				closeBtn.removeEventListener("click", onCloseClick);
+				overlay.removeEventListener("wheel", onWheel);
+				overlay.removeEventListener("pointerdown", onOverlayPointerDown);
+				overlay.removeEventListener("pointermove", onOverlayPointerMove);
+				overlay.removeEventListener("pointerup", onOverlayPointerUp);
+				overlay.removeEventListener("pointercancel", onOverlayPointerUp);
+				overlay.removeEventListener("click", onOverlayClick);
+				overlay.removeEventListener("keydown", onOverlayKeyDown);
+				image.removeEventListener("pointerdown", onImagePointerDown);
+				image.removeEventListener("dblclick", onImageDoubleClick);
+				overlay.remove();
+				if (
+					previousFocus !== null &&
+					previousFocus.isConnected &&
+					this.surface?.contains(previousFocus) === true
+				) {
+					previousFocus.focus({ preventScroll: true });
+				} else {
+					this.surface?.focus({ preventScroll: true });
+				}
+			},
+		};
+	}
+
+	private closeImageLightbox(): boolean {
+		const active = this.activeImageLightbox;
+		if (active === null) {
+			return false;
+		}
+		this.activeImageLightbox = null;
+		active.cleanup();
+		return true;
 	}
 
 	private readonly handleNodeKeyDown = (event: KeyboardEvent): void => {
@@ -7323,6 +7781,13 @@ export class DomSvgMindMapRenderer implements MindMapRenderer {
 			return;
 		}
 
+		if (this.activeImageLightbox !== null && event.key === "Escape") {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			this.closeImageLightbox();
+			this.surface?.focus({ preventScroll: true });
+			return;
+		}
 		if (
 			this.activeNodeContextMenu !== null &&
 			event.key === "Escape"
@@ -11740,6 +12205,16 @@ function setsEqual(
 		}
 	}
 	return true;
+}
+
+function haveSameSlideshowFocusedNodes(
+	first: MindMapSlideshowVisualFocus | undefined,
+	second: MindMapSlideshowVisualFocus | undefined,
+): boolean {
+	if (first === undefined || second === undefined) {
+		return first === second;
+	}
+	return setsEqual(first.focusedNodeIds, second.focusedNodeIds);
 }
 
 function toError(error: unknown, language: ObMindLanguage): Error {

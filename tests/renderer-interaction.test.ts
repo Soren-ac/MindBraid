@@ -1771,4 +1771,155 @@ describe("DOM/SVG renderer node links", () => {
 		renderer.destroy();
 		container.remove();
 	});
+
+	it("opens zoomable image lightbox in edit and slideshow modes and read-only body notes in slideshow mode", () => {
+		const markdown = [
+			"# Presentation Deck",
+			"## Topic with Note ![[diagram.png]]",
+			"",
+			"Body note paragraph.",
+			"",
+			"```ts",
+			"const x = 1;",
+			"```",
+			"",
+			"## Second Slide",
+		].join("\n");
+		const doc = parseMarkdown(markdown, "Deck.md", "Deck");
+		const deckHeading = doc.root.children[0]!;
+		const topic = deckHeading.children[0]!;
+		const second = deckHeading.children[1]!;
+
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+
+		const renderer = new DomSvgMindMapRenderer(
+			{ interaction: () => undefined },
+			{
+				richContentAdapter: {
+					resolveLocalImageUrl: (_sourcePath, target) =>
+						target === "diagram.png" ? "app://local/diagram.png" : null,
+				},
+			},
+		);
+		renderer.mount(container);
+		renderer.setViewActive(true);
+
+		const editInput: MindMapRenderInput = {
+			root: doc.root,
+			sourceRevision: doc.sourceRevision,
+			language: "en",
+			interactionMode: "edit",
+			colorScheme: "light",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		};
+		renderer.render(editInput);
+
+		// 1. Clicking node image in edit mode opens lightbox mounted inside .obmind-canvas-surface
+		const nodeImage = container.querySelector<HTMLImageElement>(
+			`[data-obmind-node-id="${topic.id}"] img.obmind-node-image`,
+		)!;
+		expect(nodeImage).not.toBeNull();
+		nodeImage.click();
+
+		const lightbox = container.querySelector<HTMLElement>(
+			".obmind-renderer-surface > .obmind-image-lightbox",
+		)!;
+		expect(lightbox).not.toBeNull();
+		const resetBtn = lightbox.querySelector<HTMLButtonElement>(
+			'[data-obmind-lightbox-action="reset"]',
+		)!;
+		expect(resetBtn.textContent).toBe("100%");
+
+		// Zoom in button increments zoom scale
+		lightbox
+			.querySelector<HTMLButtonElement>('[data-obmind-lightbox-action="zoom-in"]')
+			?.click();
+		expect(resetBtn.textContent).toBe("125%");
+		expect(lightbox.classList.contains("obmind-image-lightbox-zoomed")).toBe(true);
+
+		// Reset button restores 100%
+		resetBtn.click();
+		expect(resetBtn.textContent).toBe("100%");
+
+		// dismissTransientOverlay closes lightbox
+		expect(renderer.dismissTransientOverlay()).toBe(true);
+		expect(container.querySelector(".obmind-image-lightbox")).toBeNull();
+		expect(renderer.dismissTransientOverlay()).toBe(false);
+
+		// 2. Slideshow mode allows read-only body note popover + image lightbox
+		const slideshowInput: MindMapRenderInput = {
+			...editInput,
+			interactionMode: "slideshow",
+			slideshowFocus: {
+				mode: "spotlight",
+				focusedNodeIds: new Set([topic.id]),
+				contextNodeIds: new Set([doc.root.id]),
+				visibleNodeIds: null,
+			},
+		};
+		renderer.render(slideshowInput);
+
+		const noteTrigger = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${topic.id}"] .obmind-node-note-trigger`,
+		)!;
+		noteTrigger.click();
+
+		const popover = container.querySelector<HTMLElement>(
+			".obmind-node-note-popover.obmind-node-note-popover-readonly",
+		);
+		expect(popover).not.toBeNull();
+		expect(
+			popover?.querySelector(".obmind-node-note-popover-edit"),
+		).toBeNull();
+		expect(
+			popover?.querySelector(".obmind-node-note-popover-action"),
+		).toBeNull();
+		expect(
+			popover?.querySelector(".obmind-node-note-block-paragraph")?.textContent,
+		).toBe("Body note paragraph.");
+
+		// Same-slide presenter re-render (e.g. timer tick) preserves the open popover
+		renderer.render({
+			...slideshowInput,
+			slideshowFocus: {
+				mode: "spotlight",
+				focusedNodeIds: new Set([topic.id]),
+				contextNodeIds: new Set([doc.root.id]),
+				visibleNodeIds: null,
+			},
+		});
+		expect(container.querySelector(".obmind-node-note-popover")).toBe(popover);
+
+		// Opening node image in slideshow opens lightbox on top, Escape priority dismisses lightbox then popover
+		nodeImage.click();
+		expect(container.querySelector(".obmind-image-lightbox")).not.toBeNull();
+		expect(renderer.dismissTransientOverlay()).toBe(true);
+		expect(container.querySelector(".obmind-image-lightbox")).toBeNull();
+		expect(container.querySelector(".obmind-node-note-popover")).not.toBeNull();
+
+		// Changing slide closes popover automatically
+		renderer.render({
+			...slideshowInput,
+			slideshowFocus: {
+				mode: "spotlight",
+				focusedNodeIds: new Set([second.id]),
+				contextNodeIds: new Set([doc.root.id]),
+				visibleNodeIds: null,
+			},
+		});
+		expect(container.querySelector(".obmind-node-note-popover")).toBeNull();
+
+		renderer.destroy();
+		container.remove();
+	});
 });

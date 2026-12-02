@@ -3206,6 +3206,12 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 		) {
 			return false;
 		}
+		if (
+			gesture.key === "Escape" &&
+			this.renderer?.dismissTransientOverlay?.() === true
+		) {
+			return true;
+		}
 		if (this.handlePresenterKeyboardShortcut(gesture.key)) {
 			return true;
 		}
@@ -7806,6 +7812,14 @@ export class BasicMindMapFrontend implements MindMapFrontend {
 			event.metaKey ||
 			event.shiftKey
 		) {
+			return;
+		}
+		if (
+			event.key === "Escape" &&
+			this.renderer?.dismissTransientOverlay?.() === true
+		) {
+			event.preventDefault();
+			event.stopPropagation();
 			return;
 		}
 		const target = event.target;

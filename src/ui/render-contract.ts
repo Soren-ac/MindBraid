@@ -45,6 +45,12 @@ export interface MindMapRendererRichContentAdapter {
 	): string | null;
 	renderInlineMath?(latex: string, container: HTMLElement): boolean;
 	renderBlockMath?(latex: string, container: HTMLElement): boolean;
+	renderCodeBlock?(
+		code: string,
+		language: string | undefined,
+		container: HTMLElement,
+		sourcePath: string,
+	): (() => void) | boolean;
 }
 
 /**

@@ -146,6 +146,8 @@ export function createNodeNoteBlockElement(
 	block: MindMapNodeBodyBlock,
 	richContentAdapter: MindMapRendererRichContentAdapter | null,
 	appendInlineTokens: MindMapInlineDisplayTokenAppender,
+	sourcePath = "",
+	registerCleanup?: (cleanup: () => void) => void,
 ): HTMLElement {
 	if (block.kind === "table") {
 		const wrapper = createHtmlElement(ownerDocument, "div");
@@ -208,6 +210,27 @@ export function createNodeNoteBlockElement(
 		return mathEl;
 	}
 	if (block.kind === "code") {
+		if (richContentAdapter?.renderCodeBlock !== undefined) {
+			const container = createHtmlElement(ownerDocument, "div");
+			container.className =
+				"obmind-node-note-block obmind-node-note-block-code obmind-node-note-code-rich markdown-rendered";
+			if (block.language !== undefined && block.language.length > 0) {
+				container.dataset.obmindCodeLang = block.language;
+			}
+			const result = richContentAdapter.renderCodeBlock(
+				block.text,
+				block.language,
+				container,
+				sourcePath,
+			);
+			if (typeof result === "function") {
+				registerCleanup?.(result);
+				return container;
+			}
+			if (result === true) {
+				return container;
+			}
+		}
 		const pre = createHtmlElement(ownerDocument, "pre");
 		pre.className = "obmind-node-note-block obmind-node-note-block-code";
 		if (block.language !== undefined && block.language.length > 0) {

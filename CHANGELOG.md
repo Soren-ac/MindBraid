@@ -4,6 +4,11 @@ All notable user-facing changes are documented here. MindBraid follows
 strict `x.y.z` release tags so each GitHub Release matches the plugin metadata
 consumed by Obsidian.
 
+## [0.1.11] - 2026-12-02
+
+- Create a mind map from the command palette or an empty mind map tab.
+- Open images in a larger preview with zoom controls.
+
 ## [0.1.10] - 2026-11-30
 
 - Save the bundled Markdown example and its three illustrations to the current

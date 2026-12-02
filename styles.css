@@ -5986,6 +5986,7 @@
   max-height: 150px;
   border-radius: 6px;
   object-fit: cover;
+  cursor: zoom-in;
   box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
 }
 
@@ -6277,6 +6278,35 @@
   background: var(--obmind-ui-bg-secondary);
   font-family: var(--font-monospace);
   font-size: var(--font-ui-smaller);
+}
+
+.obmind-view .obmind-node-note-code-rich {
+  padding: 0;
+  border: 1px solid var(--obmind-ui-border-subtle);
+  border-radius: 6px;
+  background: var(--code-background, var(--obmind-ui-bg-secondary));
+  overflow: hidden;
+}
+
+.obmind-view .obmind-node-note-code-rich pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: transparent;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.5;
+}
+
+.obmind-view .obmind-node-note-code-rich code {
+  font-family: var(--font-monospace);
+}
+
+.obmind-view .obmind-node-note-popover img {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+  cursor: zoom-in;
 }
 
 .obmind-view .obmind-node-note-block-table {
@@ -7093,4 +7123,162 @@
   .obmind-node-toggle {
   opacity: 0;
   pointer-events: none;
+}
+
+.obmind-empty-tab-create-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.obmind-empty-tab-create-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.obmind-empty-tab-create-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.obmind-view .obmind-image-lightbox {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(10 12 18 / 84%);
+  backdrop-filter: blur(6px);
+  outline: none;
+}
+
+.obmind-view .obmind-image-lightbox-toolbar {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 999px;
+  background: rgb(18 20 28 / 86%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 32%);
+}
+
+.obmind-view .obmind-image-lightbox-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(245 247 250);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.obmind-view .obmind-image-lightbox-btn:hover:not(:disabled) {
+  background: rgb(255 255 255 / 14%);
+}
+
+.obmind-view .obmind-image-lightbox-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.obmind-view .obmind-image-lightbox-reset {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+
+.obmind-view .obmind-image-lightbox-stage {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.obmind-view .obmind-image-lightbox-img {
+  max-width: 90%;
+  max-height: 82%;
+  border-radius: 8px;
+  object-fit: contain;
+  user-select: none;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 45%);
+  transform-origin: center center;
+}
+
+.obmind-view .obmind-image-lightbox-zoomed .obmind-image-lightbox-img {
+  cursor: grab;
+}
+
+.obmind-view .obmind-image-lightbox-dragging .obmind-image-lightbox-img {
+  cursor: grabbing;
+}
+
+.obmind-view .obmind-image-lightbox-caption {
+  max-width: min(720px, 90vw);
+  margin-top: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgb(18 20 28 / 78%);
+  color: rgb(240 242 246);
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.obmind-view
+  .obmind-frontend.obmind-presenter-laser-active
+  .obmind-canvas
+  .obmind-node-note-popover,
+.obmind-view
+  .obmind-frontend.obmind-presenter-laser-active
+  .obmind-canvas
+  .obmind-node-note-popover
+  *,
+.obmind-view
+  .obmind-frontend.obmind-presenter-laser-active
+  .obmind-canvas
+  .obmind-image-lightbox,
+.obmind-view
+  .obmind-frontend.obmind-presenter-laser-active
+  .obmind-canvas
+  .obmind-image-lightbox
+  * {
+  cursor: auto;
+}
+
+.obmind-view
+  .obmind-frontend.obmind-presenter-laser-active
+  .obmind-canvas
+  .obmind-node-note-popover
+  button,
+.obmind-view
+  .obmind-frontend.obmind-presenter-laser-active
+  .obmind-canvas
+  .obmind-image-lightbox
+  button {
+  cursor: pointer;
 }

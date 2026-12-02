@@ -272,4 +272,134 @@ describe("DOM/SVG renderer rich content, notes popover, sync, and context menu",
 		expect(svg).toContain("E = mc^2");
 		renderer.destroy();
 	});
+
+	it("renders code blocks in body notes via richContentAdapter.renderCodeBlock with cleanup and falls back cleanly", () => {
+		const markdown = [
+			"# Code Demo",
+			"",
+			"```typescript",
+			"const answer: number = 42;",
+			"```",
+		].join("\n");
+		const doc = parseMarkdown(markdown, "Notes/Code.md", "Code");
+		const codeTopic = doc.root.children[0]!;
+		const container = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(container);
+
+		let cleanupCount = 0;
+		const calls: Array<{ code: string; language: string | undefined; sourcePath: string }> = [];
+		const richRenderer = new DomSvgMindMapRenderer(
+			{ interaction: () => undefined },
+			{
+				richContentAdapter: {
+					renderCodeBlock: (code, language, host, sourcePath) => {
+						calls.push({ code, language, sourcePath });
+						const pre = host.ownerDocument.createElementNS(
+							"http://www.w3.org/1999/xhtml",
+							"pre",
+						);
+						const codeEl = host.ownerDocument.createElementNS(
+							"http://www.w3.org/1999/xhtml",
+							"code",
+						);
+						codeEl.className = "language-typescript is-loaded";
+						codeEl.textContent = code;
+						pre.append(codeEl);
+						host.append(pre);
+						return () => {
+							cleanupCount += 1;
+						};
+					},
+				},
+			},
+		);
+		richRenderer.mount(container);
+		richRenderer.setViewActive(true);
+		richRenderer.render({
+			root: doc.root,
+			sourceRevision: doc.sourceRevision,
+			language: "en",
+			colorScheme: "light",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		});
+
+		const trigger = container.querySelector<HTMLButtonElement>(
+			`[data-obmind-node-id="${codeTopic.id}"] .obmind-node-note-trigger`,
+		)!;
+		trigger.click();
+
+		expect(calls).toEqual([
+			{
+				code: "const answer: number = 42;",
+				language: "typescript",
+				sourcePath: "Notes/Code.md",
+			},
+		]);
+		const richHost = container.querySelector<HTMLElement>(
+			".obmind-node-note-popover .obmind-node-note-code-rich.markdown-rendered",
+		);
+		expect(richHost).not.toBeNull();
+		expect(
+			richHost?.querySelector("code.language-typescript.is-loaded")?.textContent,
+		).toBe("const answer: number = 42;");
+
+		container
+			.querySelector<HTMLButtonElement>(".obmind-node-note-popover-close")
+			?.click();
+		expect(cleanupCount).toBe(1);
+		richRenderer.destroy();
+
+		// Fallback to plain pre > code when renderCodeBlock returns false
+		const fallbackContainer = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(fallbackContainer);
+		const fallbackRenderer = new DomSvgMindMapRenderer(
+			{ interaction: () => undefined },
+			{
+				richContentAdapter: {
+					renderCodeBlock: () => false,
+				},
+			},
+		);
+		fallbackRenderer.mount(fallbackContainer);
+		fallbackRenderer.setViewActive(true);
+		fallbackRenderer.render({
+			root: doc.root,
+			sourceRevision: doc.sourceRevision,
+			language: "en",
+			colorScheme: "light",
+			presentation: createDefaultMindMapPresentation("left-to-right"),
+			interaction: createDefaultMindMapInteractionState(),
+			topicCommandAvailability: {
+				hasInternalClipboard: false,
+				hasUndoEntry: false,
+				hasRedoEntry: false,
+			},
+		});
+		fallbackContainer
+			.querySelector<HTMLButtonElement>(
+				`[data-obmind-node-id="${codeTopic.id}"] .obmind-node-note-trigger`,
+			)
+			?.click();
+		const fallbackPre = fallbackContainer.querySelector<HTMLElement>(
+			".obmind-node-note-popover pre.obmind-node-note-block-code",
+		);
+		expect(fallbackPre).not.toBeNull();
+		expect(fallbackPre?.classList.contains("obmind-node-note-code-rich")).toBe(
+			false,
+		);
+		expect(fallbackPre?.textContent).toBe("const answer: number = 42;");
+		fallbackRenderer.destroy();
+	});
 });

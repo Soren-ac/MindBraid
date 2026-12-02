@@ -1,8 +1,10 @@
 import {
   addIcon,
+  Component,
   FileView,
   finishRenderMath,
   loadMathJax,
+  MarkdownRenderer,
   MarkdownView,
   Notice,
   normalizePath,
@@ -371,9 +373,11 @@ export default class ObMindPlugin
   private demoCommand: Command | null = null;
   private templateModal: ObMindTemplateModal | null = null;
   private templateCommitInFlight = false;
+  private creatingNewMindMap = false;
   private ribbonButton: HTMLElement | null = null;
   private openMindMapCommand: Command | null = null;
   private importMindMapCommand: Command | null = null;
+  private createNewMindMapCommand: Command | null = null;
   private createFromTemplateCommand: Command | null = null;
   private foldLevel1Command: Command | null = null;
   private foldLevel2Command: Command | null = null;
@@ -516,6 +520,14 @@ export default class ObMindPlugin
         this.runViewCommand(checking, (view) => view.toggleBranchSummary()),
     });
 
+    this.createNewMindMapCommand = this.addCommand({
+      id: "create-new-mind-map",
+      name: this.t("command.create-new-mind-map"),
+      callback: async () => {
+        await this.createNewMindMapNoteInLeaf(this.getActiveEmptyLeaf());
+      },
+    });
+
     this.createFromTemplateCommand = this.addCommand({
       id: "create-mind-map-from-template",
       name: this.t("command.create-from-template"),
@@ -552,6 +564,13 @@ export default class ObMindPlugin
               this.renderMathIntoElement(latex, container, false),
             renderBlockMath: (latex, container) =>
               this.renderMathIntoElement(latex, container, true),
+            renderCodeBlock: (code, language, container, sourcePath) =>
+              this.renderCodeBlockIntoElement(
+                code,
+                language,
+                container,
+                sourcePath,
+              ),
           },
         }),
         resolveCodeBlockTheme: (base, styleId, paletteId) => ({
@@ -584,11 +603,13 @@ export default class ObMindPlugin
         this.openExampleMarkdown();
         void this.persistPluginDataMutation((data) => ({ ...data }));
       }
+      this.syncEmptyTabCreateActions();
     });
   }
 
   public onunload(): void {
     this.unloading = true;
+    this.cleanupEmptyTabCreateActions();
     this.sourceMutationQueue.close();
     this.presentationPersistenceQueue.close();
     this.mutationHistories.clear();
@@ -782,6 +803,13 @@ export default class ObMindPlugin
             this.renderMathIntoElement(latex, container, false),
           renderBlockMath: (latex, container) =>
             this.renderMathIntoElement(latex, container, true),
+          renderCodeBlock: (code, language, container, sourcePath) =>
+            this.renderCodeBlockIntoElement(
+              code,
+              language,
+              container,
+              sourcePath,
+            ),
         },
       }),
       setIcon,
@@ -838,6 +866,58 @@ export default class ObMindPlugin
     } catch {
       return false;
     }
+  }
+
+  private renderCodeBlockIntoElement(
+    code: string,
+    language: string | undefined,
+    container: HTMLElement,
+    sourcePath: string,
+  ): () => void {
+    let maxBacktickRun = 0;
+    const matches = code.matchAll(/`+/g);
+    for (const match of matches) {
+      if (match[0].length > maxBacktickRun) {
+        maxBacktickRun = match[0].length;
+      }
+    }
+    const fence = "`".repeat(Math.max(3, maxBacktickRun + 1));
+    const safeLang = (language ?? "").replace(/[`\r\n]/g, "").trim();
+    const fencedMarkdown = `${fence}${safeLang}\n${code}\n${fence}`;
+
+    const component = new Component();
+    component.load();
+    let disposed = false;
+
+    void MarkdownRenderer.render(
+      this.app,
+      fencedMarkdown,
+      container,
+      sourcePath,
+      component,
+    )
+      .then(() => {
+        if (disposed) {
+          component.unload();
+        }
+      })
+      .catch(() => {
+        if (disposed) {
+          component.unload();
+          return;
+        }
+        if (container.childElementCount === 0) {
+          const pre = container.createEl("pre");
+          pre.createEl("code", { text: code });
+        }
+      });
+
+    return () => {
+      if (!disposed) {
+        disposed = true;
+        component.unload();
+      }
+    };
   }
 
   public getMindMapFrontendCapabilities(): MindMapFrontendCapabilities {
@@ -2297,11 +2377,15 @@ export default class ObMindPlugin
         "command.toggle-branch-summary",
       );
     }
+    if (this.createNewMindMapCommand !== null) {
+      this.createNewMindMapCommand.name = this.t("command.create-new-mind-map");
+    }
     if (this.createFromTemplateCommand !== null) {
       this.createFromTemplateCommand.name = this.t(
         "command.create-from-template",
       );
     }
+    this.syncEmptyTabCreateActions();
   }
 
   private t(
@@ -4154,6 +4238,131 @@ export default class ObMindPlugin
     );
   }
 
+  private getActiveEmptyLeaf(): WorkspaceLeaf | null {
+    const recent = this.app.workspace.getMostRecentLeaf();
+    if (recent !== null && recent.view.getViewType() === "empty") {
+      return recent;
+    }
+    return null;
+  }
+
+  private syncEmptyTabCreateActions(): void {
+    if (this.unloading) {
+      return;
+    }
+    const label = this.t("empty-tab.create-mind-map");
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (leaf.view.getViewType() !== "empty") {
+        return;
+      }
+      const actionList = leaf.view.containerEl.querySelector<HTMLElement>(
+        ".empty-state-action-list",
+      );
+      if (actionList === null) {
+        return;
+      }
+      const existing = actionList.querySelector<HTMLElement>(
+        ".obmind-empty-tab-create-action",
+      );
+      if (existing !== null) {
+        existing.setAttribute("aria-label", label);
+        const labelEl = existing.querySelector<HTMLElement>(
+          ".obmind-empty-tab-create-label",
+        );
+        if (labelEl !== null) {
+          labelEl.textContent = label;
+        }
+        return;
+      }
+      const actionEl = actionList.createDiv({
+        cls: "empty-state-action obmind-empty-tab-create-action",
+        attr: {
+          role: "button",
+          tabindex: "0",
+          "aria-label": label,
+        },
+      });
+      const iconEl = actionEl.createSpan({
+        cls: "obmind-empty-tab-create-icon",
+      });
+      setIcon(iconEl, OBMIND_ICON_ID);
+      actionEl.createSpan({
+        cls: "obmind-empty-tab-create-label",
+        text: label,
+      });
+      actionEl.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        void this.createNewMindMapNoteInLeaf(leaf);
+      });
+      actionEl.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          void this.createNewMindMapNoteInLeaf(leaf);
+        }
+      });
+    });
+  }
+
+  private cleanupEmptyTabCreateActions(): void {
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      const actions = leaf.view.containerEl.querySelectorAll(
+        ".obmind-empty-tab-create-action",
+      );
+      for (const action of Array.from(actions)) {
+        action.remove();
+      }
+    });
+  }
+
+  private async createNewMindMapNoteInLeaf(
+    targetLeaf: WorkspaceLeaf | null,
+  ): Promise<void> {
+    if (this.unloading || this.creatingNewMindMap) {
+      return;
+    }
+    this.creatingNewMindMap = true;
+    try {
+      const activePath = this.app.workspace.getActiveFile()?.path ?? "";
+      const parent = this.app.fileManager.getNewFileParent(activePath, "");
+      const folderPath = parent.isRoot() ? "" : parent.path;
+      const baseTitle = this.t("new-map.untitled");
+      const createdFile = await this.runSourceMutation(async () => {
+        await this.ensureVaultFolderPath(folderPath);
+        const allocated = allocateUniqueMarkdownNotePath(
+          this.app.vault,
+          folderPath,
+          baseTitle,
+        );
+        const content = `# ${allocated.candidateName}\n\n- ${this.t("new-map.branch-1")}\n- ${this.t("new-map.branch-2")}\n`;
+        return this.app.vault.create(allocated.path, content);
+      });
+      if (this.unloading) {
+        return;
+      }
+      if (
+        targetLeaf !== null &&
+        targetLeaf.view.getViewType() === "empty" &&
+        targetLeaf.view.containerEl.isConnected
+      ) {
+        this.activateFile(createdFile, true);
+        await targetLeaf.setViewState({
+          type: VIEW_TYPE_MIND_MAP,
+          active: true,
+        });
+        if (this.unloading) {
+          return;
+        }
+        await this.app.workspace.revealLeaf(targetLeaf);
+      } else {
+        await this.openFileInMindMapView(createdFile);
+      }
+    } finally {
+      this.creatingNewMindMap = false;
+    }
+  }
+
   private registerWorkspaceEvents(): void {
     this.registerEvent(
       this.app.workspace.on("file-open", (file) => {
@@ -4172,6 +4381,13 @@ export default class ObMindPlugin
           this.activateFile(leaf.view.file);
         }
         this.scheduleEditorCursorSync();
+        this.syncEmptyTabCreateActions();
+      }),
+    );
+
+    this.registerEvent(
+      this.app.workspace.on("layout-change", () => {
+        this.syncEmptyTabCreateActions();
       }),
     );
 

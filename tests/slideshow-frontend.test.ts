@@ -1655,4 +1655,83 @@ describe("BasicMindMapFrontend authored deck surface", () => {
 
 		frontend.destroy();
 	});
+
+	it("dismisses transient overlays on Escape before exiting slideshow", async () => {
+		const host = document.createElementNS(
+			"http://www.w3.org/1999/xhtml",
+			"div",
+		) as HTMLDivElement;
+		document.body.append(host);
+		const events: MindMapFrontendEvent[] = [];
+		let overlayCount = 2;
+		const customFactory: MindMapRendererFactory = {
+			create: () => ({
+				...renderer,
+				dismissTransientOverlay: () => {
+					if (overlayCount > 0) {
+						overlayCount -= 1;
+						return true;
+					}
+					return false;
+				},
+			}),
+		};
+		const frontend = new BasicMindMapFrontend((event) => {
+			events.push(event);
+		}, customFactory);
+		frontend.mount(host);
+		frontend.execute({ type: "set-view-active", active: true });
+
+		const plan = createMindMapSlideshowPlan(documentModel);
+		if (plan === null) {
+			throw new Error("Expected slideshow plan.");
+		}
+		const session = new MindMapSlideshowSession();
+		const active = session.start(plan, {
+			interaction: createDefaultMindMapInteractionState(),
+		});
+		frontend.update(createFrame(active));
+
+		const root = host.querySelector<HTMLElement>(".obmind-frontend")!;
+		// First Escape via DOM keydown closes overlay #1 without exiting slideshow.
+		root.dispatchEvent(
+			new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
+		);
+		await Promise.resolve();
+		expect(overlayCount).toBe(1);
+		expect(
+			events.some(
+				(e) => e.type === "slideshow-control" && e.action === "exit",
+			),
+		).toBe(false);
+
+		// Second Escape via host keyboard-gesture closes overlay #2 without exiting slideshow.
+		expect(
+			frontend.execute({
+				type: "keyboard-gesture",
+				gesture: { key: "Escape" },
+			}),
+		).toBe(true);
+		await Promise.resolve();
+		expect(overlayCount).toBe(0);
+		expect(
+			events.some(
+				(e) => e.type === "slideshow-control" && e.action === "exit",
+			),
+		).toBe(false);
+
+		// Third Escape with no open overlay exits slideshow normally.
+		root.dispatchEvent(
+			new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }),
+		);
+		await vi.waitFor(() => {
+			expect(
+				events.some(
+					(e) => e.type === "slideshow-control" && e.action === "exit",
+				),
+			).toBe(true);
+		});
+
+		frontend.destroy();
+	});
 });
